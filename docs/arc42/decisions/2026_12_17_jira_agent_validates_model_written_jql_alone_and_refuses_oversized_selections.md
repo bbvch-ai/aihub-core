@@ -1,5 +1,8 @@
 # The Jira Agent Validates Model-Written JQL Alone and Refuses Oversized Selections
 
+> **Amended (2026-12-25).** A profile can also answer with tool loop mode. Decision 3 then does not apply; see
+> `2026_12_25_jira_agent_answers_step_by_step_with_numbers_from_code`.
+
 ## Context
 
 igs#28 generalises the Release Notes Agent (#1889) into one blueprint, the Jira Assistant (`JiraAgent`), whose profiles
@@ -237,11 +240,14 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
   Italian. In German, Gemma went from 0 to 16 and DeepSeek from 8 to 19. Most of what remains is on the test project,
   where the questions ask for the tickets *about* a topic. Requests that name no version still search for words.
   Rewording the Ticket Questions template as well did not help Kimi on the test project and was dropped. The rule is in
-  the shared prompt, so stored profiles get it, and administrators' instructions override it. An empty result after a
-  word search names the words, and says so when the query had other conditions too, since a status or type can be the
-  reason. The query's output limit went from 1,024 to 4,096 tokens, because GLM 5.3 Flash spent the old one on thinking
-  and returned no condition. Not chosen: widening the query in code when nothing matches, which would answer from
-  tickets the user did not ask about.
+  the agent's own prompt, so stored profiles get it, and administrators' instructions override it. With tool loop mode
+  the rule is left out of the prompt: there code refuses a text search a model wrote and compares the words itself (ADR
+  `2026_12_25_jira_agent_answers_step_by_step_with_numbers_from_code`, decision 9). An empty result after a word search
+  names the words, and says so when the query had other conditions too, since a status or type can be the reason. The
+  query's output limit went from 1,024 to 4,096 tokens, because GLM 5.3 Flash spent the old one on thinking and returned
+  no condition; since the same model still did so now and then, it is 8,192 (`JiraShortAnswer`), with and without tool
+  loop mode. Not chosen: widening the query in code when nothing matches, which would answer from tickets the user did
+  not ask about.
 - **Quality review (amendment 2026-12-28):** the review called a finished ticket with a 15,000-character reproduction
   log fine although it has no acceptance criteria. Two causes, both in the template: German requests for a version were
   read as its open tickets, and the model took the analysis for criteria. With a line for each, `gemma-4-31B-it` found

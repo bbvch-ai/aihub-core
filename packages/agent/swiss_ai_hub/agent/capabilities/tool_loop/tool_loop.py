@@ -26,6 +26,7 @@ from swiss_ai_hub.core.events.agent import (
     ToolLoopStatusEvent,
     ToolResultEvent,
 )
+from swiss_ai_hub.core.generative_ai import ReasoningFreeChat
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.rpc import CallableAgentsClient
 from swiss_ai_hub.core.topic_managers import AgentTopicManager
@@ -108,6 +109,13 @@ class ToolLoop(Capability):
     calls: ClassVar[dict] = {RunToolLoopEvent: (ToolLoopFinishedEvent,)}
     required_config: ClassVar[type[ToolLoopFields]] = ToolLoopFields
 
+    TICKET_SITE_KEY: ClassVar[str] = "tool_loop:ticket_site"
+    """Where a blueprint keeps, in the run's context, the address of the Jira its answers link to; a link to a ticket
+    whose address the model made up gets this one as the answer streams."""
+
+    EARLIER_TURNS_SCOPE_KEY: ClassVar[str] = "tool_loop:earlier_turns_scope"
+    """Where a blueprint keeps, in the run's context, the scope of `EarlierToolTurns`, if it needs one."""
+
     RunRequest = RunToolLoopEvent
     Finished = ToolLoopFinishedEvent
 
@@ -117,7 +125,8 @@ class ToolLoop(Capability):
 
     @classmethod
     def published_config[TConfig: AgentConfig](cls, config: TConfig, blueprint: type[Agent]) -> TConfig:
-        """The loop's form offers the blueprint's own tools, which only the blueprint knows."""
+        """The loop's form offers the blueprint's own tools, which only the blueprint knows. Settings of a class of
+        their own bring their own form, or plain values, which are published nowhere."""
         if not isinstance(config, ToolLoopFields):
             return config
         names = list(dict.fromkeys(name for tool_set in blueprint.tool_sets() for name in tool_set.names()))
@@ -125,7 +134,7 @@ class ToolLoop(Capability):
             name: ToolApprovals.policy(name, blueprint.tool_set_offering(name).options(name), ToolLoopConfig())
             for name in names
         }
-        return config.model_copy(update={"tool_loop": ToolLoopConfig.as_form(names, defaults)})
+        return config.model_copy(update={"tool_loop": type(config.tool_loop).as_form(names, defaults)})
 
     @staticmethod
     @step(
@@ -158,22 +167,22 @@ class ToolLoop(Capability):
             return ToolLoopFinishedEvent(loop=request.loop)
         await run_context.set(CITE_SOURCES_KEY, request.cite_sources)
         history = [Message.from_llama_index(message) for message in request.history]
-        messages = withheld.into(await EarlierToolTurns(thread_context, request.loop).restore(history), t)
-        return ToolLoopIterationEvent(
-            state=ToolLoopState(
-                loop=request.loop,
-                messages=messages,
-                question=EarlierToolTurns.last_question(history),
-                tools=offered,
-                mode=request.mode,
-                max_iterations=request.max_iterations,
-                cite_sources=request.cite_sources,
-                hands_back_results=request.hands_back_results,
-                needs_condensing=ToolLoopCondenser.outgrown(
-                    messages, offered, conversation.input_budget, conversation.llm.token_counter
-                ),
-            )
+        earlier = await ToolLoop._earlier_turns(request.loop, run_context, thread_context)
+        messages = withheld.into(await earlier.restore(history), t)
+        state = ToolLoopState(
+            loop=request.loop,
+            messages=messages,
+            question=EarlierToolTurns.last_question(history),
+            tools=offered,
+            mode=request.mode,
+            max_iterations=request.max_iterations,
+            cite_sources=request.cite_sources,
+            hands_back_results=request.hands_back_results,
+            needs_condensing=ToolLoopCondenser.outgrown(
+                messages, offered, conversation.input_budget, conversation.llm.token_counter
+            ),
         )
+        return ToolLoopIterationEvent(state=ToolLoopCondenser.within_an_event(state))
 
     @staticmethod
     @step(
@@ -204,7 +213,8 @@ class ToolLoop(Capability):
         if state.mode == ToolLoopMode.GATHER:
             await ToolLoop._status(displayer, state, t, "stopped_early" if exhausted else "deciding", done=exhausted)
             if exhausted:
-                await EarlierToolTurns(thread_context, state.loop).keep(state.question, state.messages)
+                earlier = await ToolLoop._earlier_turns(state.loop, run_context, thread_context)
+                await earlier.keep(state.question, state.messages)
                 return ToolLoopFinishedEvent(loop=state.loop, block=state.gathered, stopped_early=True)
 
         available = [
@@ -221,14 +231,23 @@ class ToolLoop(Capability):
         requested = (
             await RequestedResponseSchema.of(run_context, type(agent)) if state.mode == ToolLoopMode.ANSWER else None
         )
+        ticket_site = await run_context.get(ToolLoop.TICKET_SITE_KEY)
         turn = await ToolLoop._turn(
-            messages, tools, state.mode, conversation, displayer, user, None if tools else requested
+            messages,
+            tools,
+            state.mode,
+            conversation,
+            displayer,
+            user,
+            None if tools else requested,
+            ticket_site,
         )
 
         assistant = turn.output_messages[-1]
         if not assistant.tool_calls:
             await ToolLoop._keep_answer_prompt(run_context, turn, tools, state.messages, requested)
-            await EarlierToolTurns(thread_context, state.loop).keep(state.question, state.messages)
+            earlier = await ToolLoop._earlier_turns(state.loop, run_context, thread_context)
+            await earlier.keep(state.question, state.messages)
             return await ToolLoop._finish(state, turn, exhausted, displayer, t)
 
         remaining = loop.tool_loop.max_tool_calls - state.tool_calls_made
@@ -242,6 +261,10 @@ class ToolLoop(Capability):
             tool_call_ids=[call.tool_call_id for call in calls],
         )
         return [decided, *calls]
+
+    @staticmethod
+    async def _earlier_turns(loop: str, run_context: RunContext, thread_context: ThreadContext) -> EarlierToolTurns:
+        return EarlierToolTurns(thread_context, loop, await run_context.get(ToolLoop.EARLIER_TURNS_SCOPE_KEY))
 
     @staticmethod
     @step(
@@ -520,9 +543,9 @@ class ToolLoop(Capability):
         conversation: ConversationFields,
         run_context: RunContext,
     ) -> ToolLoopIterationEvent:
-        """Hand every result of the iteration back to the model, each within the profile's cap, and what the user
-        changed about the request while a call asked them; a conversation that outgrew the prompt is condensed before
-        the model decides again."""
+        """Hand every result of the iteration back to the model, each within the profile's cap and all within one event,
+        and what the user changed about the request while a call asked them; a conversation that outgrew the prompt is
+        condensed before the model decides again."""
         by_id = {result.tool_call_id: result for result in results}
         answered = [by_id[tool_call_id] for tool_call_id in decided.tool_call_ids]
         state = decided.state
@@ -540,7 +563,11 @@ class ToolLoop(Capability):
         noted = await RequestChanges.noted(run_context)
         answers = [noted[call_id] for call_id in decided.tool_call_ids if call_id in noted]
         changes = [answer.text for answer in answers if answer.text]
-        messages = [*RequestChanges.into(state.messages, changes), *tool_messages]
+        messages = state.messages
+        if answers:
+            # The thinking so far is about the request before the user's reply, and Kimi trusted it over the reply.
+            messages = [message.model_copy(update={"reasoning_content": None}) for message in messages]
+        messages = [*RequestChanges.into(messages, changes), *tool_messages]
         joined = state.model_copy(
             update={
                 "messages": messages,
@@ -550,9 +577,9 @@ class ToolLoop(Capability):
             }
         )
         outgrown = ToolLoopCondenser.outgrown(messages, state.tools, conversation.input_budget, counter)
-        return ToolLoopIterationEvent(
-            state=joined.model_copy(update={"needs_condensing": outgrown or ToolLoopCondenser.oversized(joined)})
-        )
+        needs_condensing = outgrown or ToolLoopCondenser.oversized(joined)
+        joined = joined.model_copy(update={"needs_condensing": needs_condensing})
+        return ToolLoopIterationEvent(state=ToolLoopCondenser.within_an_event(joined))
 
     @staticmethod
     async def _offered(
@@ -655,6 +682,27 @@ class ToolLoop(Capability):
         )
 
     @staticmethod
+    async def ask_again(
+        answer: LLMEvent,
+        conversation: ConversationFields,
+        displayer: EventDisplayer,
+        t: LocaleHandler,
+        user: UserIdentity | None = None,
+        ticket_site: str | None = None,
+    ) -> LLMEvent:
+        """Ask once more for an answer that came back empty, from the same prompt and without tools.
+
+        Thinking is off, since Kimi K2.6 now and then leaves its whole answer in the thinking, and with the reminder
+        alone it did so even more often."""
+        logger.warning("%s answered without text and is asked once more.", answer.chat_model_name)
+        history = ToolLoop._tool_turns_as_text(answer.input_messages)
+        reminder = Message.from_string(role="user", content=t("agent.tool_loop.prompt.empty_answer"))
+        messages = [message.to_llama_index() for message in [*history, reminder]]
+        async with conversation.llm.cost_reporting_llm(displayer, user=user) as llm:
+            ReasoningFreeChat.switch_off(llm)
+            return await displayer.display_llm_stream(conversation.llm, llm, messages, ticket_site=ticket_site)
+
+    @staticmethod
     def _tool_turns_as_text(messages: list[Message]) -> list[Message]:
         """The loop's calls and results as one plain assistant turn, for an answer offered no tools.
 
@@ -705,12 +753,18 @@ class ToolLoop(Capability):
         displayer: EventDisplayer,
         user: UserIdentity | None,
         response_schema: ResponseSchema | None = None,
+        ticket_site: str | None = None,
     ) -> LLMEvent:
         """The model's turn: streamed when it may be the reply, silent when the loop only gathers."""
         async with conversation.llm.cost_reporting_llm(displayer, user=user) as llm:
             if mode == ToolLoopMode.ANSWER:
                 return await displayer.display_llm_stream(
-                    conversation.llm, llm, messages, tools=tools, response_schema=response_schema
+                    conversation.llm,
+                    llm,
+                    messages,
+                    tools=tools,
+                    response_schema=response_schema,
+                    ticket_site=ticket_site,
                 )
             response = await (llm.achat(messages, tools=tools) if tools else llm.achat(messages))
         return LLMEvent(

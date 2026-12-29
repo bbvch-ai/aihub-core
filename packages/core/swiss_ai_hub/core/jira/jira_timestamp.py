@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from typing import Annotated
 from zoneinfo import ZoneInfo
 
 _JQL_MINUTE = "%Y/%m/%d %H:%M"
@@ -12,6 +13,16 @@ class JiraTimestamp:
     @staticmethod
     def to_utc(value: str) -> datetime:
         return datetime.fromisoformat(value).astimezone(UTC)
+
+    @staticmethod
+    def in_zone(
+        value: Annotated[str | int, "A time as text with an offset, or as milliseconds, as in Cloud's bulk history"],
+        zone: Annotated[ZoneInfo, "The time zone of the account's Jira profile"],
+    ) -> datetime:
+        """In the account's zone rather than at the offset Jira wrote, which is an hour off half of the year."""
+        if isinstance(value, int):
+            return datetime.fromtimestamp(value / 1000, zone)
+        return datetime.fromisoformat(value).astimezone(zone)
 
     @classmethod
     def to_utc_iso(cls, value: str) -> str:

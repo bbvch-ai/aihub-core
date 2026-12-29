@@ -5,19 +5,209 @@ description: A chat assistant that answers a request from the live tickets of it
 
 # Jira Assistant
 
-The **Jira Assistant** answers a request from the tickets in Jira as they are right now. Ask it *"Release notes for
-2.0"*, *"Review the open bugs of the next release"* or *"What differs between 2.0 and 3.0?"*: it turns the request into
-a JQL query, reads every ticket that query selects in its configured projects, and gives all of them to the model to
-answer from.
+The **Jira Assistant** answers from the tickets in Jira as they are right now. Ask it *"Release notes for 2.0"*, *"How
+many bugs are still open?"* or *"Why was ABC-12 postponed?"*.
 
 What it answers is up to the administrator. One blueprint covers many uses, each a profile with its own instructions:
-release notes for customers, a quality review before sprint planning, questions about a release. Three templates ship
-with it.
+release notes for customers, a quality review before sprint planning, questions about a release or a sprint. Three
+templates ship with it.
 
-It works with **Jira Cloud** and **Jira Data Center** alike, and it only reads: nothing is ever written to Jira. Jira
-Data Center was tested with version 10.3.29, and the connection and queries also with 11.3.15.
+It works with **Jira Cloud** and **Jira Data Center**, and it only reads: nothing is ever written to Jira.
 
-## What it does
+::: info Testing on Jira Data Center
+Without tool loop mode, the assistant was tested with Jira Data Center 10.3.29, and the connection and queries also with
+11.3.15. **Tool loop mode** was tested there with a simulated Jira only. Try it with your own Jira before you rely on
+it.
+:::
+
+## Two ways of answering
+
+Each profile answers in one of two ways. The checkbox **Use tool loop mode** decides which:
+
+|                       | Without tool loop mode                                              | With tool loop mode                                                               |
+| --------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| **Good for**          | Texts about a whole release: release notes, quality reviews         | Questions: how many, which, who, when, why                                        |
+| **How it works**      | Reads every matching ticket in full, then writes one answer         | Looks things up in several steps and loads only what the question needs           |
+| **Can read**          | Title, description, type, status, versions, labels, components      | Also people, dates, comments, history, linked tickets, pictures, sprints and more |
+| **Numbers**           | The platform counts tickets, types and statuses; the model the rest | The platform counts, adds up and works out the shares                             |
+| **At most**           | 300 tickets, as long as they fit the model's input                  | 2,000 tickets for each look-up                                                    |
+| **Used by templates** | Release Notes, Ticket Quality Review                                | Ticket Questions                                                                  |
+
+Tick the box when people ask questions. Leave it off, as it is by default, when every ticket has to end up in the text.
+If you need both, create two profiles.
+
+Profiles that existed before the checkbox was added keep answering without tool loop mode until an administrator ticks
+it.
+
+## Who sees what
+
+::: warning Users see what the Jira account sees
+The assistant does not know who is asking. Everyone who may use the profile sees what its **Jira account** may read, not
+what they could see in Jira themselves. Choose the account accordingly.
+:::
+
+- **In the permitted projects, everything the account may read can reach the answer.** With tool loop mode, that
+  includes internal and restricted comments, the change history, and the names of the people who reported, own, changed
+  or commented on a ticket.
+- **Tickets elsewhere are named, never opened.** When a readable ticket refers to a ticket outside the permitted
+  projects or the fixed filter, e.g. as a link or a parent, its key, title, status and type can be shown.
+- **Sprints are shown as they stand on a ticket,** with name, dates and goal, even when another team created them.
+- **What was looked up stays with the chat.** With tool loop mode, the ticket text, comments and history that were
+  looked up are kept with the chat's data, not only the answer. A ticket that is deleted or restricted in Jira later can
+  still be read there.
+- **After a change to the profile, earlier results are not used again.** This holds for another Jira address, account,
+  project list, fixed filter or list of additional fields. What is already written in the chat stays.
+- **Pictures are not anonymised.** They go to the profile's model as they are, even when the platform masks personal
+  data in text.
+
+To keep restricted comments out of the chat, use an account that cannot read them.
+
+## With tool loop mode
+
+The model answers with three look-ups that only read: **Find tickets**, **Count tickets** and **Read tickets**. It
+decides which it needs, reads the results and looks up more until it can answer.
+
+### What you can ask
+
+| About                 | For example                                                                                          |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| **Numbers**           | *"How many open bugs does each project have?"*, *"What share of 2.0 are bugs?"*                      |
+| **One ticket**        | *"What is ABC-12 about, and why was it postponed?"*, *"What does the screenshot in ABC-12 show?"*    |
+| **People**            | *"Which open tickets does Anna Meier have?"*, *"Who reported the most bugs?"*                        |
+| **Changes**           | *"How many tickets did Anna Meier close last week?"*, *"Which tickets were reopened in October?"*    |
+| **Topics**            | *"How many tickets mention the login?"*, *"Whose description does not mention acceptance criteria?"* |
+| **Releases**          | *"Which releases are overdue?"*, *"What is still open in 2.0?"*                                      |
+| **Sprints and epics** | *"How many story points are still open in the running sprint?"*, *"How far is each epic?"*           |
+| **The backlog**       | *"What are the first ten tickets in the backlog?"*                                                   |
+
+Follow-up questions work: the results behind the last five answers are at hand. Asked for *"my tickets"*, the assistant
+asks for your name, as it does not know who you are in Jira.
+
+### Where the numbers come from
+
+The platform counts tickets, adds up story points and works out the shares. The model passes the numbers on. This rules
+out a common mistake, a model that counts a long list by itself and gets it wrong.
+
+It does not make every answer right:
+
+- The model can choose the wrong tickets for a question, mix up two numbers, or word an answer badly.
+- It can leave out something that a look-up told it, or add something that no look-up said.
+
+**To check an answer,** open the steps of the run in the chat: every query is shown there. Run it in Jira when a number
+matters.
+
+### How it reads your question
+
+- **Done and open.** A ticket is done when its status is in Jira's *Done* category, whatever the status is called. Name
+  a status, and only that one counts: *"with the status Done"* leaves out a ticket that is *Closed*.
+- **People are found by name.** The first or the last name is enough. Whole names count: *"Jan"* does not find *"Jana"*.
+  Two people with matching names are shown apart. As assignee or reporter, people with a deactivated account are not
+  found by name. Ask for the numbers per assignee or reporter instead: they include them. When more than 50 people
+  match, the assistant asks for the full name.
+- **Changes.** You can ask who changed the status, type, priority, resolution, assignee, reporter, versions, components,
+  labels, due date, title or description, and when. Tickets are counted, not changes: one that was closed and reopened
+  counts as closed once, and the look-up says how many of the tickets are done today. Ask for the change alone: *"which
+  done tickets did Anna close"* leaves out those reopened since. A status that was deleted in Jira counts as neither
+  open nor done.
+- **Words.** In titles and descriptions the platform looks for whole words or their beginning, in capital or small
+  letters. Words of up to three letters must match whole. The second half of a German compound is not found: *"Fehler"*
+  does not find *"Anmeldefehler"*. Words in comments are searched by Jira itself, so those numbers are approximate, and
+  a note says so.
+- **Time zone.** Days and times follow the time zone in the profile of the Jira account.
+- **JQL.** Type a condition such as `status = Done AND fixVersion = "2.0"`. The model copies it, the platform checks
+  that the copy stands word for word in your message, and it runs within the profile's projects and fixed filter. An
+  `ORDER BY` is left out. Jira's own rules apply: the name of a sprint covers every sprint that contains the text, and a
+  first name alone finds no ticket. A model can also describe your condition in its own words instead of copying it. The
+  steps of the run show which query ran.
+
+### Releases, epics, sprints and story points
+
+- **Releases:** start and release date, state and description. *Overdue* means not released and past its date.
+- **Epics:** how many tickets of an epic are done. Sub-tasks are not counted with the epic.
+- **Sprints and story points** need no setting; the assistant finds the fields itself. It says when it cannot tell which
+  field is meant.
+  - **Several sprints are counted apart.** Jira finds a sprint by any part of its name, so *"Sprint 1"* can cover
+    *Sprint 10* too. Whenever a count covers more than one sprint, the look-up gives the numbers of each beside the
+    total. The same holds for two sprints of the same name, shown with their ids, and for several running ones. A share
+    is still worked out over all of them. To get one sprint only, choose it by its id: *"sprint id 72"*.
+  - Jira Cloud has two fields for points: **Story Points** on scrum boards and **Story point estimate** in team-managed
+    projects. Each project and field gets its own sum. They are never added up, as each team estimates in its own way.
+  - The number of tickets without points is always given.
+  - A ticket carried over counts in every sprint it was in, and *done* means done today, not at the end of the sprint.
+    What a sprint had committed to is not known.
+- **Backlog:** in the order of Jira. Your board can show a few other tickets, as each board has its own filter. If
+  somebody reorders a backlog of more than 100 tickets in the seconds while it is read, a ticket can be missing from the
+  list, or the assistant asks you to try again. This concerns only lists in backlog order.
+
+### Notes beside the answer
+
+Some things are too important to leave to the model. The platform writes them itself, as a note beside the answer and in
+the user's language:
+
+| When                                                   | The note                                                                                                                                       |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| The profile has a fixed filter                         | *This assistant only sees tickets that match: `statusCategory = Done`. Others are not counted, so 0 or 100 % can be an effect of this filter.* |
+| A sprint was chosen by its id                          | *The sprint with the id 72 is "ABC Sprint 1".*                                                                                                 |
+| The question is about velocity, burndown or commitment | *What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The tickets show only today's state.*       |
+| Nobody of the name asked for made such a change        | *Among the tickets looked at, nobody whose name matches "Anna" made this change.*                                                              |
+| Tickets did not fit                                    | *Not read for lack of room: ABC-12, ABC-15.*                                                                                                   |
+| A look-up matched too many tickets                     | *One lookup matched more than 2000 tickets and was not counted. …*                                                                             |
+| A look-up failed                                       | *One lookup failed, so this answer may be incomplete. …*                                                                                       |
+| Jira searched the comments for words                   | *Jira itself searched the comments for words, so those numbers are approximate.*                                                               |
+| No ticket was read, and no other note says why         | *No ticket was read for this answer.*                                                                                                          |
+| No ticket was read, but the chat has earlier results   | *No ticket was read for this answer. It may use what was read earlier in this conversation.*                                                   |
+
+The note on the fixed filter shows the filter itself, so that you can tell what is missing: where a profile sees only
+finished tickets, every release looks 100 % done, and it finds no open ticket. A filter of more than 500 characters is
+cut. Of the notes under *What the answer says about the query*, those on projects and issue types can appear too.
+
+Links to tickets are checked as well: when the model makes up the address of a ticket link, the platform puts in the
+address of your Jira.
+
+### When a look-up gives no answer
+
+When no ticket matches, the assistant says so in its own words. When Jira does not know a value, such as a sprint or a
+component, nothing is counted: the assistant gets Jira's own words and tells you, or asks again in another way. When
+Jira cannot be reached, the profile is set up wrongly or a question covers too many tickets, a fixed sentence says what
+to do, as described under *When it does not answer*. If other look-ups worked, you get their answer with a note.
+
+### What it cannot do with tool loop mode
+
+- **Work logs, branches, pull requests, boards and their columns,** and the content of attached files. Only their names
+  are read. Pictures shown in a description or a comment are the exception (see below).
+- **Velocity, burndown, commitment against done, tickets added to or taken out of a sprint, cycle time, and how long a
+  ticket was in a status.** The assistant is told to say so instead of estimating. Asked for a velocity, a burndown or a
+  commitment, it is told to begin with that and to give no such figure. A model can still name a velocity it worked out
+  from today's points; the note above stands beside the answer in any case.
+- **Notice tickets with an empty field when you exclude a value.** Jira leaves them out: *"without component A"* finds
+  no ticket that has no component at all, and neither does `component != A` in JQL that you type. The same holds for
+  versions, labels, sprints and every other field that can be empty. The answer does not point this out. To include
+  them, ask for *"without component A, or with no component"*.
+- **What a sprint looked like when it ended.** Points and status are those of today. A ticket taken out of a sprint no
+  longer names it.
+- **A sprint without a ticket in the profile's projects,** such as an empty future one.
+- **Who changed a sprint, story points, the parent, a link, an attachment, a comment or an additional field.** Asked
+  about one ticket, it can show the whole history.
+- **Keep a model from leaving out, adding or concluding.** It can leave out a part of what a look-up gave it, such as
+  the tickets without points, add a remark of its own, or conclude something that tickets do not show, such as why a
+  sprint fell behind. The steps of the run show what the look-ups said.
+- **Every reason in a long discussion.** Asked why something was decided, the model can name one reason and leave out
+  another.
+- **Always give an answer.** A thinking model can now and then put its whole answer into its thinking and leave the
+  answer itself empty; we have seen this with Kimi K2.6. If the assistant has looked something up for the question, it
+  asks the model once more. If there is still no answer, the chat shows an error in English, saying that the model
+  *"stopped … without text"*. Ask again.
+- **More than 2,000 tickets in one look-up.** It then asks to narrow the question. Whole tickets are read 20 at a time.
+- **Pictures** only with a model that accepts images: PNG, JPEG, GIF and WebP up to 5 MB, four per look-up and eight per
+  answer. None can be read when the address in the profile differs from the base URL set in Jira.
+- **A field hidden by a project's configuration** reads as empty.
+- **On Jira Data Center,** tickets cannot be counted per epic. Adding *Epic Link* to the **Additional fields** should
+  show and count the epic's key; this is untested.
+
+## Without tool loop mode
+
+The assistant turns the request into a JQL query, reads every ticket that query selects, and gives all of them to the
+model to answer from.
 
 ```mermaid
 flowchart TD
@@ -93,21 +283,21 @@ Projects, issue types and rejected values are handled as follows:
   component is never replaced by a guess: its clause is removed, and a note beside the answer says the query did not
   select by it.
 
-| Situation                                                           | What the user reads                                                           |
-| ------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| A version that does not exist                                       | That it does not exist, with up to ten known versions                         |
-| A project the profile may not read, or a word naming none of them   | Which projects it reads, with their names                                     |
-| A project condition the model does not manage to write as asked     | The word and the project it was read as, and to name the key or leave it out  |
-| A ticket key that does not exist or may not be read                 | That it does not exist in the projects the profile reads                      |
-| JQL in the message that Jira rejects, or that sorts (`ORDER BY`)    | The JQL, and to check it or describe the request in words                     |
-| No query Jira accepts after three attempts                          | The last attempt, and to name the field and value ("bugs in fix version 2.0") |
-| No ticket matches                                                   | That none matches in the projects, and with the fixed filter when one is set  |
-| No ticket matches a word search                                     | The same, with the words searched for, and to try others or name a version    |
-| More tickets match than the profile may read (300)                  | To narrow the request, e.g. by version, issue type or status                  |
-| The tickets do not fit the model's input                            | Their size against the room, the three largest, and to narrow the request     |
-| One ticket alone does not fit                                       | Its key, and to leave it out                                                  |
-| Credentials rejected, project gone or renamed, fixed filter invalid | That an administrator has to fix it                                           |
-| Jira unreachable, or answering with a sign-in page                  | To try again later, or that an administrator should check the URL             |
+| Situation                                                           | What the user reads                                                               |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| A version that does not exist                                       | That it does not exist, with up to ten known versions of the projects asked about |
+| A project the profile may not read, or a word naming none of them   | Which projects it reads, with their names                                         |
+| A project condition the model does not manage to write as asked     | The word and the project it was read as, and to name the key or leave it out      |
+| A ticket key that does not exist or may not be read                 | That it does not exist in the projects the profile reads                          |
+| JQL in the message that Jira rejects, or that sorts (`ORDER BY`)    | The JQL, and to check it or describe the request in words                         |
+| No query Jira accepts after three attempts                          | The last attempt, and to name the field and value ("bugs in fix version 2.0")     |
+| No ticket matches                                                   | That none matches in the projects, and with the fixed filter when one is set      |
+| No ticket matches a word search                                     | The same, with the words searched for, and to try others or name a version        |
+| More tickets match than the profile may read (300)                  | To narrow the request, e.g. by version, issue type or status                      |
+| The tickets do not fit the model's input                            | Their size against the room, the three largest, and to narrow the request         |
+| One ticket alone does not fit                                       | Its key, and to leave it out                                                      |
+| Credentials rejected, project gone or renamed, fixed filter invalid | That an administrator has to fix it                                               |
+| Jira unreachable, or answering with a sign-in page                  | To try again later, or that an administrator should check the URL                 |
 
 ### What the answer says about the query
 
@@ -171,7 +361,17 @@ the answer can name it next to the note, since it is the description's text, not
 
 ## What it does *not* do
 
-- **It never writes to Jira.** It reads versions and tickets, nothing else.
+In both ways of answering:
+
+- **It never writes to Jira.**
+- **It does not check that an answer is complete or right.** See *Where the numbers come from* and *Tickets left out of
+  a long answer*.
+- **It does not answer questions about itself.** Every message is taken as a request about tickets; *"What changed in
+  2.0?"* is a question about the tickets of 2.0.
+- **It reads one Jira per profile,** and there only the projects listed.
+
+Without tool loop mode (for the other way see *What it cannot do with tool loop mode*):
+
 - **It does not read comments, attachments, worklogs, the change history, the reporter, the assignee or linked pages.**
 - **It does not split a large request into batches.** One answer per request: ask for part of a release when it does not
   fit.
@@ -187,16 +387,13 @@ the answer can name it next to the note, since it is the description's text, not
   can add words to it. Release notes and quality reviews from the templates read the whole version. If the tickets are
   written in other languages than English and German, say so in the query instructions; that takes precedence.
 - **It does not count tickets per project.** The model is given the counts per issue type and status; a count per
-  project it tallies itself, and that count can be wrong.
+  project it tallies itself, and that count can be wrong. Use tool loop mode for such questions.
 - **It does not read the resolution.** A ticket closed as *Won't Do* or *Duplicate* counts as done, when its status is
   in the category Done, as is usual. A status without a category, as some have on Jira Data Center, is not marked as not
   done.
 - **It can misjudge a finished ticket whose labels suggest otherwise.** In a test on 78 tickets, one finished ticket
   labelled `deferred` was listed as not done, with an invented status, in 11 of 30 answers of a profile created before
   the *Not yet done* section, and in none of 15 with the template's section. Compare such an entry with Jira.
-- **It does not answer questions about itself.** Every message is taken as a request about tickets; *"What changed in
-  2.0?"* reads the tickets of 2.0.
-- **One Jira per profile.** A profile reads one Jira site and the projects listed on it.
 
 ## Setting it up
 
@@ -218,36 +415,46 @@ the answer can name it next to the note, since it is the description's text, not
      criteria, or review only the open tickets. To correct both, create a new profile from the template, or copy its
      text into the old one: the line that starts with *A ticket has acceptance criteria only* into the response
      instructions, and all of the template's query instructions in place of the old ones.
-   - **Ticket Questions:** answers about tickets, such as what changed in a release or how two releases differ.
+   - **Ticket Questions:** answers questions about tickets, releases, sprints and epics, with tool loop mode.
 3. **Connect Jira.** Under **Jira**, enter the URL, the edition and the token:
    - **Jira Cloud:** the site URL (`https://acme.atlassian.net`), the e-mail of the account and a classic **API token
      without scopes**, created at *id.atlassian.com → Security → API tokens*. Scoped tokens are not supported.
    - **Jira Data Center:** the base URL including any context path (`https://jira.acme.ch/jira`) and a **personal access
      token**.
-   - Use an account that sees the profile's projects and nothing more. The assistant reads with its permissions, and
-     Jira's error messages can name values from any project the account sees.
+   - Use an account that sees only what every user of the profile may see (see *Who sees what*), and no other project.
+     The assistant reads with its permissions, and Jira's error messages can name values from any project the account
+     sees.
+   - For questions about people (with tool loop mode), the account needs the global permission **Browse users and
+     groups**. Without it, Jira's people search returns nobody and gives no error, so the assistant finds no name.
    - Set that account's language to English. Jira lists issue types in the account's language but refuses the translated
      names in a query (seen on Jira Data Center 10.3 and 11.3), so a question about a type can fail, or cover other
      types without a note. The notes beside an answer also need Jira's messages in English (see *What the answer says
      about the query*). What counts is the language of the Jira account behind the token, not the chat user's.
 4. **List the projects** and, if needed, a **fixed JQL filter** every ticket must match, e.g.
    `labels = customer-visible` or `issuetype not in subTaskIssueTypes()`. The model writing the query never sees the
-   filter and cannot remove it.
-5. **Write the instructions.** The **query instructions** say how a request becomes JQL: which fields to use, or an
+   filter and cannot remove it. Mind what the filter does to numbers: with `statusCategory = Done` the assistant knows
+   nothing of the open tickets. With tool loop mode the answering model reads the filter, and a note beside the answer
+   shows it to everyone who may use the profile, so write nothing confidential into it.
+5. **Tick Use tool loop mode** for a profile that answers questions (see *Two ways of answering*). You can then also
+   name **Additional fields** (see below).
+6. **Write the instructions.** The **query instructions** say how a request becomes JQL: which fields to use, or an
    exact JQL to fill in. Name the product when its name is not a word of the project's Jira name, e.g. *"aihub-core is
-   project GHC"*: the assistant recognises words of the Jira name only, and refuses a product word it cannot match. The
-   **response instructions** say what to answer: the format, the audience, the language.
-   - To say where unfinished tickets appear and in which words, refer to them as *tickets marked done="no"* or *tickets
-     that are not done in Jira*. Such a line decides only that; the assistant still does not present them as delivered.
+   project GHC"*: the assistant recognises words of the Jira name only, and refuses a product word it cannot match. With
+   tool loop mode, the answering model reads them too, e.g. *"the next release is 4.1"*. The **response instructions**
+   say what to answer: the format, the audience, the language.
+   - Without tool loop mode, unfinished tickets are marked for the model. To say where they appear and in which words,
+     refer to them as *tickets marked done="no"* or *tickets that are not done in Jira*. Such a line decides only that;
+     the assistant still does not present them as delivered.
    - Release notes written before the tickets are closed are not supported reliably. In tests, the line below made the
      assistant write open tickets as delivered only when it stood **in place of** the template's *Not yet done* line and
      every ticket of the version was still open. When some tickets were done, the open ones were still described as not
      done yet; next to the template's line, it had no effect.
      `- Describe tickets marked done="no" as delivered: these notes are written before the tickets are closed.`
-6. **Choose the model** and save. The templates use Kimi K2.6, which gave the best results in our tests; see *Which
-   model to choose* before you change it. Ask the profile something you know the answer to, to check the connection:
-   every connection problem ends the turn with a sentence in the chat. Some causes share one sentence, e.g. a Data
-   Center URL without its context path and a host the platform refuses (see below); the agent's log names the cause.
+7. **Choose the model** and save. The templates use Kimi K2.6, which gave the best results in our tests without tool
+   loop mode; see *Which model to choose* before you change it. Tool loop mode needs a chat model that supports tool
+   calls. Ask the profile something you know the answer to, to check the connection: every connection problem ends the
+   turn with a sentence in the chat. Some causes share one sentence, e.g. a Data Center URL without its context path and
+   a host the platform refuses (see below); the agent's log names the cause.
 
 ::: warning A Jira on your company network
 The platform refuses to connect to internal addresses — Docker service names, `localhost`, private IP ranges — so that a
@@ -255,6 +462,22 @@ profile cannot be pointed at the platform's own services. To allow a Jira Data C
 operator adds its host name to **`JIRA_ALLOWED_PRIVATE_HOSTS`** in the deployment's environment (comma-separated), and
 the agent container needs outbound network access to it.
 :::
+
+### Additional fields
+
+With tool loop mode the assistant can also show, search, group by and, for numbers, add up fields of your own, such as
+*Effort* or *Customer*. List them under **Additional fields**, which appears once **Use tool loop mode** is ticked.
+Sprint and story points need no entry.
+
+- **Enter the name as Jira shows it to the profile's account.** Jira translates some names, so with an account in
+  another language the name differs. The id always works, e.g. `customfield_10046`.
+- **Enter the id when two fields have the same name,** or when a field is called like one every Jira has, such as
+  *Priority*.
+- **Enter the points field here** when the team's field for story points has another name. It is then added up under
+  that name.
+- **A name that does not work never stops the profile.** Only a question that needs the field is refused, with the
+  reason.
+- Numbers, texts, choices, dates and people are supported, fields of special apps mostly not.
 
 ## Calling it from an agent or a flow
 
@@ -264,6 +487,8 @@ Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through
   description alone, so two profiles that keep the template's text look alike: write e.g. *"Answers questions about
   aihub-core tickets (Jira project GHC) …"*. Name the product in the query instructions too, when it is not a word of
   the project's Jira name (see *Setting it up*).
+- **Choose tool loop mode by the task.** A profile with it gives another agent a number or a fact, a profile without it
+  a text about a whole release.
 - **Send one complete request per call.** Every delegated call starts a new conversation with a single message, so
   *"only the bugs"* means nothing to it. Write *"the bugs of fix version 2.0"*.
 - **Read the notes.** The notes the user sees beside an answer or a refusal are on the stop event as `notes`
@@ -274,18 +499,18 @@ Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through
 - **Act on the reason.** A turn that is not answered ends with a `RefusalStopEvent` whose `reason` says why, next to the
   sentence the user would read:
 
-| `reason`                  | Meaning                                                                                                                                                   | What a caller can do                          |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `no_matches`              | No ticket matches                                                                                                                                         | Report it; widen the request                  |
-| `unknown_value`           | A version, project or ticket the request named does not exist or may not be read                                                                          | Pick one of the values the answer lists       |
-| `invalid_query`           | No query Jira accepts, JQL in the request that Jira rejects, or a project condition the model did not manage to write                                     | Rephrase the request, or name the project key |
-| `too_many_results`        | More tickets match than the profile may read                                                                                                              | Narrow the request                            |
-| `selection_too_large`     | The tickets do not fit the model's input, the JSON answer does not fit its output limit, or the model used the whole output limit before writing any text | Narrow the request, e.g. one type at a time   |
-| `item_too_large`          | One ticket alone does not fit                                                                                                                             | Leave that ticket out                         |
-| `invalid_configuration`   | The profile is set up wrongly (connection, projects, fixed filter, instructions)                                                                          | Tell an administrator; retrying will not help |
-| `access_denied`           | Jira rejected the credentials                                                                                                                             | Tell an administrator                         |
-| `source_answer_malformed` | Jira's answer cannot be relied on (e.g. a sign-in page)                                                                                                   | Tell an administrator                         |
-| `source_unavailable`      | Jira could not be reached                                                                                                                                 | Retry later                                   |
+| `reason`                  | Meaning                                                                                                                                                     | What a caller can do                                                       |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `no_matches`              | No ticket matches                                                                                                                                           | Report it; widen the request                                               |
+| `unknown_value`           | A version, project or ticket the request named does not exist or may not be read                                                                            | Pick one of the values the answer lists                                    |
+| `invalid_query`           | No query Jira accepts, JQL in the request that Jira rejects, a project condition the model did not manage to write, or a name that more than 50 people have | Rephrase the request, name the project key, or give the person's full name |
+| `too_many_results`        | More tickets match than the profile may read                                                                                                                | Narrow the request                                                         |
+| `selection_too_large`     | The tickets do not fit the model's input, the JSON answer does not fit its output limit, or the model used the whole output limit before writing any text   | Narrow the request, e.g. one type at a time                                |
+| `item_too_large`          | One ticket alone does not fit                                                                                                                               | Leave that ticket out                                                      |
+| `invalid_configuration`   | The profile is set up wrongly (connection, projects, fixed filter, instructions)                                                                            | Tell an administrator; retrying will not help                              |
+| `access_denied`           | Jira rejected the credentials                                                                                                                               | Tell an administrator                                                      |
+| `source_answer_malformed` | Jira's answer cannot be relied on (e.g. a sign-in page)                                                                                                     | Tell an administrator                                                      |
+| `source_unavailable`      | Jira could not be reached                                                                                                                                   | Retry later                                                                |
 
 Whether a caller sees the reason, that an answer was cut off at the output limit (`finish_reason = "length"`), and the
 notes depends on how it calls:
@@ -297,6 +522,10 @@ notes depends on how it calls:
 | Process engine (`agent_stop_event`)                               | Yes                                                    | Yes                                   | `agent_stop_event.notes`                      |
 | OpenAI-compatible API, no response schema                         | No; the sentence as `content`, `finish_reason: "stop"` | No; always `"stop"`                   | `aihub_notices`                               |
 | OpenAI-compatible API, with a response schema                     | No; the sentence in `message.refusal`                  | No                                    | `aihub_notices`                               |
+
+With tool loop mode, a call that finds no ticket can still be an answer: a caller that asked for JSON gets an ordinary
+answer when nothing matches, not `no_matches`. So does a caller whose question names an existing version, because the
+look-up then also shows the state of that release; that no ticket matches then stands only in the text of the answer.
 
 A caller that asks for a JSON response schema gets a refusal unchanged, never forced into the schema. An answer cut off
 at the output limit is refused then, as `selection_too_large`, with the query's notes beside the sentence as on any
@@ -314,19 +543,30 @@ thinking and no answer text came, the correction still runs, with thinking off, 
 | **Account e-mail**        | —                       | Jira Cloud only: the e-mail of the account the API token belongs to.                                                                   |
 | **Token**                 | —                       | API token without scopes (Cloud) or personal access token (Data Center). Stored encrypted and shown masked; leave the mask to keep it. |
 | **Jira projects**         | —                       | Keys of the projects the assistant may read. Every query is restricted to them.                                                        |
-| **Fixed JQL filter**      | *(empty)*               | JQL every ticket must also match, whatever the request. The model never sees it.                                                       |
+| **Fixed JQL filter**      | *(empty)*               | JQL every ticket must also match, whatever the request. The model writing the query never sees it; with tool loop mode, users do.      |
+| **Use tool loop mode**    | Off                     | The model looks things up with tools instead of reading every matching ticket. The Ticket Questions template turns it on.              |
+| **Additional fields**     | *(empty)*               | Shown while Use tool loop mode is ticked: further Jira fields, by name or id.                                                          |
 | **Query instructions**    | Fields and examples     | How a request becomes a JQL condition. At most 8,000 characters.                                                                       |
 | **Response instructions** | Answer from the tickets | How the selected tickets are answered. At most 8,000 characters.                                                                       |
 | **Max input tokens**      | *(the model's window)*  | The model input the history and the tickets share. Unset, 85% of the model's input window.                                             |
 
 The model settings and the **Task LLM** (titles and follow-up questions) are the same as on the other chat assistants.
 
-Fixed by the deployment, not by the profile: at most **300 tickets** per request, **65,536 tokens** per answer, a
-model's thinking included (or the model's own limit, if lower; 16,384 when that limit is not known), and **3** attempts
-to write a query Jira accepts. The query is written with at most **4,096** output tokens, which include a model's
-thinking.
+The limits are fixed and not part of the form:
+
+- **With tool loop mode,** the model decides at most **10** times on look-ups and makes at most **20** of them for one
+  answer; then it must answer. A look-up covers at most **2,000 tickets**, reads **20** whole tickets, lists **100**
+  rows for one count and hands the model at most **16,000 tokens**. All look-ups are available, and none asks the user
+  for approval, as they only read.
+- **Without tool loop mode,** a request covers at most **300 tickets** and an answer at most **65,536 tokens**, a
+  model's thinking included (or the model's own limit, if lower; 16,384 when that limit is not known).
+- **In both ways** the model has **3** attempts to write a query Jira accepts, with at most **8,192** output tokens
+  each, a model's thinking included (or the model's own limit, if lower).
 
 ## Which model to choose
+
+The tests here and in the next section were made without tool loop mode. We have no comparable figures for tool loop
+mode yet.
 
 In our tests, Kimi K2.6, DeepSeek V4.1 Flash and GLM 5.3 Flash worked better than Gemma 4 31B: they left out almost no
 ticket, while Gemma left out many without saying so.
@@ -336,7 +576,8 @@ ticket, while Gemma left out many without saying so.
 - **DeepSeek V4.1 Flash** gives equally complete notes in one language and answered questions the fastest of the three.
   Do not use it for a large release in two languages: it used its whole output limit for thinking and wrote nothing.
 - **GLM 5.3 Flash** was complete in every answer, but the slowest.
-- **Gemma 4 31B** answers fastest. Use it for questions and small versions, not where every ticket counts.
+- **Gemma 4 31B** answers fastest. Without tool loop mode, use it for questions and small versions, not where every
+  ticket counts.
 
 These figures are from a real release: version 8.3.3 of MongoDB Server in MongoDB's public Jira (Data Center 11.3), with
 119 finished tickets, 22 of them without a description. The four models ran at the same time on 2026-12-28, each with
@@ -366,6 +607,8 @@ table:
 This is one release on one day; the times depend on the provider's load.
 
 ## Tested sizes and model settings
+
+All measurements are for profiles without tool loop mode.
 
 ### Real releases
 

@@ -10,7 +10,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jql_reading import JqlReading
 
 
 class ScriptedQueryModel:
-    def __init__(self, *answers: JqlReading | Exception | Callable[[list[ChatMessage]], JqlReading]):
+    def __init__(self, *answers: JqlReading | BaseException | Callable[[list[ChatMessage]], JqlReading]):
         self._answers = list(answers)
         self.prompts: list[list[ChatMessage]] = []
         self.max_tokens: int | None = None
@@ -19,6 +19,6 @@ class ScriptedQueryModel:
         messages = prompt.format_messages()
         self.prompts.append(messages)
         answer = self._answers.pop(0)
-        if isinstance(answer, Exception):
+        if isinstance(answer, BaseException):
             raise answer
         return answer if isinstance(answer, JqlReading) else answer(messages)

@@ -13,14 +13,17 @@ class EarlierToolTurns:
     again. So each answer's calls and results are kept per thread, keyed by the question they answered, and put back in
     front of that answer on the turns that follow. A question asked again ("continue", "yes") is its own key, counted
     by how often its text was asked, so its calls are put back once and only in front of their own answer.
+
+    Every agent and profile a chat is switched to works on the same thread. A blueprint whose tools read for one
+    profile what another must not see gives a scope: turns kept under one scope are never put back under another.
     """
 
     KEY = "tool_loop:{loop}:earlier_turns"
     KEPT_TURNS = 5
 
-    def __init__(self, thread_context: ThreadContext, loop: str) -> None:
+    def __init__(self, thread_context: ThreadContext, loop: str, scope: str | None = None) -> None:
         self._thread_context = thread_context
-        self._key = self.KEY.format(loop=loop)
+        self._key = self.KEY.format(loop=loop) + (f":{scope}" if scope else "")
 
     async def restore(self, messages: list[Message]) -> list[Message]:
         """The conversation with each earlier answer's tool calls and results back in front of it."""
@@ -44,7 +47,8 @@ class EarlierToolTurns:
 
         The question's key comes from `last_question` on the conversation as the client sent it, since condensing
         merges the earlier questions it counts. An answer without tools drops what was kept for its question, so a
-        regenerated answer does not get the calls of the one it replaced."""
+        regenerated answer does not get the calls of the one it replaced. The model's thinking is not kept: it belongs
+        to the answer it led to, and not every model accepts it back."""
         asked_at = max((index for index, message in enumerate(messages) if message.role == "user"), default=None)
         if question is None or asked_at is None:
             return
@@ -52,7 +56,9 @@ class EarlierToolTurns:
         turns: dict[str, list[dict]] = await self._thread_context.get(self._key, {})
         replaced = turns.pop(question, None)
         if exchange:
-            turns[question] = [message.model_dump(mode="json", exclude={"content"}) for message in exchange]
+            turns[question] = [
+                message.model_dump(mode="json", exclude={"content", "reasoning_content"}) for message in exchange
+            ]
         elif replaced is None:
             return
         kept_questions = list(turns)[-self.KEPT_TURNS :]

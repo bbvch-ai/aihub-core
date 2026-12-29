@@ -51,6 +51,27 @@ class JiraQueryPrompt:
         kept = NewestTurns.within(asked, cls.EARLIER_REQUESTS_TOKENS, counter)
         return [message.content or "" for message in reversed(kept)]
 
+    @staticmethod
+    def step_by_step_rules(
+        on_cloud: Annotated[bool, "Whether the Jira is Cloud, where an epic is a parent"],
+        extra: Annotated[Sequence[str], "How a condition names sprint, story points and additional fields"],
+    ) -> str:
+        """Added to the profile's instructions when a tool call is turned into a condition. Code refuses a person or a
+        text search and names the right argument; it could not see a clause that was left out."""
+        epic = "parent" if on_cloud else '"Epic Link"'
+        return "\n".join(
+            [
+                "- Never leave out a part of the request. When it names a person or words to look for in the text, "
+                'write that clause too, e.g. assignee = "Name" or text ~ "word", even if it may be refused.',
+                '- "Finished" means statusCategory = Done.',
+                f"- The tickets of an epic: {epic} = ABC-1, with the epic's key.",
+                "- The backlog: statusCategory != Done AND issuetype not in subTaskIssueTypes() AND (sprint is EMPTY "
+                "OR sprint not in (openSprints(), futureSprints())), also without the epics, by the name the projects "
+                "list for that type.",
+                *extra,
+            ]
+        )
+
     @classmethod
     def messages(
         cls,
@@ -61,6 +82,9 @@ class JiraQueryPrompt:
         earlier: Annotated[Sequence[str], "The user's earlier requests, newest first"],
         request: Annotated[str, "The user's message"],
         t: Annotated[LocaleHandler, "Translations in the run's language"],
+        for_tool_call: Annotated[
+            bool, "Whether a tool call is turned into a condition; its words are searched in code"
+        ],
     ) -> list[ChatMessage]:
         listed = versions[: cls.MAX_LISTED_VERSIONS]
         version_lines = "\n".join(cls._version_line(version) for version in listed) or t(f"{_KEY}.no_versions")
@@ -74,6 +98,7 @@ class JiraQueryPrompt:
                 projects=cls.named_projects(projects),
                 today=today.isoformat(),
                 fields=cls.ANSWER_FIELDS,
+                word_search="" if for_tool_call else "\n" + t(f"{_KEY}.query_word_search"),
             ),
             t(f"{_KEY}.query_issue_types", types=cls._issue_type_lines(projects, t)),
             t(f"{_KEY}.query_versions", versions=version_lines),

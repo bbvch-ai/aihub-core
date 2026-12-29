@@ -27,3 +27,9 @@ class ReasoningFreeChat:
             return await llm.achat(messages, extra_body=ReasoningFreeChat.EXTRA_BODY, **kwargs)
         except BadRequestError:
             return await llm.achat(messages, **kwargs)
+
+    @staticmethod
+    def switch_off(llm: LLM) -> None:
+        """Thinking off for every later call of this instance, for streamed calls whose caller passes no ``kwargs``."""
+        extra_body = {**llm.additional_kwargs.get("extra_body", {}), **ReasoningFreeChat.EXTRA_BODY}
+        llm.additional_kwargs = {**llm.additional_kwargs, "extra_body": extra_body}
