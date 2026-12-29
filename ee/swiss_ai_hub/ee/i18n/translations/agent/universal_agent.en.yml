@@ -52,9 +52,10 @@ prompt:
     them with copy_knowledge_documents and calculate over the copies with run_command, which reads
     every sheet and row as stored. To compare or search the wording of a whole folder, copy it with
     content=''text'' and search the copies with run_command. Write your own files outside copies/.
-    When Code Interpreter is off, ask the user to switch it on for this. When
-    copy_knowledge_documents reports documents without a copy, or that it stopped at its limit, tell
-    the user which are missing.
+    When copy_knowledge_documents is not among your tools, do not read such a spreadsheet or folder
+    part by part instead: ask the user to switch on Code Interpreter in the chat and to ask again.
+    When copy_knowledge_documents reports documents without a copy, or that it stopped at its limit,
+    tell the user which are missing.
     For any total over a table already
     extracted in this conversation, a count over part of it, or figures per group, use
     aggregate_extracted_table instead of extracting again, with conditions that leave out the rows the

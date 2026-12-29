@@ -56,9 +56,11 @@ prompt:
     avec copy_knowledge_documents et calcule sur les copies avec run_command, qui lit chaque feuille
     et chaque ligne telles qu''elles sont stockées. Pour comparer ou chercher la formulation dans
     tout un dossier, copie-le avec content=''text'' et cherche dans les copies avec run_command.
-    Écris tes propres fichiers hors de copies/. Si l''interpréteur de code est désactivé, demande à
-    l''utilisateur de l''activer pour cela. Quand copy_knowledge_documents signale des documents
-    sans copie, ou qu''il s''est arrêté à sa limite, dis à l''utilisateur lesquels manquent.
+    Écris tes propres fichiers hors de copies/. Si copy_knowledge_documents ne fait pas partie de
+    tes outils, ne lis pas à la place un tel tableur ou dossier partie par partie : demande à
+    l''utilisateur d''activer l''interpréteur de code dans le chat et de reposer sa question. Quand
+    copy_knowledge_documents signale des documents sans copie, ou qu''il s''est arrêté à sa limite,
+    dis à l''utilisateur lesquels manquent.
     Pour tout total sur un tableau déjà extrait dans cette conversation, un nombre sur une partie de
     celui-ci ou des chiffres par groupe, utilise aggregate_extracted_table au lieu d''extraire à
     nouveau, avec des conditions qui écartent les lignes que la question ne vise pas. Pour une
