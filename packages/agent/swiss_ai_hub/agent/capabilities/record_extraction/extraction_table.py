@@ -116,6 +116,7 @@ class ExtractionTable:
             truncated=run.cut_short,
             awaiting_confirmation=run.sample and not run.above_ceiling,
             sample=run.sample,
+            partly_read=any(result.partly_read for result in ordered),
             tool_call_id=run.tool_call_id,
         )
 

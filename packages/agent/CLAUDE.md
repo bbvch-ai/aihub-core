@@ -568,10 +568,13 @@ the model:
   - **Every document in its own step**, in parallel. `ExtractionSlots` bounds per replica both the model calls (`calls`,
     passed to core's `RecordExtractor` as its window limiter) and the documents held at once (`documents`), as separate
     semaphores. A document longer than `max_document_chars` is read in at most 12 windows chosen by `row_terms` (ADR
-    `2026_10_21_partial_reads_of_long_documents_in_record_extraction`); its rows read "file (partly read)". With row
-    instructions, rows the model marks `unsure` are kept and shown in a Match column. Progress thoughts name a long
-    document when it starts, each document when it finishes with its first rows, and, through `ReadingHeartbeat`, a
-    document still read after a minute.
+    `2026_10_21_partial_reads_of_long_documents_in_record_extraction`); its rows read "file (partly read)", and
+    `RecordsExtractedEvent.partly_read` travels with the table (`ExtractedTableEntry`, `HandedBackTable`) so
+    `PartlyReadNote` is said with every result based on it: the extraction, the table tools and finished `run_command`
+    output. A new tool that hands out a table's rows or figures must say it too. With row instructions, rows the model
+    marks `unsure` are kept and shown in a Match column. Progress thoughts name a long document when it starts, each
+    document when it finishes with its first rows, and, through `ReadingHeartbeat`, a document still read after a
+    minute.
   - **Document condition** (#2347, ADR `2026_11_18_document_condition_judged_in_the_first_extraction_window`).
     `ExtractRecordsEvent.document_condition` rides on every document's `ExtractionRun` to core's `RecordExtractor`,
     which judges it on window 0 first and alone. A "no" skips the document: `DocumentExtractedEvent.skipped_reason` (one

@@ -35,7 +35,9 @@ contract took many minutes, and a whole answer is meant to finish within about f
   supplies with its selection, such as `Hardware|Laptop|Monitor`), the rest spread evenly over the document.
 - **The result says it is partial.** `DocumentExtractionResult.partial` is set; every row from such a document reads
   `file.pdf (partly read)` in the file column, and the summary lists the document under "Partly read (rows may be
-  missing)". The number of parts read is logged, not shown.
+  missing)". The number of parts read is logged, not shown. The table itself carries the mark
+  (`RecordsExtractedEvent.partly_read`), and every tool result computed from it repeats that rows may be missing: a
+  model computing in code answers from the code's output, where the summary of the extraction is no longer in view.
 
 Rejected:
 

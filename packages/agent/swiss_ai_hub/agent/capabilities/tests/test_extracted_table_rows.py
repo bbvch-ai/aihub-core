@@ -13,6 +13,7 @@ from swiss_ai_hub.core.testing.auth_utils import fake_user
 
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.partly_read_note import PartlyReadNote
 from swiss_ai_hub.agent.capabilities.record_extraction.table_page import TablePage
 from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import (
     FALLBACK_PAGE_TOKENS,
@@ -227,6 +228,27 @@ async def test_the_notes_the_figures_pass_on_are_passed_on_when_reading():
     assert "only a sample of the selection" in result
     assert "1 of the counted rows are marked unsure" in result
     assert "1 of the counted rows come from documents read only in part" in result
+
+
+@pytest.mark.parametrize("partly_read", [True, False])
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {},
+        {"where": [{"column": "Supplier", "operator": "equals", "value": "Nobody"}]},
+        {"first_row": 251},
+    ],
+    ids=["a-page", "no-row", "past-the-end"],
+)
+@pytest.mark.asyncio
+async def test_every_read_of_a_partly_read_table_says_that_rows_may_be_missing(
+    arguments: dict[str, Any], partly_read: bool
+):
+    entry = _entry().model_copy(update={"partly_read": partly_read})
+
+    result = await _read(await _kept(entry), (CONTRACTS, CONTRACT_ROWS), page=2_000, **arguments)
+
+    assert (PartlyReadNote.of_table() in result) is partly_read
 
 
 @pytest.mark.asyncio

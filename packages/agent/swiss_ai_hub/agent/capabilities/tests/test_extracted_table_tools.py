@@ -18,6 +18,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools imp
     ExtractedTableTools,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import TABLES_KEPT, ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.partly_read_note import PartlyReadNote
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
 from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import (
     LoopTableConfig,
@@ -131,6 +132,7 @@ async def test_the_tool_computes_over_the_stored_rows_and_says_what_it_cannot_vo
     assert "| 33 |" in result
     assert "1 of the counted rows are marked unsure" in result
     assert "1 of the counted rows come from documents read only in part" in result
+    assert PartlyReadNote.of_table() in result
     assert "only a sample" not in result
 
 
@@ -235,6 +237,22 @@ async def test_a_table_written_in_another_language_is_still_read_for_its_markers
     assert "| 18 |" in result
     assert "1 of the counted rows are marked unsure" in result
     assert "1 of the counted rows come from documents read only in part" in result
+
+
+@pytest.mark.asyncio
+async def test_rows_missing_from_a_partly_read_table_are_not_reported_as_absent_from_the_document():
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry().model_copy(update={"partly_read": True}))
+
+    result = await _aggregate(
+        thread,
+        (COLUMNS, ROWS),
+        measures=[{"function": "count"}],
+        where=[{"column": "Item", "operator": "equals", "value": "Stapler"}],
+    )
+
+    assert "0 meet the conditions" in result
+    assert PartlyReadNote.of_table() in result
 
 
 @pytest.mark.asyncio

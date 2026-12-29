@@ -79,6 +79,12 @@ class SandboxWorkspace:
         stem, extension = posixpath.splitext(filename)
         return f"{stem}_{extraction_id[-TABLE_NAME_ID_CHARACTERS:]}{extension}"
 
+    def partly_read_tables(self) -> list[str]:
+        """The files, as named in the folder, of the tables that may miss rows."""
+        return [
+            self.table_filename(table.extraction_id, table.file.filename) for table in self._tables if table.partly_read
+        ]
+
     async def prepare(self) -> None:
         """Place the conversation's attached files and extracted tables in its folder, each once, before the code
         works on them. Only tables not placed yet are looked up in storage, so a call with nothing new to place does

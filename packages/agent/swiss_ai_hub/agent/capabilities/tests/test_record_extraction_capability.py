@@ -1002,6 +1002,7 @@ class TestDocumentExtraction:
         assert result.failure_reason is None
         assert result.partly_read
         assert extract.await_args.kwargs["max_windows"] == 12
+        assert table.partly_read
         assert "a.pdf (partly read)" in table.table
         assert "**Partly read (rows may be missing):** invoices/2025/a.pdf" in table.summary
         assert "is long: reading only its relevant parts" in _thoughts(displayer)[0]
@@ -2389,6 +2390,24 @@ class TestAsATool:
         assert (table.sample, table.awaiting_confirmation) == (True, False)
         assert [entry.sample for entry in await ExtractedTables.load(thread, "tables")] == [True]
 
+    @pytest.mark.parametrize("partly_read", [True, False])
+    @pytest.mark.asyncio
+    async def test_a_kept_table_still_knows_that_a_document_was_read_only_in_part(
+        self, store: _Store, partly_read: bool
+    ):
+        run = _run(file_count=1, tool_call_id="c1")
+        result = _result(run, "a.pdf", [{"item": "x", "amount": 1}], store).model_copy(
+            update={"partly_read": partly_read}
+        )
+        table = await ExtractionTable.assemble(run, [result], T)
+        thread = _Thread()
+
+        await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in(thread)
+        )
+
+        assert [entry.partly_read for entry in await ExtractedTables.load(thread, "tables")] == [partly_read]
+
     @pytest.mark.asyncio
     async def test_a_table_is_not_kept_when_the_profile_disables_both_table_tools(self, store: _Store):
         run = _run(file_count=1, tool_call_id="c1")
@@ -2552,6 +2571,33 @@ def test_a_model_is_not_told_of_several_currencies_where_the_rows_hold_one():
     content = RecordsToolResult.content(_extracted_with_sums(), ["aggregate_extracted_table"])
 
     assert "several currencies" not in content
+
+
+@pytest.mark.parametrize("table", ["| a |", ""])
+@pytest.mark.parametrize("table_tools", [[], ["aggregate_extracted_table"], ["run_command"]])
+def test_a_model_is_told_to_pass_on_that_a_document_was_read_only_in_part(table_tools: list[str], table: str):
+    extracted = _extracted_with_sums().model_copy(update={"partly_read": True, "table": table})
+
+    content = RecordsToolResult.content(extracted, table_tools)
+
+    assert "say in your answer that a document was read only in part" in content
+    assert "never say that it does not exist" in content
+    assert "between the last row with the old value and the first row with the new one" in content
+
+
+@pytest.mark.parametrize(("table_tools", "told"), [(["aggregate_extracted_table"], False), (["run_command"], True)])
+def test_only_a_model_that_runs_code_is_told_to_use_the_attached_file_instead(table_tools: list[str], told: bool):
+    extracted = _extracted_with_sums().model_copy(update={"partly_read": True})
+
+    content = RecordsToolResult.content(extracted, table_tools)
+
+    assert ("compute from the attached file instead of this table" in content) is told
+
+
+def test_a_table_of_fully_read_documents_is_not_called_incomplete():
+    content = RecordsToolResult.content(_extracted_with_sums(), ["run_command"])
+
+    assert "read only in part" not in content
 
 
 def _extracted_with_sums() -> RecordsExtractedEvent:
