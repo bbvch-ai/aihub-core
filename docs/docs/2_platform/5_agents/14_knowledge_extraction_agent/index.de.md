@@ -377,7 +377,8 @@ Ein Dokument, das länger ist als **Längstes vollständig gelesenes Dokument** 
 hundert Seiten), wird nur in seinen relevanten Teilen gelesen: seinem Anfang, der nennt, was allen Zeilen gemeinsam ist,
 und den Teilen, in denen die gesuchten Zeilen am wahrscheinlichsten stehen. Seine Zeilen sind neben dem Dateinamen mit
 **(teilweise gelesen)** markiert, und die Zusammenfassung führt es unter «Teilweise gelesen (Zeilen können fehlen)» auf,
-weil eine Zeile in einem nicht gelesenen Teil nicht gefunden wird. Siehe ADR
+weil eine Zeile in einem nicht gelesenen Teil nicht gefunden wird. Gibt ein Assistent später Zahlen über Zeilen eines
+solchen Dokuments, nennt ein Hinweis getrennt von seiner Antwort das Dokument. Siehe ADR
 `2026_10_21_partial_reads_of_long_documents_in_record_extraction`.
 
 Ein langes Dokument, das die Dokumentbedingung nicht erfüllt, wird nur in seinem ersten Teil gelesen: Sein Anfang

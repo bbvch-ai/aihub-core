@@ -14,7 +14,7 @@ the OpenWebUI pipe wrote refusals and agent failures into the answer as a `> [!C
 The clients differ in what they can show. Each was checked before deciding:
 
 - **OpenWebUI 0.12.5** (checked in the running container's built frontend and backend): a pipe's `embeds` event sets the
-  message's `embeds`, which the backend persists and the frontend draws under the answer, each in a sandboxed iframe
+  message's `embeds`, which the backend persists and the frontend draws above the answer, each in a sandboxed iframe
   that runs scripts and sizes itself from an `iframe:height` message. `chat:message:error` sets the message's red error
   banner. Both stay apart from the content the model wrote.
 - **Teams** replies can be Adaptive Cards, whose containers have a `warning` style.
@@ -96,3 +96,13 @@ The clients differ in what they can show. Each was checked before deciding:
     is no longer told.
   - Unchanged: a run that may read none of its collections says so, a collection the user references with `#` is always
     named when refused, and a profile with the guard off names what was left out on every answer.
+- **Amended 2026-12-28 (documents read only in part):** figures and rows over an extracted table that include documents
+  read only in part show a `partly_read_documents` warning (`PartlyReadDocuments` in `packages/agent`). Told only in the
+  tool's result, Kimi-K2.6 left it out of 4 of 22 answers.
+  - Asking the model in the tool's result to tell the user brought it into 23 of 23 answers, and was rejected: the
+    warning would still depend on the model, against decision 2.
+  - The notice names every such document of the table, at most ten and then how many more, not only those behind the
+    figure: a missing row could have met any condition, and calls with other conditions in one answer then share one
+    notice. It shows only when a counted row comes from such a document, so other questions stay without it.
+  - A run another agent called is not told that the user saw the notice, since its notices stay on its own thread; the
+    warning in the tool's result is then all that can reach the calling agent's user.
