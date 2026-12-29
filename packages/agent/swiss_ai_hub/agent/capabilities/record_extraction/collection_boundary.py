@@ -1,3 +1,4 @@
+from itertools import takewhile
 from typing import Annotated
 
 from swiss_ai_hub.core.events.agent import KnowledgeReference
@@ -15,6 +16,8 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer
 from swiss_ai_hub.agent.capabilities.record_extraction.written_collection import WrittenCollection
 
 _MESSAGES = "agent.record_extraction.request"
+# How `KnowledgeCollectionLabel` joins the two names; a user writes either one alone.
+_LABEL_SEPARATOR = " / "
 
 
 class CollectionBoundary:
@@ -39,9 +42,10 @@ class CollectionBoundary:
         scope: KnowledgeDocumentRunScope,
         listing: KnowledgeDocumentListing,
     ) -> ExtractionRequestAnswer:
-        """The reading with only the names the user wrote that match nothing in scope. Once one is refused, only places
-        the user named stay: the model puts a collection it knows in place of the unknown one. Only the message being
-        answered refuses: a model still reports the collection of an earlier turn after the user moved on from it."""
+        """The reading with only the names the user wrote that match nothing in scope. Once one is refused, only the
+        collections, folders and files the user named stay: the model puts a collection it knows in place of the unknown
+        one. Only the message being answered refuses: a model still reports the collection of an earlier turn after the
+        user moved on from it."""
         known = CollectionBoundary._known(scope, listing)
         written = [WrittenCollection.in_message(name, conversation) for name in reading.outside_collections]
         outside = [name for name in dict.fromkeys(written) if name and WrittenCollection.same_as(name) not in known]
@@ -55,22 +59,50 @@ class CollectionBoundary:
         refused = [name for name in outside if is_named(name)]
         update = {"outside_collections": outside, "refused_collections": refused}
         if refused:
-            named = {
-                entry.identifier
-                for entry in scope.collections
-                if any(is_named(name) for name in CollectionBoundary._names(entry))
-            }
             update["locations"] = [
-                location for location in reading.locations if location in named_files or location.collection in named
+                location
+                for location in reading.locations
+                if location in named_files
+                or CollectionBoundary._is_named_place(location, request, is_typed_location, listed, scope)
             ]
         return reading.model_copy(update=update)
+
+    @staticmethod
+    def _is_named_place(
+        location: RequestedLocation,
+        request: str,
+        is_typed_location: bool,
+        listed: list[str],
+        scope: KnowledgeDocumentRunScope,
+    ) -> bool:
+        """Whether the request names the location's collection or folder, not a type or supplier called the same."""
+        names = [
+            name
+            for entry in scope.collections
+            if entry.identifier == location.collection
+            for name in CollectionBoundary._names(entry)
+        ]
+        folder = CollectionBoundary._folder(location)
+        if is_typed_location:
+            places = [*names, folder] if folder else names
+            return any(WrittenCollection.stands_alone(place, request) for place in places)
+        if any(WrittenCollection.is_known_named(name, request, listed) for name in names):
+            return True
+        return folder is not None and WrittenCollection.is_folder_named(folder, request)
+
+    @staticmethod
+    def _folder(location: RequestedLocation) -> str | None:
+        """The folder the location's glob starts in; None when it starts in none."""
+        segments = (location.path_glob or "").removeprefix("**/").strip("/").split("/")
+        literal = list(takewhile(lambda segment: segment and not set(segment) & set("*?[]{}"), segments))
+        return "/".join(literal) or None
 
     @staticmethod
     def refusal(reading: ExtractionRequestAnswer, scope: KnowledgeDocumentRunScope, t: LocaleHandler) -> str | None:
         """None when the request may go ahead, also for the places in scope it names next to an unknown collection."""
         if not reading.refused_collections or reading.locations:
             return None
-        return CollectionBoundary._nothing_read(reading.refused_collections, scope, t)
+        return CollectionBoundary._nothing_read("outside_collections", reading.refused_collections, scope, t)
 
     @staticmethod
     def reference_refusal(
@@ -78,12 +110,16 @@ class CollectionBoundary:
         scope: KnowledgeDocumentRunScope,
         t: LocaleHandler,
     ) -> str | None:
-        """The answer when every picked collection lies outside the profile; None when one of them is read."""
+        """The answer when every picked collection lies outside the profile; None when one of them is read. The scope
+        also ignores a collection the profile lists but the user may not read, so the answer names both reasons."""
         picked = {f"{reference.database}/{reference.namespace}" for reference in references}
         if not scope.ignored or picked & {entry.identifier for entry in scope.collections}:
             return None
         return CollectionBoundary._nothing_read(
-            [f"{reference.database}/{reference.namespace}" for reference in scope.ignored], scope, t
+            "outside_references",
+            [f"{reference.database}/{reference.namespace}" for reference in scope.ignored],
+            scope,
+            t,
         )
 
     @staticmethod
@@ -102,9 +138,9 @@ class CollectionBoundary:
         ]
 
     @staticmethod
-    def _nothing_read(names: list[str], scope: KnowledgeDocumentRunScope, t: LocaleHandler) -> str:
+    def _nothing_read(key: str, names: list[str], scope: KnowledgeDocumentRunScope, t: LocaleHandler) -> str:
         return t(
-            f"{_MESSAGES}.outside_collections",
+            f"{_MESSAGES}.{key}",
             requested=CollectionBoundary._quoted(names),
             allowed=CollectionBoundary._labels(scope),
         )
@@ -114,6 +150,7 @@ class CollectionBoundary:
         """Every name in scope the user may mean instead: collections, databases, folders and files."""
         names = {name for entry in scope.collections for name in CollectionBoundary._names(entry)}
         names |= {entry.identifier.split("/", 1)[0] for entry in scope.collections}
+        names |= {entry.label.partition(_LABEL_SEPARATOR)[0] for entry in scope.collections}
         for path in {document.path for document in listing.documents}:
             segments = path.split("/")
             names.update(segments, ("/".join(segments[: end + 1]) for end in range(len(segments))))
@@ -122,7 +159,8 @@ class CollectionBoundary:
 
     @staticmethod
     def _names(entry: KnowledgeDocumentCollection) -> list[str]:
-        return [entry.identifier, entry.identifier.rsplit("/", 1)[-1], entry.label]
+        display_name = entry.label.partition(_LABEL_SEPARATOR)[-1] or entry.label
+        return list(dict.fromkeys([entry.identifier, entry.identifier.rsplit("/", 1)[-1], entry.label, display_name]))
 
     @staticmethod
     def _labels(scope: KnowledgeDocumentRunScope) -> str:

@@ -358,7 +358,8 @@ are not read at all. See the ADR `2026_11_18_document_condition_judged_in_the_fi
 - **It never reads outside its scope.** Only the profile's collections are used, narrowed to those the asking user may
   read and to the profile's path filter. A request that clearly names another collection (*"from the collection
   contracts"*, *"tangdrive/invoices"*), or that picks only such collections with `#`, reads nothing, and the answer says
-  which collections the agent reads. Named next to a collection it does read, the other one is left out and the answer
+  which collections the agent reads. Named next to a collection or folder it does read (*"from the collections invoices
+  and contracts"*, *"from the folder hooli and the collection contracts"*), the other one is left out and the answer
   says so. When the wording could as well mean a type of document (*"the amounts from contracts"*), the request goes
   ahead and a line at the top says where the table comes from; a file the user names outside the scope is reported as
   not found, never replaced by a similar one.

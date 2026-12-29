@@ -292,6 +292,7 @@ prompt:
     {% endchat %}
 request:
   outside_collections: 'Questo agente non legge la raccolta %{requested}, quindi non è stato letto nulla. Legge: %{allowed}. Ciò non significa che %{requested} sia vuota o non esista. Chiedete di una raccolta che questo agente legge, oppure usate un agente che legge %{requested}.'
+  outside_references: 'Questo agente non legge %{requested}, oppure non siete autorizzati a leggerlo, quindi non è stato letto nulla. Legge: %{allowed}. Scegliete una raccolta che questo agente legge, oppure chiedete senza riferimento `#`.'
   outside_collections_left_out: '**Non letta:** %{requested}, una raccolta che questo agente non legge. Questa tabella proviene solo da: %{places}'
   outside_collections_unclear: '**Da verificare:** %{requested} non è una raccolta che questo agente legge. Questa tabella proviene da: %{places}'
   outside_types: 'Questo agente legge solo documenti di tipo %{allowed}, quindi non legge %{requested}. Non è stato letto nulla. Chiedete %{allowed}, oppure usate un agente che legge %{requested}.'

@@ -22,11 +22,14 @@ a Universal Agent, the user was told that the collection holds only invoices.
 - Code refuses such a name only when the message being answered clearly calls it a collection: next to a word for a
   collection in German, English, French or Italian, or written as `database/collection`. Nothing is read, and the answer
   names the collections the agent reads.
-- A known collection named beside the unknown one is read, and the answer says which one was left out. Any other
-  location is dropped, since the model puts a known collection in place of the unknown one.
+- A known collection or folder named beside the unknown one is read, and the answer says which one was left out. The
+  wording has to name it as a place: next to a word for a collection or folder, as a path, or joined to the unknown one
+  (*from invoices and from the collection contracts*). Any other location is dropped, since the model puts a known
+  collection in place of the unknown one: *all invoices from the collection contracts* reads nothing.
 - A name that is not clearly a collection, or that only an earlier message named, does not stop the request. A line at
   the top of the answer says that it is not a collection this agent reads and where the table comes from.
-- `#` references that all lie outside the profile are refused the same way, without a model.
+- `#` references that all lie outside the profile are refused the same way, without a model. The answer also says that
+  the user may lack access, since a collection of the profile the user may not read is ignored as well.
 
 Rejected: comparing the message with every collection of the platform. It misses misspelled names and would tell a user
 about collections they may not read. Also rejected: letting the model alone decide, since models take *all contracts*

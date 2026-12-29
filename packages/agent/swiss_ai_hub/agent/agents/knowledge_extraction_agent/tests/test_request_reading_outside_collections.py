@@ -44,7 +44,9 @@ pytestmark = [
 
 INVOICES = BucketNamespacePair(bucket_name="library-db", namespace_name="invoices")
 SCOPE = KnowledgeDocumentRunScope(
-    collections=[KnowledgeDocumentCollection(identifier="library/invoices", collection=INVOICES, label="Rechnungen")]
+    collections=[
+        KnowledgeDocumentCollection(identifier="library/invoices", collection=INVOICES, label="Bibliothek / Rechnungen")
+    ]
 )
 REPEATS = 3
 

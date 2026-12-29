@@ -8,8 +8,11 @@ _COLLECTION_WORD = (
     r"(?:collections?|knowledge[ -]?bases?|databases?|sammlung(?:en)?|(?:wissens)?datenbank(?:en)?|wissensbasis"
     r"|bases? de (?:connaissances|données)|raccolt[ae]|collezion[ei]|bas[ei] di conoscenza|banc(?:a|he) dati)"
 )
+_FOLDER_WORD = r"(?:folders?|director(?:y|ies)|ordner[ns]?|verzeichnis(?:se[ns]?)?|dossiers?|répertoires?|cartell[ae])"
 _NAMING = r"(?:named|called|namens|genannt|mit (?:dem )?namen|nommées?|appelées?|du nom de|chiamat[ae]|di nome)"
 _AND = r"(?:,|&|and|or|und|oder|et|ou|e|o)"
+_JOINED = r"(?:&|and|or|und|oder|et|ou|e|o)"
+_LEADING = r"(?:from|in|of|the|aus|von|vom|im|der|den|dem|de|la|les|des|du|dans|da|dalla|dalle|della|delle|nella|nelle)"
 # Never a line break or a full stop: a name in the next line or sentence is not the collection's.
 _GAP = r"[ \t\"'`*_„“”«»‹›‘’:#()\[\]–-]"
 _UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
@@ -39,10 +42,43 @@ class WrittenCollection:
     ) -> bool:
         if WrittenCollection._is_path(name) and WrittenCollection.in_message(name, message) == name:
             return True
-        target = WrittenCollection._whole(name)
-        listed = "|".join(WrittenCollection._whole(other) for other in others if other != name) or r"(?!)"
-        before = rf"\b{_COLLECTION_WORD}{_GAP}+(?:{_NAMING}{_GAP}+)?(?:(?:{listed}){_GAP}*{_AND}{_GAP}*)*{target}"
-        after = rf"{target}{_GAP}+{_COLLECTION_WORD}\b"
+        others = [other for other in others if other != name]
+        return WrittenCollection._is_beside(_COLLECTION_WORD, WrittenCollection._whole(name), message, others)
+
+    @staticmethod
+    def is_known_named(name: str, message: str, others: list[str]) -> bool:
+        """Whether the message names a collection in scope as a place: clearly, or joined to another collection, as in
+        "from invoices and from the collection contracts". The "invoices" of tangdrive/invoices is another one."""
+        if WrittenCollection._is_path(name) and WrittenCollection.stands_alone(name, message):
+            return True
+        target = WrittenCollection._alone(name)
+        joined = rf"{target}{_GAP}+{_JOINED}{_GAP}+(?:{_LEADING}{_GAP}+)*{_COLLECTION_WORD}\b"
+        if re.search(joined, message, re.IGNORECASE):
+            return True
+        return WrittenCollection._is_beside(_COLLECTION_WORD, target, message, others)
+
+    @staticmethod
+    def is_folder_named(path: str, message: str) -> bool:
+        """Whether the message names the folder as one: folders are often called what a supplier is."""
+        if WrittenCollection._is_path(path) and WrittenCollection.stands_alone(path, message):
+            return True
+        return WrittenCollection._is_beside(_FOLDER_WORD, WrittenCollection._alone(path), message, [])
+
+    @staticmethod
+    def stands_alone(name: str, message: str) -> bool:
+        """Whether the message holds the name, and not as the end of a longer path."""
+        return re.search(WrittenCollection._alone(name), message, re.IGNORECASE) is not None
+
+    @staticmethod
+    def _is_beside(
+        word: Annotated[str, "The pattern of the words for such a place"],
+        target: Annotated[str, "The pattern of the name"],
+        message: str,
+        others: list[str],
+    ) -> bool:
+        listed = "|".join(WrittenCollection._whole(other) for other in others) or r"(?!)"
+        before = rf"\b{word}{_GAP}+(?:{_NAMING}{_GAP}+)?(?:(?:{listed}){_GAP}*{_AND}{_GAP}*)*{target}"
+        after = rf"{target}{_GAP}+{word}\b"
         return any(re.search(pattern, message, re.IGNORECASE) for pattern in (before, after))
 
     @staticmethod
@@ -64,6 +100,10 @@ class WrittenCollection:
         """Also in a plural that changes its vowel, such as "Verträge"."""
         plain = "".join(letter for letter in unicodedata.normalize("NFD", text) if not unicodedata.combining(letter))
         return any(DocumentTypeCatalog.named_in(kind, spelling) for kind in DocumentType for spelling in (text, plain))
+
+    @staticmethod
+    def _alone(name: str) -> str:
+        return rf"(?<!\w/)(?<!/ ){WrittenCollection._whole(name)}"
 
     @staticmethod
     def _whole(name: str) -> str:

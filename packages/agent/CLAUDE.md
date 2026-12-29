@@ -530,10 +530,12 @@ the model:
     document, or took a collection it knew. `CollectionBoundary.checked` keeps the names the user wrote that match
     nothing in scope and refuses those the message being answered clearly calls a collection (`WrittenCollection`: next
     to a word for a collection in the four languages, or as `database/collection`), into `refused_collections`, outside
-    the model's schema. A clear name with no known place beside it reads nothing (`CollectionBoundary.refusal`, KEA
-    discover step, `ExtractionStart`, `ExtractionCallReading`); anything less clear goes ahead with a line
-    (`CollectionBoundary.lines`), so "all contracts" is never refused. `#` references that all lie outside the profile
-    are refused before the reading (`reference_refusal`). ADR `2026_12_29_collection_outside_the_profile_is_refused`.
+    the model's schema. A known collection or folder stays beside it only when the wording names it as a place
+    (`is_known_named`, `is_folder_named`). A clear name with no known place beside it reads nothing
+    (`CollectionBoundary.refusal`, KEA discover step, `ExtractionStart`, `ExtractionCallReading`); anything less clear
+    goes ahead with a line (`CollectionBoundary.lines`), so "all contracts" is never refused. `#` references that all
+    lie outside the profile are refused before the reading (`reference_refusal`). ADR
+    `2026_12_29_collection_outside_the_profile_is_refused`.
   - **Profile columns lead every table** (#573 follow-up). `RecordExtractionConfig.columns` (set by the Instruction
     section below; `profile_columns` trims it) is passed to the reading (`profile_columns` in `read_request`, so the
     model lists only further columns) and merged in code by `ExtractionRequestPlainAnswer.with_profile_columns`: in

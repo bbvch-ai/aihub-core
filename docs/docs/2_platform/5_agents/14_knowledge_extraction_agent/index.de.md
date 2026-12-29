@@ -393,11 +393,12 @@ entscheidet, und seine anderen Teile werden gar nicht gelesen. Siehe ADR
 - **Er liest nie ausserhalb seines Bereichs.** Es werden nur die Sammlungen des Profils verwendet, eingegrenzt auf
   diejenigen, die der anfragende Benutzer lesen darf, und auf den Pfadfilter des Profils. Eine Anfrage, die klar eine
   andere Sammlung nennt (*«aus der Sammlung contracts»*, *«tangdrive/invoices»*) oder mit `#` nur solche Sammlungen
-  auswählt, liest nichts, und die Antwort sagt, welche Sammlungen der Agent liest. Steht sie neben einer Sammlung, die
-  er liest, wird die andere weggelassen, und die Antwort sagt es. Kann die Formulierung ebenso eine Dokumentart meinen
-  (*«die Beträge aus contracts»*), wird die Anfrage ausgeführt, und eine Zeile zuoberst sagt, woher die Tabelle stammt;
-  eine Datei, die der Benutzer ausserhalb des Bereichs nennt, wird als nicht gefunden gemeldet und nie durch eine
-  ähnliche ersetzt.
+  auswählt, liest nichts, und die Antwort sagt, welche Sammlungen der Agent liest. Steht sie neben einer Sammlung oder
+  einem Ordner, den er liest (*«aus den Sammlungen invoices und contracts»*, *«aus dem Ordner hooli und der Sammlung
+  contracts»*), wird die andere weggelassen, und die Antwort sagt es. Kann die Formulierung ebenso eine Dokumentart
+  meinen (*«die Beträge aus contracts»*), wird die Anfrage ausgeführt, und eine Zeile zuoberst sagt, woher die Tabelle
+  stammt; eine Datei, die der Benutzer ausserhalb des Bereichs nennt, wird als nicht gefunden gemeldet und nie durch
+  eine ähnliche ersetzt.
 
 ## Grenzen
 

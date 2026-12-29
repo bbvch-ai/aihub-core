@@ -282,6 +282,7 @@ prompt:
     {% endchat %}
 request:
   outside_collections: 'This agent does not read the collection %{requested}, so nothing was read. It reads: %{allowed}. This does not mean that %{requested} is empty or does not exist. Ask about a collection this agent reads, or use an agent that reads %{requested}.'
+  outside_references: 'This agent does not read %{requested}, or you may not read it, so nothing was read. It reads: %{allowed}. Pick a collection this agent reads, or ask without a `#` reference.'
   outside_collections_left_out: '**Not read:** %{requested}, a collection this agent does not read. This table comes only from: %{places}'
   outside_collections_unclear: '**Please check:** %{requested} is not a collection this agent reads. This table comes from: %{places}'
   outside_types: 'This agent reads only %{allowed} documents, so it does not read %{requested}. Nothing was read. Ask for %{allowed}, or use an agent that reads %{requested}.'

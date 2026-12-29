@@ -292,6 +292,7 @@ prompt:
     {% endchat %}
 request:
   outside_collections: 'Dieser Agent liest die Sammlung %{requested} nicht, deshalb wurde nichts gelesen. Er liest: %{allowed}. Das heisst nicht, dass %{requested} leer ist oder nicht existiert. Fragen Sie nach einer Sammlung, die dieser Agent liest, oder nutzen Sie einen Agenten, der %{requested} liest.'
+  outside_references: 'Dieser Agent liest %{requested} nicht, oder Sie dürfen es nicht lesen, deshalb wurde nichts gelesen. Er liest: %{allowed}. Wählen Sie eine Sammlung, die dieser Agent liest, oder fragen Sie ohne `#`-Referenz.'
   outside_collections_left_out: '**Nicht gelesen:** %{requested}, eine Sammlung, die dieser Agent nicht liest. Diese Tabelle stammt nur aus: %{places}'
   outside_collections_unclear: '**Bitte prüfen:** %{requested} ist keine Sammlung, die dieser Agent liest. Diese Tabelle stammt aus: %{places}'
   outside_types: 'Dieser Agent liest nur Dokumente vom Typ %{allowed}, also nicht %{requested}. Es wurde nichts gelesen. Fragen Sie nach %{allowed}, oder nutzen Sie einen Agenten, der %{requested} liest.'

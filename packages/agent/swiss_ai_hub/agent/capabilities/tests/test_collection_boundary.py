@@ -36,12 +36,14 @@ def _collection(identifier: str, label: str) -> KnowledgeDocumentCollection:
 
 SCOPE = KnowledgeDocumentRunScope(
     collections=[
-        _collection("adrian/invoices", "Adrian Rechnungen"),
-        _collection("adrian/receipts", "Adrian Quittungen"),
+        _collection("adrian/invoices", "Adrian Archiv / Rechnungen"),
+        _collection("adrian/receipts", "Adrian Archiv / Quittungen"),
     ]
 )
 LISTING = KnowledgeDocumentListing.from_summaries([_summary("tim/2025/invoice-118382.pdf"), _summary("net/a.pdf")])
 INVOICES = RequestedLocation(collection="adrian/invoices", path_glob=None, path_regex=None)
+TIM = RequestedLocation(collection=None, path_glob="tim/**", path_regex=None)
+TIM_2025 = RequestedLocation(collection=None, path_glob="tim/2025/**", path_regex=None)
 
 
 def _reading(*outside: str, locations: list[RequestedLocation] | None = None) -> ExtractionRequestAnswer:
@@ -121,7 +123,7 @@ def test_a_collection_put_in_place_of_the_unknown_one_is_refused():
 
     assert refusal is not None
     assert "`adrian-slas`" in refusal
-    assert "Adrian Rechnungen, Adrian Quittungen" in refusal
+    assert "Adrian Archiv / Rechnungen, Adrian Archiv / Quittungen" in refusal
     assert "nothing was read" in refusal
 
 
@@ -138,17 +140,80 @@ def test_a_known_collection_named_next_to_an_unknown_one_is_read_and_the_other_r
     assert "`adrian/invoices`" in lines[0]
 
 
+@pytest.mark.parametrize(
+    ("location", "message"),
+    [
+        (INVOICES, "Daten aus den Sammlungen Rechnungen und contracts"),
+        (INVOICES, "Daten aus der Sammlung Adrian Archiv / Rechnungen und aus der Sammlung contracts"),
+        (INVOICES, "dates from invoices and from the collection contracts"),
+        (INVOICES, "Daten aus Rechnungen und aus der Sammlung contracts"),
+        (INVOICES, "les dates de invoices et de la collection contracts"),
+        (INVOICES, "le date da invoices e dalla raccolta contracts"),
+        (TIM, "dates from the folder tim and the collection contracts"),
+        (TIM, "Daten aus dem Ordner tim und der Sammlung contracts"),
+        (TIM_2025, "dates from tim/2025 and the collection contracts"),
+    ],
+)
+def test_a_known_place_the_wording_names_is_read_next_to_an_unknown_collection(
+    location: RequestedLocation, message: str
+):
+    reading = _checked(_reading("contracts", locations=[location]), message)
+
+    assert reading.refused_collections == ["contracts"]
+    assert reading.locations == [location]
+    assert CollectionBoundary.refusal(reading, SCOPE, T) is None
+
+
+@pytest.mark.parametrize(
+    ("outside", "location", "message"),
+    [
+        ("contracts", INVOICES, "the number of all invoices from the collection contracts"),
+        ("contracts", INVOICES, "all invoices and dates from the collection contracts"),
+        ("tangdrive/invoices", INVOICES, "number of the invoices in tangdrive/invoices"),
+        ("tangdrive/invoices", INVOICES, "totals from the tangdrive/invoices collection"),
+        ("contracts", TIM, "contracts with tim from the collection contracts"),
+        ("archive/tim", TIM, "dates from archive/tim"),
+    ],
+)
+def test_a_known_place_only_the_model_named_is_not_read_instead(
+    outside: str, location: RequestedLocation, message: str
+):
+    reading = _checked(_reading(outside, locations=[location]), message)
+
+    assert reading.locations == []
+    assert CollectionBoundary.refusal(reading, SCOPE, T) is not None
+
+
+@pytest.mark.parametrize(("typed", "kept"), [("tim and contracts", True), ("archive/tim, contracts", False)])
+def test_a_folder_typed_into_the_form_next_to_an_unknown_collection(typed: str, kept: bool):
+    reading = CollectionBoundary.checked(_reading("contracts", locations=[TIM]), typed, typed, True, [], SCOPE, LISTING)
+
+    assert reading.locations == ([TIM] if kept else [])
+
+
 def test_an_unclear_name_goes_ahead_with_a_line_first_in_the_answer():
     reading = _checked(_reading("contracts"), "the amounts from contracts")
 
     assert CollectionBoundary.refusal(reading, SCOPE, T) is None
     first = UnderstoodRequest.text(reading, SCOPE, False, T).split("\n")[1]
     assert first.startswith("- **Please check:** `contracts`")
-    assert "Adrian Rechnungen, Adrian Quittungen" in first
+    assert "Adrian Archiv / Rechnungen, Adrian Archiv / Quittungen" in first
 
 
 @pytest.mark.parametrize(
-    "name", ["invoices", "adrian/invoices", "adrian", "adrian-rechnungen", "Adrian Quittungen", "tim", "tim/2025"]
+    "name",
+    [
+        "invoices",
+        "adrian/invoices",
+        "adrian",
+        "Rechnungen",
+        "rechnungen",
+        "Adrian Archiv",
+        "adrian-archiv",
+        "Adrian Archiv / Quittungen",
+        "tim",
+        "tim/2025",
+    ],
 )
 def test_a_name_in_scope_is_never_outside(name: str):
     reading = _checked(_reading(name), f"totals from the collection {name}")
@@ -227,6 +292,26 @@ def test_references_that_pick_nothing_in_the_profile_are_refused(ignored: list[s
 
     assert (refusal is not None) is refused
     assert not refused or "`adrian/slas`" in refusal
+
+
+@pytest.mark.parametrize(
+    ("locale", "reason"),
+    [
+        ("de", "oder Sie dürfen es nicht lesen"),
+        ("en", "or you may not read it"),
+        ("fr", "ou vous n'êtes pas autorisé à le lire"),
+        ("it", "oppure non siete autorizzati a leggerlo"),
+    ],
+)
+def test_a_refused_reference_may_also_be_one_the_user_may_not_read(locale: str, reason: str):
+    reference = KnowledgeReference(database="adrian", namespace="slas")
+    scope = SCOPE.model_copy(update={"ignored": [reference]})
+
+    refusal = CollectionBoundary.reference_refusal([reference], scope, AgentLocaleHandler(locale))
+
+    assert refusal is not None
+    assert reason in refusal
+    assert "%{" not in refusal
 
 
 def test_the_reading_model_cannot_refuse_by_itself():

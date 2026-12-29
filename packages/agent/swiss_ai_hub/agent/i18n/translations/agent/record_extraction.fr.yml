@@ -295,6 +295,7 @@ prompt:
     {% endchat %}
 request:
   outside_collections: 'Cet agent ne lit pas la collection %{requested}, rien n''a donc été lu. Il lit : %{allowed}. Cela ne signifie pas que %{requested} est vide ou n''existe pas. Demandez une collection que cet agent lit, ou utilisez un agent qui lit %{requested}.'
+  outside_references: 'Cet agent ne lit pas %{requested}, ou vous n''êtes pas autorisé à le lire, rien n''a donc été lu. Il lit : %{allowed}. Choisissez une collection que cet agent lit, ou posez votre question sans référence `#`.'
   outside_collections_left_out: '**Non lu :** %{requested}, une collection que cet agent ne lit pas. Ce tableau provient uniquement de : %{places}'
   outside_collections_unclear: '**À vérifier :** %{requested} n''est pas une collection que cet agent lit. Ce tableau provient de : %{places}'
   outside_types: 'Cet agent ne lit que des documents de type %{allowed}, il ne lit donc pas %{requested}. Rien n''a été lu. Demandez %{allowed}, ou utilisez un agent qui lit %{requested}.'
