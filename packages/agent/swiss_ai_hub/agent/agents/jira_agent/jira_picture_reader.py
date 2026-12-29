@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Annotated, ClassVar
 
 from llama_index.core.base.llms.types import ChatMessage, ImageBlock, MessageRole, TextBlock
-from swiss_ai_hub.core.jira import JiraAttachment, JiraPictureError, JiraSearchSession, JiraTicketDetails
+from swiss_ai_hub.core.jira import JiraAttachment, JiraError, JiraSearchSession, JiraTicketDetails
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_call import JiraToolCall
 from swiss_ai_hub.agent.capabilities.conversation.image_admission import ImageAdmission
@@ -84,7 +84,7 @@ class JiraPictureReader:
             try:
                 images.append(await self._image(ticket, picture))
                 seen.append((ticket, picture))
-            except JiraPictureError as problem:
+            except JiraError as problem:
                 logger.warning("A picture shown in %s was not read: %s", ticket.key, problem)
                 missing.append((ticket, picture))
         return images, seen, missing

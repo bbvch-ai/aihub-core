@@ -2,6 +2,7 @@
 
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from llama_index.core.base.llms.types import ImageBlock
 from swiss_ai_hub.core.generative_ai import LLMConfig
@@ -126,6 +127,31 @@ async def test_a_failing_look_does_not_lose_the_ticket(
     assert "Title: Summary of ENG-1" in text
     assert text.endswith("Pictures: could not be read.")
     assert "too large for" in caplog.text
+    assert [record.found for record in await bench.records()] == [True]
+
+
+@pytest.mark.parametrize("problem", [httpx.Response(404), httpx.ReadTimeout("slow")], ids=["not found", "timeout"])
+async def test_a_download_that_fails_loses_neither_the_ticket_nor_the_other_picture(
+    bench: JiraToolBench, monkeypatch: pytest.MonkeyPatch, problem: httpx.Response | httpx.ReadTimeout
+):
+    _shows(bench, "ENG-1", "gone.png", "error.png")
+    gone = bench.jira.hit_of("ENG-1")["fields"]["attachment"][0]["id"]
+    bench.model.replies = ["Disk full."]
+    download = bench.jira._file
+
+    def answer(attachment_id: str, params: dict[str, str]) -> httpx.Response:
+        if attachment_id != gone:
+            return download(attachment_id, params)
+        if isinstance(problem, httpx.Response):
+            return problem
+        raise problem
+
+    monkeypatch.setattr(bench.jira, "_file", answer)
+
+    text = await bench.call("read_tickets", keys=["ENG-1"], picture_question=ASKED)
+
+    assert "Title: Summary of ENG-1" in text
+    assert text.endswith("look at ENG-1 error.png):\nDisk full.\nNot handed out by Jira: ENG-1 gone.png.")
     assert [record.found for record in await bench.records()] == [True]
 
 
