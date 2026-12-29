@@ -230,8 +230,8 @@ messages:
     donc pas savoir lequel est visé. Veuillez demander à un administrateur d'ajouter
     l'identifiant du bon champ aux champs supplémentaires.
   no_ticket_read: Aucun ticket n'a été lu pour cette réponse.
-  answered_from_earlier: Cette réponse repose sur ce qui a été lu plus tôt dans cette
-    conversation. Rien n'a été relu.
+  answered_from_earlier: Aucun ticket n'a été lu pour cette réponse. Elle peut s'appuyer
+    sur ce qui a été lu plus tôt dans cette conversation.
 prompt:
   query_role: |-
     Tu écris la condition JQL qui sélectionne les tickets Jira dont parle la demande d'un utilisateur.

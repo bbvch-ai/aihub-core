@@ -224,8 +224,8 @@ messages:
     non posso sapere quale si intende. Chieda a un amministratore di aggiungere l'ID
     di quello giusto ai campi aggiuntivi.
   no_ticket_read: Per questa risposta non è stato letto alcun ticket.
-  answered_from_earlier: Questa risposta si basa su ciò che è stato letto prima in
-    questa conversazione. Non è stato riletto nulla.
+  answered_from_earlier: Per questa risposta non è stato letto alcun ticket. Potrebbe
+    basarsi su ciò che è stato letto prima in questa conversazione.
 prompt:
   query_role: |-
     Scrivi la condizione JQL che seleziona i ticket Jira di cui parla la richiesta di un utente.

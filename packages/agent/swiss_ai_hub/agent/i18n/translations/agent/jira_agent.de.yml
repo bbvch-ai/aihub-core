@@ -237,8 +237,8 @@ messages:
     oder einen Administrator, die ID des richtigen Felds bei den zusätzlichen Feldern
     einzutragen.
   no_ticket_read: Für diese Antwort wurde kein Ticket gelesen.
-  answered_from_earlier: Diese Antwort stützt sich auf das, was früher in diesem Gespräch
-    gelesen wurde. Es wurde nichts neu gelesen.
+  answered_from_earlier: Für diese Antwort wurde kein Ticket gelesen. Sie kann sich
+    auf das stützen, was früher in diesem Gespräch gelesen wurde.
 prompt:
   query_role: |-
     Du schreibst die JQL-Bedingung, die die Jira-Tickets auswählt, um die es in der Anfrage einer Benutzerin oder eines Benutzers geht.

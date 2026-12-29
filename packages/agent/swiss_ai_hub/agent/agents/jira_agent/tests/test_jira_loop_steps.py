@@ -97,7 +97,7 @@ class TestAnAnswer:
 
         assert any("Total: 2 tickets." in (message.content or "") for message in bench.model.decisions[-1])
         assert stop.notes == [
-            "This answer comes from what was read earlier in this conversation. Nothing was read again."
+            "No ticket was read for this answer. It may use what was read earlier in this conversation."
         ]
 
     async def test_without_any_lookup_the_user_is_told(self, bench: JiraLoopBench):
@@ -297,7 +297,7 @@ class TestWithoutAnAnswer:
 
         stop = await bench.run("How many tickets?", "There are 2 tickets.", "And the share of bugs?")
 
-        sentence = "This answer comes from what was read earlier in this conversation. Nothing was read again."
+        sentence = "No ticket was read for this answer. It may use what was read earlier in this conversation."
         assert stop.reason == RefusalReason.INVALID_QUERY
         assert bench.text_of(stop) == "From before: 2 tickets, 1 is a bug, so 50 %."
         assert stop.notes == [sentence]

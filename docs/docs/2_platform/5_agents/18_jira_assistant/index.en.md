@@ -154,7 +154,7 @@ the user's language:
 | A look-up failed                                       | *One lookup failed, so this answer may be incomplete. …*                                                                                       |
 | Jira searched the comments for words                   | *Jira itself searched the comments for words, so those numbers are approximate.*                                                               |
 | No ticket was read, and no other note says why         | *No ticket was read for this answer.*                                                                                                          |
-| The answer comes from earlier in the chat              | *This answer comes from what was read earlier in this conversation. Nothing was read again.*                                                   |
+| No ticket was read, but the chat has earlier results   | *No ticket was read for this answer. It may use what was read earlier in this conversation.*                                                   |
 
 The note on the fixed filter shows the filter itself, so that you can tell what is missing: where a profile sees only
 finished tickets, every release looks 100 % done, and it finds no open ticket. A filter of more than 500 characters is

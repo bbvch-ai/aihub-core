@@ -211,8 +211,8 @@ messages:
     tell which one is meant. Please ask an administrator to add the id of the right
     one to the additional fields.
   no_ticket_read: No ticket was read for this answer.
-  answered_from_earlier: This answer comes from what was read earlier in this conversation.
-    Nothing was read again.
+  answered_from_earlier: No ticket was read for this answer. It may use what was read
+    earlier in this conversation.
 prompt:
   query_role: |-
     You write the JQL condition that selects the Jira tickets a user's request is about.
