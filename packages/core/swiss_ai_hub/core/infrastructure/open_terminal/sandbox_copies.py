@@ -35,7 +35,7 @@ class SandboxCopies:
 
     def __init__(self, client: OpenTerminalClient, thread_id: str) -> None:
         self._client = client
-        self.folder = posixpath.join(ConversationAttachments(client, thread_id).folder, self.FOLDER)
+        self._root = posixpath.join(ConversationAttachments(client, thread_id).folder, self.FOLDER)
         self._records: dict[str, SandboxCopyRecord] = {}
         self._stamps: dict[str, dict[str, _Stamp]] = {}
         self._changed = False
@@ -47,7 +47,7 @@ class SandboxCopies:
     async def __aexit__(self, *_: object) -> None:
         if self._changed:
             content = _RECORDS.dump_json(self._records).decode()
-            await self._client.write_file(posixpath.join(self.folder, self.RECORD), content)
+            await self._client.write_file(posixpath.join(self._root, self.RECORD), content)
 
     async def place(
         self,
@@ -74,8 +74,8 @@ class SandboxCopies:
     def _target(self, path: str) -> str:
         """The path relative to the home. A source's path is not ours to trust: one with `..` would leave the folder
         the mirror skips and could replace the user's own files."""
-        target = SandboxHomePath.shown(path, self.folder)
-        if not target.startswith(f"{self.folder}/"):
+        target = SandboxHomePath.shown(path, self._root)
+        if not target.startswith(f"{self._root}/"):
             raise OpenTerminalError(f"{path} lies outside the folder for copies.")
         return target
 
@@ -102,7 +102,7 @@ class SandboxCopies:
 
     async def _load(self) -> dict[str, SandboxCopyRecord]:
         try:
-            content, _ = await self._client.view(posixpath.join(self.folder, self.RECORD))
+            content, _ = await self._client.view(posixpath.join(self._root, self.RECORD))
         except OpenTerminalError as error:
             if error.status_code == HTTPStatus.NOT_FOUND:
                 return {}
