@@ -18,6 +18,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import Tabl
 from swiss_ai_hub.agent.capabilities.record_extraction.table_page import TablePage
 from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import TableReadingBudget
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
@@ -66,6 +67,13 @@ class ExtractedTableTools(BaseToolSpec):
         tool can hand one back."""
         extracts = isinstance(config, RecordExtractionFields) and config.knowledge_documents.enabled is True
         return extracts or isinstance(config, AgentToolFields) and config.agent_tools is not None
+
+    @staticmethod
+    def enabled_for(config: AgentConfig) -> list[str]:
+        """The table tools the profile leaves on, so a result never points the model at one it cannot call."""
+        if not isinstance(config, ToolLoopFields) or not ExtractedTableTools.offered_for(config):
+            return []
+        return [name for name in ExtractedTableTools.spec_functions if not config.tool_loop.is_disabled(name)]
 
     @ToolOptions.of(
         label=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.aggregate.label"),

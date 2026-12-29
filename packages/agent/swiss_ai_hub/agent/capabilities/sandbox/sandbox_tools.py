@@ -9,6 +9,7 @@ from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from swiss_ai_hub.core.events.agent import ChatFeature
 from swiss_ai_hub.core.infrastructure import OpenTerminalError
 
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWorkspace
@@ -84,8 +85,8 @@ class SandboxTools(BaseToolSpec):
         workspace = await self._workspace()
         before = await self._files(workspace)
         result = await workspace.client.execute(command, cwd=workspace.folder, wait=min(max(wait, 0), 300))
-        changed = self._changed(before, await self._files(workspace))
         output = self._process(result)
+        changed = await self._changed_since(before, workspace)
         await self._record_missing_tables(workspace, f"{command}\n{output}", before)
         return await LostTables.noted(output + changed, self.context.run_context)
 
@@ -246,8 +247,17 @@ class SandboxTools(BaseToolSpec):
         except (OpenTerminalError, BotoCoreError, ClientError):
             logger.warning("[sandbox] Could not check whether a table the command names is gone", exc_info=True)
             return
+        table_tools = ExtractedTableTools.enabled_for(self.context.agent_config)
         for table, still_stored in missing:
-            await LostTables.add(self.context.run_context, table, still_stored)
+            await LostTables.add(self.context.run_context, table, table_tools if still_stored else None)
+
+    async def _changed_since(self, before: dict[str, tuple[Any, Any]], workspace: SandboxWorkspace) -> str:
+        """The command already ran, so a listing that fails must not cost its output either."""
+        try:
+            return self._changed(before, await self._files(workspace))
+        except OpenTerminalError:
+            logger.warning("[sandbox] Could not list the files a command changed", exc_info=True)
+            return "\nWhich files it created or changed is not known: the conversation folder could not be listed."
 
     @staticmethod
     def _process(result: dict[str, Any]) -> str:

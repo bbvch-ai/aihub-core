@@ -15,6 +15,8 @@ _NAMING_PARTS = {*DateTextParser.MONTHS, *DateTextParser.ITALIAN_QUARTERS}
 _PARTS_OF_ONE = {DatePrecision.DAY: 3, DatePrecision.MONTH: 2, DatePrecision.QUARTER: 2, DatePrecision.YEAR: 1}
 _BARE_YEAR = re.compile(r"\d{4}")
 _PADDED_MONTH = re.compile(r"0\d\.\d{4}")
+# Years a document of today names; a column of rates or prices does not end in them cell after cell.
+_MONTH_OF_OUR_TIME = re.compile(r"\d{1,2}\.(?:199\d|20[0-4]\d)")
 # Longer than any single date is written, so prose in a cell is never searched for one.
 _DATE_CHARACTERS = 40
 _CELLS_SHOWN = 5
@@ -60,6 +62,11 @@ class TableDate:
     @staticmethod
     def is_padded_month(text: str) -> bool:
         return _PADDED_MONTH.fullmatch(text.strip()) is not None
+
+    @staticmethod
+    def are_months_of_our_time(texts: list[str]) -> bool:
+        """Whether every text is a month such as "3.2025": one alone may be a rate, a whole column of them is not."""
+        return all(_MONTH_OF_OUR_TIME.fullmatch(text.strip()) for text in texts)
 
     @staticmethod
     def meets(

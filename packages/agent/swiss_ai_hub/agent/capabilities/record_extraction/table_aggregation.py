@@ -282,7 +282,7 @@ class TableAggregation:
     ) -> Bound | None:
         """The number or date a comparison is with, read once per call. A bare year and a rate such as 1.9512 are both:
         such a value is a date only in a column that holds dates and no other numbers, and only when it or a cell is
-        certain to be one, or a column of rates would be compared as months."""
+        certain to be one or all of them are months of our time, or a column of rates would be compared as months."""
         if condition.operator not in _COMPARISONS:
             return None
         number, day = TableNumber.parse(condition.value), TableDate.parse(condition.value)
@@ -295,8 +295,10 @@ class TableAggregation:
             return day if number is None else number
         dated = [cell for cell, held in dates.items() if held is not None]
         other_numbers = any(held is None and TableNumber.parse(cell) is not None for cell, held in dates.items())
-        certain = TableDate.certainly_written(condition.value) or any(
-            TableNumber.parse(cell) is None or TableDate.is_padded_month(cell) for cell in dated
+        certain = (
+            TableDate.certainly_written(condition.value)
+            or any(TableNumber.parse(cell) is None or TableDate.is_padded_month(cell) for cell in dated)
+            or TableDate.are_months_of_our_time([condition.value, *dated])
         )
         return day if dated and certain and not other_numbers else number
 

@@ -23,7 +23,7 @@ from swiss_ai_hub.agent.capabilities.sandbox import sandbox_workspace
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_tools import SandboxTools
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWorkspace
 from swiss_ai_hub.agent.capabilities.sandbox.user_files_tools import UserFilesTools
-from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import _Thread
+from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import _kept_in, _Thread
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_rule import ToolApprovalRule
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approvals import ToolApprovals
@@ -332,9 +332,15 @@ class TestLostTables:
     async def test_a_table_extracted_for_another_person_is_not_called_gone(self, sandbox: Any) -> None:
         assert "gone" not in await self._run("cat invoice_2026_x1.csv", self._in_conversation(), owned=False)
 
+    @staticmethod
+    def _with_table_tools(disabled: list[str]) -> ToolContext:
+        context = TestLostTables._in_conversation()
+        context.agent_config = _kept_in(disabled=disabled)["agent_config"]
+        return context
+
     @pytest.mark.asyncio
     async def test_a_deleted_copy_of_a_table_still_stored_points_at_its_rows_instead(self, sandbox: Any) -> None:
-        context = self._in_conversation()
+        context = self._with_table_tools(disabled=[])
 
         with patch.object(SandboxWorkspace, "prepare", AsyncMock()):
             result = await self._run("cat invoice_2026_x1.csv", context, owned=True)
@@ -343,7 +349,33 @@ class TestLostTables:
         for content in (result, later):
             assert "is gone" not in content
             assert "copy of the earlier table invoice_2026.csv (1 rows) was deleted, but its rows are still" in content
-            assert "read_extracted_table_rows" in content
+            assert "work on them with aggregate_extracted_table or read_extracted_table_rows instead" in content
+
+    @pytest.mark.asyncio
+    async def test_a_deleted_copy_names_only_the_table_tools_left_on(self, sandbox: Any) -> None:
+        one_left = self._with_table_tools(disabled=["read_extracted_table_rows"])
+        none_left = self._with_table_tools(disabled=["read_extracted_table_rows", "aggregate_extracted_table"])
+
+        with patch.object(SandboxWorkspace, "prepare", AsyncMock()):
+            by_figures = await self._run("cat invoice_2026_x1.csv", one_left, owned=True)
+            unreadable = await self._run("cat invoice_2026_x1.csv", none_left, owned=True)
+
+        assert "work on them with aggregate_extracted_table instead" in by_figures
+        assert "invoice_2026.csv (1 rows) is gone" in unreadable
+        assert "still stored" not in unreadable
+
+    @pytest.mark.asyncio
+    async def test_a_folder_that_cannot_be_listed_afterwards_keeps_the_output_of_the_command(
+        self, sandbox: Any
+    ) -> None:
+        sandbox.execute = AsyncMock(return_value={"status": "done", "exit_code": 0, "output": [{"data": "8.5"}]})
+        sandbox.list_files = AsyncMock(side_effect=[{"entries": []}, OpenTerminalError("The sandbox did not respond")])
+
+        result = await self._run("python3 average.py", self._in_conversation())
+
+        assert "finished successfully" in result
+        assert "8.5" in result
+        assert "Which files it created or changed is not known" in result
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(

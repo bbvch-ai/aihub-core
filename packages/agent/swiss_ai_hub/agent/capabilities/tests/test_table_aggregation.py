@@ -147,9 +147,11 @@ def test_a_bare_year_is_a_date_unless_the_column_holds_other_numbers(column: lis
         (["12.2024", "01.2025", "02.2025"], "12.2024", ["01.2025", "02.2025"]),
         (["11.2024", "12.2025"], "03.2025", ["12.2025"]),
         (["1.2025", "Februar 2025"], "12.2024", ["1.2025", "Februar 2025"]),
+        (["5.2024", "10.2026", "12.2024", "4.2025"], "3.2025", ["10.2026", "4.2025"]),
+        (["5.2024", "10.2026", "4.1875"], "3.2025", ["5.2024", "10.2026", "4.1875"]),
     ],
 )
-def test_a_rate_with_four_decimals_is_no_month_unless_something_is_certain_to_be_a_date(
+def test_a_rate_with_four_decimals_is_no_month_unless_the_column_is_certain_to_hold_dates(
     column: list[str], bound: str, met: list[str]
 ):
     matching, undated = TableAggregation.filtered(
