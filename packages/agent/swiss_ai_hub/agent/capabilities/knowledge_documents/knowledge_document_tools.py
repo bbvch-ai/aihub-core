@@ -191,7 +191,8 @@ class KnowledgeDocumentTools(BaseToolSpec):
     ) -> str:
         """Finds every knowledge document whose text contains the query, with the matching lines and ids. Unlike
         the knowledge search, which returns similar excerpts, this finds exact terms in all documents, so use it for
-        names, numbers and codes, or to find all documents that mention something."""
+        names, numbers and codes, or to find all documents that mention something. It does not search file names: to
+        find a document by its name, use list_knowledge_documents."""
         scope = await KnowledgeDocumentScope.for_tool(self.context)
         globs = [glob for glob in (scope.restricting_glob, path_glob) if glob]
         result = await KnowledgeContentSearch.search(
