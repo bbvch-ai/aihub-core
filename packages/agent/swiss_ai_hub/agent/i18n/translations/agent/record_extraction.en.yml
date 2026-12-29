@@ -22,20 +22,14 @@ steps:
 config:
   confirm_request:
     label: Confirm the Request Before Reading
-    help: "Asks the user to confirm or correct the request in a form, and a sample\
-      \ of a large selection, before any document is read. Off: the request is extracted\
-      \ as read, within this profile's collections, path filter and ceiling, and the\
-      \ answer states how it was read. A request from another agent is never asked\
-      \ back."
+    help: 'Asks the user to confirm or correct the request in a form, and a sample of a large selection, before any document is read. Off: the request is extracted as read, within this profile''s collections, path filter and ceiling, and the answer states how it was read. A request from another agent is never asked back.'
   extraction_model_name:
     label: Extraction Model
     help: The model that reads each document and extracts its rows. Empty uses the
       main model.
   max_documents_total:
     label: Most Documents per Table
-    help: 'The most documents one table reads. Above it, nothing is read: the answer
-      gives the number of matching documents and how to narrow the request (with Confirm
-      the Request Before Reading, a sample is shown instead).'
+    help: 'The most documents one table reads. Above it, nothing is read: the answer gives the number of matching documents and how to narrow the request (with Confirm the Request Before Reading, a sample is shown instead).'
   max_document_chars:
     label: Longest Fully Read Document (Characters)
     help: Longer documents are read only in their relevant parts, and their rows are
@@ -48,19 +42,7 @@ tools:
   extract:
     label: Extract a Table
     approval: 'Extract a table with these columns from knowledge documents: {fields}'
-    description: 'Extracts one table from many knowledge documents, one row per record
-      found, each row naming its file. Use it when the user wants records collected
-      across documents, such as every hardware position on the 2025 invoices of a
-      supplier, or their number or total, even when a search already shows some of
-      them; not for a question about one document. Pass the whole request in words:
-      it reads every document in scope that fits the places, kind, period and conditions
-      it names, so do not find or select the documents first. The user sees the table
-      directly and can download all of it; you get its summary. When more documents
-      match than this profile reads, nothing is extracted and the result says how
-      to narrow the request. Where the profile asks the user first, the user confirms
-      or corrects a new extraction in a form, and a large selection gives a sample:
-      extract all of it only when the user agrees, with confirm_sample set to true.
-      Follow what the result says.'
+    description: 'Extracts one table from many knowledge documents, one row per record found, each row naming its file. Use it when the user wants records collected across documents, such as every hardware position on the 2025 invoices of a supplier, or their number or total, even when a search already shows some of them; not for a question about one document. Pass the whole request in words: it reads every document in scope that fits the places, kind, period and conditions it names, so do not find or select the documents first. The user sees the table directly and can download all of it; you get its summary. When more documents match than this profile reads, nothing is extracted and the result says how to narrow the request. Where the profile asks the user first, the user confirms or corrects a new extraction in a form, and a large selection gives a sample: extract all of it only when the user agrees, with confirm_sample set to true. Follow what the result says.'
   aggregate:
     label: Compute over a Table
     approval: Compute figures over the extracted table
@@ -79,8 +61,7 @@ table:
   path: Path
   filename: File
 summary:
-  above_ceiling: '**%{total} documents match, more than this agent reads for one table
-    (%{ceiling}).** Nothing was read.'
+  above_ceiling: '**%{total} documents match, more than this agent reads for one table (%{ceiling}).** Nothing was read.'
   document_condition: '**Document condition:** %{condition}'
   skipped: '**Skipped, not meeting the document condition:** %{count} documents'
   skipped_more: …and %{count} more skipped documents, each named with its reason in
@@ -92,13 +73,8 @@ summary:
   no_rows: '**No rows from:** %{files}'
   unsure: '**Unsure:** %{count} rows may not meet the condition; they are kept and
     marked in the Match column so you can check them.'
-  contradictory_discounts: '**Left out because the figures contradict each other:**
-    the amount before discount in %{count} rows. It was misread, there is a further
-    deduction, or the document is wrong; check the document before calling it an error:
-    %{rows}'
-  unread_amounts: '**No amount after discount in %{count} rows:** the document prints
-    none there, or it could not be read. A total over these documents may be too low,
-    so check them before judging by it: %{files}'
+  contradictory_discounts: '**Left out because the figures contradict each other:** the amount before discount in %{count} rows. It was misread, there is a further deduction, or the document is wrong; check the document before calling it an error: %{rows}'
+  unread_amounts: '**No amount after discount in %{count} rows:** the document prints none there, or it could not be read. A total over these documents may be too low, so check them before judging by it: %{files}'
   partly_read: '**Partly read (rows may be missing):** %{files}'
   counts: '**Files:** %{files} · **Rows found:** %{rows} · **Files that failed:**
     %{failed}'
@@ -180,8 +156,8 @@ form:
   where:
     header: Location
     question: 'Which documents should I read? I understood: %{value}.'
-    hint: To read only some, name a collection, a folder or a file; a period goes
-      under Document Condition.
+    hint: To read only some, name a collection, a folder or a file;
+      a period goes under Document Condition.
     collections: 'Collections: %{collections}'
     folders: 'Folders: %{folders}'
     anything: All documents
@@ -201,9 +177,9 @@ form:
   rows:
     header: Filter Condition
     question: 'Which records should the table keep? I understood: %{value}.'
-    hint: A condition on each record, not on the whole document and not a calculation,
-      e.g. only hardware items · amounts above CHF 1,000 · lines from Lieferant GmbH
-      on a statement.
+    hint: A condition on each record, not on the whole document and
+      not a calculation, e.g. only hardware items · amounts above CHF 1,000 · lines
+      from Lieferant GmbH on a statement.
     anything: Every row
     anything_description: Keep every row the documents hold
     everything: every row
@@ -246,10 +222,10 @@ form:
     I no longer want the table as it was before. Everything else I asked for stays as it is.)
   declined: The user declined this extraction in the request form. Do not extract;
     ask what they would like instead.
-  rewritten: 'The user answered the request form for this extraction with: "%{reply}".
-    That could not be read as a change to the table request, so nothing was extracted.
-    Act on what the user wrote; when they still want the table, call extract_records
-    again with the whole request in words.'
+  rewritten: 'The user answered the request form for this extraction with:
+    "%{reply}". That could not be read as a change to the table request, so
+    nothing was extracted. Act on what the user wrote; when they still want the
+    table, call extract_records again with the whole request in words.'
 prompt:
   read_request: |
     {% chat role="system" %}
@@ -308,34 +284,21 @@ prompt:
     </instructions>
     {% endchat %}
 request:
-  outside_collections: 'This agent does not read the collection %{requested}, so nothing
-    was read. It reads: %{allowed}. This does not mean that %{requested} is empty
-    or does not exist. Ask about a collection this agent reads, or use an agent that
-    reads %{requested}.'
-  outside_references: 'This agent does not read %{requested}, or you may not read
-    it, so nothing was read. It reads: %{allowed}. Pick a collection this agent reads,
-    or ask without a `#` reference.'
-  outside_collections_left_out: '**Not read:** %{requested}, a collection this agent
-    does not read. This table comes only from: %{places}'
-  outside_collections_unclear: '**Please check:** %{requested} is not a collection
-    this agent reads. This table comes from: %{places}'
-  outside_types: This agent reads only %{allowed} documents, so it does not read %{requested}.
-    Nothing was read. Ask for %{allowed}, or use an agent that reads %{requested}.
-  understood_types: '**Document types:** %{types}, and documents of a related or no
-    recorded type'
+  outside_collections: 'This agent does not read the collection %{requested}, so nothing was read. It reads: %{allowed}. This does not mean that %{requested} is empty or does not exist. Ask about a collection this agent reads, or use an agent that reads %{requested}.'
+  outside_references: 'This agent does not read %{requested}, or you may not read it, so nothing was read. It reads: %{allowed}. Pick a collection this agent reads, or ask without a `#` reference.'
+  outside_collections_left_out: '**Not read:** %{requested}, a collection this agent does not read. This table comes only from: %{places}'
+  outside_collections_unclear: '**Please check:** %{requested} is not a collection this agent reads. This table comes from: %{places}'
+  outside_types: 'This agent reads only %{allowed} documents, so it does not read %{requested}. Nothing was read. Ask for %{allowed}, or use an agent that reads %{requested}.'
+  understood_types: '**Document types:** %{types}, and documents of a related or no recorded type'
   understood_types_strict: '**Document type:** %{types} only'
   understood: '**Request as understood:**'
   understood_collections: '**Collections:** %{collections}'
   understood_record_kind: '**One row per:** %{kind}'
   understood_profile_columns: '**Columns from the profile:** %{columns}'
-  profile_conflict: "This agent's profile sets a condition for every request: %{profile}.\
-    \ Your request asks for %{requested} instead. Nothing was read. Ask within that\
-    \ condition, or use an agent whose profile allows this request."
+  profile_conflict: 'This agent''s profile sets a condition for every request: %{profile}. Your request asks for %{requested} instead. Nothing was read. Ask within that condition, or use an agent whose profile allows this request.'
   understood_profile_condition: '**Condition from the profile:** %{condition}'
   both_conditions: '%{requested}, and at the same time (set by the profile): %{profile}'
-  searched: The documents were searched for with the keywords above, so some may be
-    missing. Name a folder or a document type to read every document there instead.
+  searched: 'The documents were searched for with the keywords above, so some may be missing. Name a folder or a document type to read every document there instead.'
   nothing_at_location: "No document in this agent's scope is at %{locations}, so nothing\
     \ was extracted. These are the folders and years it holds:"
-  nothing_at_understood_location: No document in this agent's scope is at %{locations}.
-    Name another collection, folder or file, or choose all documents.
+  nothing_at_understood_location: "No document in this agent's scope is at %{locations}. Name another collection, folder or file, or choose all documents."

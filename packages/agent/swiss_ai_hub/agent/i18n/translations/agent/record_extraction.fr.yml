@@ -22,21 +22,14 @@ steps:
 config:
   confirm_request:
     label: Confirmer la demande avant la lecture
-    help: "L'utilisateur confirme ou corrige la demande dans un formulaire, ainsi\
-      \ qu'un échantillon d'une grande sélection, avant qu'un document ne soit lu.\
-      \ Désactivé : la demande est extraite telle que lue, dans les collections, le\
-      \ filtre de chemin et le plafond de ce profil, et la réponse indique comment\
-      \ elle a été lue. Une demande d'un autre agent n'est jamais renvoyée."
+    help: 'L''utilisateur confirme ou corrige la demande dans un formulaire, ainsi qu''un échantillon d''une grande sélection, avant qu''un document ne soit lu. Désactivé : la demande est extraite telle que lue, dans les collections, le filtre de chemin et le plafond de ce profil, et la réponse indique comment elle a été lue. Une demande d''un autre agent n''est jamais renvoyée.'
   extraction_model_name:
     label: Modèle d'extraction
     help: Le modèle qui lit chaque document et en extrait les lignes. Vide utilise
       le modèle principal.
   max_documents_total:
     label: Documents au maximum par tableau
-    help: "Le nombre maximal de documents lus pour un tableau. Au-delà, rien n'est\
-      \ lu : la réponse indique le nombre de documents correspondants et comment préciser\
-      \ la demande (avec « Confirmer la demande avant la lecture », un échantillon\
-      \ est montré à la place)."
+    help: 'Le nombre maximal de documents lus pour un tableau. Au-delà, rien n''est lu : la réponse indique le nombre de documents correspondants et comment préciser la demande (avec « Confirmer la demande avant la lecture », un échantillon est montré à la place).'
   max_document_chars:
     label: Document le plus long lu entièrement (caractères)
     help: Les documents plus longs ne sont lus que dans leurs parties pertinentes,
@@ -50,20 +43,7 @@ tools:
     label: Extraire un tableau
     approval: 'Extraire un tableau avec ces colonnes des documents de connaissances
       : {fields}'
-    description: "Extrait un tableau de nombreux documents de connaissances, une ligne\
-      \ par enregistrement trouvé, chaque ligne indiquant son fichier. Utilise-le\
-      \ quand l'utilisateur veut des enregistrements rassemblés à travers plusieurs\
-      \ documents, p. ex. chaque position de matériel des factures d'un fournisseur,\
-      \ leur nombre ou total, même si une recherche en montre déjà ; pas pour une\
-      \ question sur un document. Donne toute la demande en mots : il lit chaque document\
-      \ du périmètre qui correspond aux lieux, genres, périodes et conditions nommés\
-      \ ; ne cherche ni ne sélectionne les documents avant. L'utilisateur voit le\
-      \ tableau directement et peut le télécharger en entier ; tu reçois son résumé.\
-      \ Au-delà du plafond du profil, rien n'est extrait ; le résultat dit comment\
-      \ préciser. Si le profil demande d'abord à l'utilisateur, il confirme ou corrige\
-      \ une nouvelle extraction dans un formulaire, et une grande sélection donne\
-      \ un échantillon : extrais tout seulement s'il est d'accord, avec confirm_sample\
-      \ à true. Suis ce que dit le résultat."
+    description: 'Extrait un tableau de nombreux documents de connaissances, une ligne par enregistrement trouvé, chaque ligne indiquant son fichier. Utilise-le quand l''utilisateur veut des enregistrements rassemblés à travers plusieurs documents, p. ex. chaque position de matériel des factures d''un fournisseur, leur nombre ou total, même si une recherche en montre déjà ; pas pour une question sur un document. Donne toute la demande en mots : il lit chaque document du périmètre qui correspond aux lieux, genres, périodes et conditions nommés ; ne cherche ni ne sélectionne les documents avant. L''utilisateur voit le tableau directement et peut le télécharger en entier ; tu reçois son résumé. Au-delà du plafond du profil, rien n''est extrait ; le résultat dit comment préciser. Si le profil demande d''abord à l''utilisateur, il confirme ou corrige une nouvelle extraction dans un formulaire, et une grande sélection donne un échantillon : extrais tout seulement s''il est d''accord, avec confirm_sample à true. Suis ce que dit le résultat.'
   aggregate:
     label: Calculer sur un tableau
     approval: Calculer des chiffres sur le tableau extrait
@@ -83,8 +63,7 @@ table:
   path: Chemin
   filename: Fichier
 summary:
-  above_ceiling: "**%{total} documents correspondent, plus que ce que cet agent lit\
-    \ pour un tableau (%{ceiling}).** Rien n'a été lu."
+  above_ceiling: '**%{total} documents correspondent, plus que ce que cet agent lit pour un tableau (%{ceiling}).** Rien n''a été lu.'
   document_condition: '**Condition sur le document :** %{condition}'
   skipped: '**Ignorés, condition sur le document non remplie :** %{count} documents'
   skipped_more: …et %{count} autres documents ignorés, chacun avec sa raison dans
@@ -97,13 +76,8 @@ summary:
   unsure: '**Incertain :** %{count} lignes ne remplissent peut-être pas la condition
     ; elles sont gardées et marquées dans la colonne Correspondance pour que vous
     les vérifiiez.'
-  contradictory_discounts: "**Laissé de côté car les chiffres se contredisent :**\
-    \ le montant avant remise de %{count} lignes. Il a été mal lu, il y a une autre\
-    \ déduction, ou le document est erroné ; vérifiez le document avant de parler\
-    \ d'erreur : %{rows}"
-  unread_amounts: "**Aucun montant après remise dans %{count} lignes :** le document\
-    \ n'en imprime pas à cet endroit, ou il n'a pas pu être lu. Un total sur ces documents\
-    \ peut être trop bas ; vérifiez-les avant d'en juger : %{files}"
+  contradictory_discounts: '**Laissé de côté car les chiffres se contredisent :** le montant avant remise de %{count} lignes. Il a été mal lu, il y a une autre déduction, ou le document est erroné ; vérifiez le document avant de parler d''erreur : %{rows}'
+  unread_amounts: '**Aucun montant après remise dans %{count} lignes :** le document n''en imprime pas à cet endroit, ou il n''a pas pu être lu. Un total sur ces documents peut être trop bas ; vérifiez-les avant d''en juger : %{files}'
   partly_read: '**Lu en partie (des lignes peuvent manquer) :** %{files}'
   counts: '**Fichiers :** %{files} · **Lignes trouvées :** %{rows} · **Fichiers en
     échec :** %{failed}'
@@ -191,8 +165,8 @@ form:
   where:
     header: Emplacement
     question: "Quels documents dois-je lire ? J'ai compris : %{value}."
-    hint: Pour n'en lire qu'une partie, nomme une collection, un dossier ou un fichier
-      ; une période va sous Condition sur le document.
+    hint: Pour n'en lire qu'une partie, nomme une collection, un dossier
+      ou un fichier ; une période va sous Condition sur le document.
     collections: 'Collections : %{collections}'
     folders: 'Dossiers : %{folders}'
     anything: Tous les documents
@@ -213,9 +187,9 @@ form:
   rows:
     header: Condition de filtre
     question: "Quels enregistrements le tableau doit-il garder ? J'ai compris : %{value}."
-    hint: Une condition sur chaque enregistrement, pas sur le document entier ni un
-      calcul, p. ex. seulement le matériel · montants supérieurs à CHF 1'000 · lignes
-      de Lieferant GmbH sur un relevé.
+    hint: Une condition sur chaque enregistrement, pas sur le document
+      entier ni un calcul, p. ex. seulement le matériel · montants supérieurs à CHF
+      1'000 · lignes de Lieferant GmbH sur un relevé.
     anything: Chaque ligne
     anything_description: Garder chaque ligne des documents
     everything: chaque ligne
@@ -260,10 +234,11 @@ form:
     Je ne veux plus le tableau tel qu'il était avant. Tout le reste de ma demande reste inchangé.)
   declined: L'utilisateur a refusé cette extraction dans le formulaire de la demande.
     N'extrais pas ; demande-lui ce qu'il souhaite à la place.
-  rewritten: "L'utilisateur a répondu au formulaire de cette extraction par : \"%{reply}\"\
-    . Cela n'a pas pu être lu comme une modification de la demande de tableau, donc\
-    \ rien n'a été extrait. Suis ce que l'utilisateur a écrit ; s'il veut toujours\
-    \ le tableau, appelle à nouveau extract_records avec toute la demande en mots."
+  rewritten: 'L''utilisateur a répondu au formulaire de cette extraction par :
+    "%{reply}". Cela n''a pas pu être lu comme une modification de la demande de
+    tableau, donc rien n''a été extrait. Suis ce que l''utilisateur a écrit ;
+    s''il veut toujours le tableau, appelle à nouveau extract_records avec toute
+    la demande en mots.'
 prompt:
   read_request: |
     {% chat role="system" %}
@@ -322,38 +297,21 @@ prompt:
     </instructions>
     {% endchat %}
 request:
-  outside_collections: "Cet agent ne lit pas la collection %{requested}, rien n'a\
-    \ donc été lu. Il lit : %{allowed}. Cela ne signifie pas que %{requested} est\
-    \ vide ou n'existe pas. Demandez une collection que cet agent lit, ou utilisez\
-    \ un agent qui lit %{requested}."
-  outside_references: "Cet agent ne lit pas %{requested}, ou vous n'êtes pas autorisé\
-    \ à le lire, rien n'a donc été lu. Il lit : %{allowed}. Choisissez une collection\
-    \ que cet agent lit, ou posez votre question sans référence `#`."
-  outside_collections_left_out: '**Non lu :** %{requested}, une collection que cet
-    agent ne lit pas. Ce tableau provient uniquement de : %{places}'
-  outside_collections_unclear: "**À vérifier :** %{requested} n'est pas une collection\
-    \ que cet agent lit. Ce tableau provient de : %{places}"
-  outside_types: Cet agent ne lit que des documents de type %{allowed}, il ne lit
-    donc pas %{requested}. Rien n'a été lu. Demandez %{allowed}, ou utilisez un agent
-    qui lit %{requested}.
-  understood_types: "**Types de document :** %{types}, et les documents d'un type\
-    \ apparenté ou sans type enregistré"
+  outside_collections: 'Cet agent ne lit pas la collection %{requested}, rien n''a donc été lu. Il lit : %{allowed}. Cela ne signifie pas que %{requested} est vide ou n''existe pas. Demandez une collection que cet agent lit, ou utilisez un agent qui lit %{requested}.'
+  outside_references: 'Cet agent ne lit pas %{requested}, ou vous n''êtes pas autorisé à le lire, rien n''a donc été lu. Il lit : %{allowed}. Choisissez une collection que cet agent lit, ou posez votre question sans référence `#`.'
+  outside_collections_left_out: '**Non lu :** %{requested}, une collection que cet agent ne lit pas. Ce tableau provient uniquement de : %{places}'
+  outside_collections_unclear: '**À vérifier :** %{requested} n''est pas une collection que cet agent lit. Ce tableau provient de : %{places}'
+  outside_types: 'Cet agent ne lit que des documents de type %{allowed}, il ne lit donc pas %{requested}. Rien n''a été lu. Demandez %{allowed}, ou utilisez un agent qui lit %{requested}.'
+  understood_types: '**Types de document :** %{types}, et les documents d''un type apparenté ou sans type enregistré'
   understood_types_strict: '**Type de document :** %{types} uniquement'
   understood: '**Demande telle que comprise :**'
   understood_collections: '**Collections :** %{collections}'
   understood_record_kind: '**Une ligne par :** %{kind}'
   understood_profile_columns: '**Colonnes du profil :** %{columns}'
-  profile_conflict: "Le profil de cet agent fixe une condition pour chaque demande\
-    \ : %{profile}. Votre demande porte sur autre chose : %{requested}. Rien n'a été\
-    \ lu. Restez dans cette condition, ou utilisez un agent dont le profil permet\
-    \ cette demande."
+  profile_conflict: 'Le profil de cet agent fixe une condition pour chaque demande : %{profile}. Votre demande porte sur autre chose : %{requested}. Rien n''a été lu. Restez dans cette condition, ou utilisez un agent dont le profil permet cette demande.'
   understood_profile_condition: '**Condition du profil :** %{condition}'
   both_conditions: '%{requested}, et en même temps (fixé par le profil) : %{profile}'
-  searched: Les documents ont été recherchés avec les mots-clés ci-dessus, certains
-    peuvent donc manquer. Indiquez un dossier ou un type de document pour lire plutôt
-    chaque document qui s'y trouve.
+  searched: 'Les documents ont été recherchés avec les mots-clés ci-dessus, certains peuvent donc manquer. Indiquez un dossier ou un type de document pour lire plutôt chaque document qui s''y trouve.'
   nothing_at_location: "Aucun document du périmètre de cet agent ne se trouve à %{locations},\
     \ rien n'a donc été extrait. Voici les dossiers et années qu'il contient :"
-  nothing_at_understood_location: Aucun document du périmètre de cet agent ne se trouve
-    à %{locations}. Nommez une autre collection, un autre dossier ou un autre fichier,
-    ou choisissez tous les documents.
+  nothing_at_understood_location: "Aucun document du périmètre de cet agent ne se trouve à %{locations}. Nommez une autre collection, un autre dossier ou un autre fichier, ou choisissez tous les documents."

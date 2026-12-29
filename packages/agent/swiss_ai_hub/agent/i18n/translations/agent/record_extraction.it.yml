@@ -23,21 +23,14 @@ steps:
 config:
   confirm_request:
     label: Confermare la richiesta prima della lettura
-    help: "L'utente conferma o corregge la richiesta in un modulo, e un campione di\
-      \ una selezione ampia, prima che un documento venga letto. Disattivato: la richiesta\
-      \ viene estratta come letta, entro le raccolte, il filtro dei percorsi e il\
-      \ limite di questo profilo, e la risposta indica come è stata letta. Una richiesta\
-      \ di un altro agente non viene mai rimandata indietro."
+    help: 'L''utente conferma o corregge la richiesta in un modulo, e un campione di una selezione ampia, prima che un documento venga letto. Disattivato: la richiesta viene estratta come letta, entro le raccolte, il filtro dei percorsi e il limite di questo profilo, e la risposta indica come è stata letta. Una richiesta di un altro agente non viene mai rimandata indietro.'
   extraction_model_name:
     label: Modello di estrazione
     help: Il modello che legge ogni documento ed estrae le sue righe. Vuoto usa il
       modello principale.
   max_documents_total:
     label: Documenti al massimo per tabella
-    help: 'Il numero massimo di documenti letti per una tabella. Oltre, non viene
-      letto nulla: la risposta indica il numero di documenti corrispondenti e come
-      restringere la richiesta (con «Confermare la richiesta prima della lettura»
-      viene invece mostrato un campione).'
+    help: 'Il numero massimo di documenti letti per una tabella. Oltre, non viene letto nulla: la risposta indica il numero di documenti corrispondenti e come restringere la richiesta (con «Confermare la richiesta prima della lettura» viene invece mostrato un campione).'
   max_document_chars:
     label: Documento più lungo letto per intero (caratteri)
     help: I documenti più lunghi vengono letti solo nelle parti pertinenti, e le loro
@@ -51,20 +44,7 @@ tools:
     label: Estrai una tabella
     approval: 'Estrarre una tabella con queste colonne dai documenti di conoscenza:
       {fields}'
-    description: "Estrae una tabella da molti documenti di conoscenza, una riga per\
-      \ ogni record trovato, ogni riga con il suo file. Usalo quando l'utente vuole\
-      \ record raccolti da più documenti, ad esempio ogni posizione hardware sulle\
-      \ fatture di un fornitore, o il loro numero o totale, anche se una ricerca ne\
-      \ mostra già alcuni; non per una domanda su un solo documento. Passa l'intera\
-      \ richiesta a parole: legge ogni documento nell'ambito che corrisponde a luoghi,\
-      \ tipi, periodi e condizioni nominati; non cercare né selezionare i documenti\
-      \ prima. L'utente vede la tabella direttamente e può scaricarla per intero;\
-      \ tu ricevi il suo riepilogo. Quando corrispondono più documenti di quanti questo\
-      \ profilo ne legga, non viene estratto nulla e il risultato dice come restringere\
-      \ la richiesta. Dove il profilo chiede prima all'utente, l'utente conferma o\
-      \ corregge una nuova estrazione in un modulo, e una selezione ampia dà un campione:\
-      \ estrai tutto solo se è d'accordo, con confirm_sample impostato a true. Segui\
-      \ ciò che dice il risultato."
+    description: 'Estrae una tabella da molti documenti di conoscenza, una riga per ogni record trovato, ogni riga con il suo file. Usalo quando l''utente vuole record raccolti da più documenti, ad esempio ogni posizione hardware sulle fatture di un fornitore, o il loro numero o totale, anche se una ricerca ne mostra già alcuni; non per una domanda su un solo documento. Passa l''intera richiesta a parole: legge ogni documento nell''ambito che corrisponde a luoghi, tipi, periodi e condizioni nominati; non cercare né selezionare i documenti prima. L''utente vede la tabella direttamente e può scaricarla per intero; tu ricevi il suo riepilogo. Quando corrispondono più documenti di quanti questo profilo ne legga, non viene estratto nulla e il risultato dice come restringere la richiesta. Dove il profilo chiede prima all''utente, l''utente conferma o corregge una nuova estrazione in un modulo, e una selezione ampia dà un campione: estrai tutto solo se è d''accordo, con confirm_sample impostato a true. Segui ciò che dice il risultato.'
   aggregate:
     label: Calcolare su una tabella
     approval: Calcolare cifre sulla tabella estratta
@@ -84,8 +64,7 @@ table:
   path: Percorso
   filename: File
 summary:
-  above_ceiling: '**%{total} documenti corrispondono, più di quanti questo agente
-    ne legga per una tabella (%{ceiling}).** Non è stato letto nulla.'
+  above_ceiling: '**%{total} documenti corrispondono, più di quanti questo agente ne legga per una tabella (%{ceiling}).** Non è stato letto nulla.'
   document_condition: '**Condizione sul documento:** %{condition}'
   skipped: '**Saltati, condizione sul documento non soddisfatta:** %{count} documenti'
   skipped_more: …e altri %{count} documenti saltati, ciascuno con il motivo nell'avanzamento
@@ -97,13 +76,8 @@ summary:
   no_rows: '**Nessuna riga da:** %{files}'
   unsure: '**Incerto:** %{count} righe potrebbero non soddisfare la condizione; sono
     mantenute e segnate nella colonna Corrispondenza perché possiate verificarle.'
-  contradictory_discounts: "**Tralasciato perché le cifre si contraddicono:** l'importo\
-    \ prima dello sconto in %{count} righe. È stato letto male, c'è un'altra deduzione,\
-    \ o il documento è errato; controllare il documento prima di parlare di errore:\
-    \ %{rows}"
-  unread_amounts: '**Nessun importo dopo lo sconto in %{count} righe:** il documento
-    non ne riporta lì, o non è stato possibile leggerlo. Un totale su questi documenti
-    può essere troppo basso; controllarli prima di giudicare: %{files}'
+  contradictory_discounts: '**Tralasciato perché le cifre si contraddicono:** l''importo prima dello sconto in %{count} righe. È stato letto male, c''è un''altra deduzione, o il documento è errato; controllare il documento prima di parlare di errore: %{rows}'
+  unread_amounts: '**Nessun importo dopo lo sconto in %{count} righe:** il documento non ne riporta lì, o non è stato possibile leggerlo. Un totale su questi documenti può essere troppo basso; controllarli prima di giudicare: %{files}'
   partly_read: '**Letto in parte (alcune righe possono mancare):** %{files}'
   counts: '**File:** %{files} · **Righe trovate:** %{rows} · **File non riusciti:**
     %{failed}'
@@ -188,8 +162,8 @@ form:
   where:
     header: Posizione
     question: 'Quali documenti devo leggere? Ho capito: %{value}.'
-    hint: Per leggerne solo una parte, indica una raccolta, una cartella o un file;
-      un periodo va sotto Condizione sul documento.
+    hint: Per leggerne solo una parte, indica una raccolta, una cartella
+      o un file; un periodo va sotto Condizione sul documento.
     collections: 'Raccolte: %{collections}'
     folders: 'Cartelle: %{folders}'
     anything: Tutti i documenti
@@ -210,9 +184,9 @@ form:
   rows:
     header: Condizione di filtro
     question: 'Quali record deve tenere la tabella? Ho capito: %{value}.'
-    hint: Una condizione su ogni record, non sull'intero documento né un calcolo,
-      p. es. solo voci hardware · importi oltre CHF 1'000 · righe di Lieferant GmbH
-      su un estratto conto.
+    hint: Una condizione su ogni record, non sull'intero documento
+      né un calcolo, p. es. solo voci hardware · importi oltre CHF 1'000 · righe di
+      Lieferant GmbH su un estratto conto.
     anything: Ogni riga
     anything_description: Tenere ogni riga dei documenti
     everything: ogni riga
@@ -257,11 +231,11 @@ form:
     Non voglio più la tabella com'era prima. Tutto il resto che ho chiesto rimane invariato.)
   declined: L'utente ha rifiutato questa estrazione nel modulo della richiesta. Non
     estrarre; chiedi che cosa desidera invece.
-  rewritten: "L'utente ha risposto al modulo di questa estrazione con: \"%{reply}\"\
-    . Non è stato possibile leggerlo come una modifica della richiesta di tabella,\
-    \ quindi non è stato estratto nulla. Segui ciò che l'utente ha scritto; se vuole\
-    \ ancora la tabella, chiama di nuovo extract_records con l'intera richiesta a\
-    \ parole."
+  rewritten: 'L''utente ha risposto al modulo di questa estrazione con:
+    "%{reply}". Non è stato possibile leggerlo come una modifica della richiesta
+    di tabella, quindi non è stato estratto nulla. Segui ciò che l''utente ha
+    scritto; se vuole ancora la tabella, chiama di nuovo extract_records con
+    l''intera richiesta a parole.'
 prompt:
   read_request: |
     {% chat role="system" %}
@@ -320,38 +294,21 @@ prompt:
     </instructions>
     {% endchat %}
 request:
-  outside_collections: 'Questo agente non legge la raccolta %{requested}, quindi non
-    è stato letto nulla. Legge: %{allowed}. Ciò non significa che %{requested} sia
-    vuota o non esista. Chiedete di una raccolta che questo agente legge, oppure usate
-    un agente che legge %{requested}.'
-  outside_references: 'Questo agente non legge %{requested}, oppure non siete autorizzati
-    a leggerlo, quindi non è stato letto nulla. Legge: %{allowed}. Scegliete una raccolta
-    che questo agente legge, oppure chiedete senza riferimento `#`.'
-  outside_collections_left_out: '**Non letta:** %{requested}, una raccolta che questo
-    agente non legge. Questa tabella proviene solo da: %{places}'
-  outside_collections_unclear: '**Da verificare:** %{requested} non è una raccolta
-    che questo agente legge. Questa tabella proviene da: %{places}'
-  outside_types: Questo agente legge solo documenti di tipo %{allowed}, quindi non
-    legge %{requested}. Non è stato letto nulla. Chiedete %{allowed}, oppure usate
-    un agente che legge %{requested}.
-  understood_types: '**Tipi di documento:** %{types}, e i documenti di un tipo affine
-    o senza tipo registrato'
+  outside_collections: 'Questo agente non legge la raccolta %{requested}, quindi non è stato letto nulla. Legge: %{allowed}. Ciò non significa che %{requested} sia vuota o non esista. Chiedete di una raccolta che questo agente legge, oppure usate un agente che legge %{requested}.'
+  outside_references: 'Questo agente non legge %{requested}, oppure non siete autorizzati a leggerlo, quindi non è stato letto nulla. Legge: %{allowed}. Scegliete una raccolta che questo agente legge, oppure chiedete senza riferimento `#`.'
+  outside_collections_left_out: '**Non letta:** %{requested}, una raccolta che questo agente non legge. Questa tabella proviene solo da: %{places}'
+  outside_collections_unclear: '**Da verificare:** %{requested} non è una raccolta che questo agente legge. Questa tabella proviene da: %{places}'
+  outside_types: 'Questo agente legge solo documenti di tipo %{allowed}, quindi non legge %{requested}. Non è stato letto nulla. Chiedete %{allowed}, oppure usate un agente che legge %{requested}.'
+  understood_types: '**Tipi di documento:** %{types}, e i documenti di un tipo affine o senza tipo registrato'
   understood_types_strict: '**Tipo di documento:** solo %{types}'
   understood: '**Richiesta come capita:**'
   understood_collections: '**Raccolte:** %{collections}'
   understood_record_kind: '**Una riga per:** %{kind}'
   understood_profile_columns: '**Colonne dal profilo:** %{columns}'
-  profile_conflict: 'Il profilo di questo agente fissa una condizione per ogni richiesta:
-    %{profile}. La vostra richiesta riguarda altro: %{requested}. Non è stato letto
-    nulla. Restate entro questa condizione, oppure usate un agente il cui profilo
-    consente questa richiesta.'
+  profile_conflict: 'Il profilo di questo agente fissa una condizione per ogni richiesta: %{profile}. La vostra richiesta riguarda altro: %{requested}. Non è stato letto nulla. Restate entro questa condizione, oppure usate un agente il cui profilo consente questa richiesta.'
   understood_profile_condition: '**Condizione dal profilo:** %{condition}'
   both_conditions: '%{requested}, e allo stesso tempo (fissato dal profilo): %{profile}'
-  searched: I documenti sono stati cercati con le parole chiave sopra, quindi alcuni
-    potrebbero mancare. Indicate una cartella o un tipo di documento per leggere invece
-    ogni documento lì presente.
+  searched: 'I documenti sono stati cercati con le parole chiave sopra, quindi alcuni potrebbero mancare. Indicate una cartella o un tipo di documento per leggere invece ogni documento lì presente.'
   nothing_at_location: "Nell'ambito di questo agente non c'è alcun documento in %{locations},\
     \ quindi non è stato estratto nulla. Queste sono le cartelle e gli anni che contiene:"
-  nothing_at_understood_location: Nell'ambito di questo agente non c'è alcun documento
-    in %{locations}. Indichi un'altra raccolta, cartella o file, oppure scelga tutti
-    i documenti.
+  nothing_at_understood_location: "Nell'ambito di questo agente non c'è alcun documento in %{locations}. Indichi un'altra raccolta, cartella o file, oppure scelga tutti i documenti."
