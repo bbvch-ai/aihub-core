@@ -23,6 +23,8 @@ SALES = "knowledge/finance/reports/2026/sales.xlsx"
 class FakeSandbox:
     """A sandbox home in memory, with the answers open-terminal gives; every write gets a later modification time."""
 
+    openwebui_user_id = "owui-1"
+
     def __init__(self) -> None:
         self.files: dict[str, tuple[bytes, float]] = {}
         self.uploads: list[str] = []
@@ -97,7 +99,7 @@ async def _place(sandbox: FakeSandbox, content: bytes, version: str, path: str =
         return content
 
     async with SandboxCopies(sandbox, THREAD, FakeRedis()) as copies:
-        return await copies.place(path, version, len(content), read)
+        return await copies.place(path, path, version, len(content), read)
 
 
 @pytest.mark.asyncio
@@ -178,8 +180,10 @@ async def test_copies_made_before_a_failure_are_recorded() -> None:
 
     with pytest.raises(ConnectionError):
         async with SandboxCopies(sandbox, THREAD, FakeRedis()) as copies:
-            await copies.place(SALES, "v1", 4, read)
-            await copies.place("knowledge/finance/reports/other.xlsx", "v1", 4, fail)
+            await copies.place(SALES, SALES, "v1", 4, read)
+            await copies.place(
+                "knowledge/finance/reports/other.xlsx", "knowledge/finance/reports/other.xlsx", "v1", 4, fail
+            )
 
     assert await _place(sandbox, b"rows", "v1") == SandboxCopyOutcome.UNCHANGED
 
@@ -206,7 +210,7 @@ async def test_calls_running_side_by_side_keep_each_others_records() -> None:
 
     async def copy(path: str) -> None:
         async with SandboxCopies(sandbox, THREAD, redis) as copies:
-            await copies.place(path, "v1", 4, _rows)
+            await copies.place(path, path, "v1", 4, _rows)
 
     await asyncio.gather(copy(SALES), copy("knowledge/finance/reports/other.xlsx"))
 
@@ -230,7 +234,7 @@ async def test_a_call_that_lost_its_lock_does_not_overwrite_the_record() -> None
     sandbox, redis = FakeSandbox(), FakeRedis()
     copies = SandboxCopies(sandbox, THREAD, redis)
     await copies.__aenter__()
-    await copies.place(SALES, "v1", 4, _rows)
+    await copies.place(SALES, SALES, "v1", 4, _rows)
     redis.locks[0].expired = True
 
     with pytest.raises(LockNotOwnedError):
@@ -295,7 +299,7 @@ async def test_a_lock_that_cannot_be_released_does_not_fail_the_copies(error: Ex
 
     async with SandboxCopies(sandbox, THREAD, redis) as copies:
         redis.locks[0].release = fail
-        await copies.place(SALES, "v1", 4, _rows)
+        await copies.place(SALES, SALES, "v1", 4, _rows)
 
     assert json.loads(sandbox.files[f"{FOLDER}/.copies.json"][0])[SALES]["version"] == "v1"
 
@@ -325,7 +329,7 @@ async def test_an_edited_copy_of_another_size_is_kept_without_fetching_its_sourc
         raise AssertionError("The source was fetched")
 
     async with SandboxCopies(sandbox, THREAD, FakeRedis()) as copies:
-        assert await copies.place(SALES, "v2", 4, fail) == SandboxCopyOutcome.KEPT
+        assert await copies.place(SALES, SALES, "v2", 4, fail) == SandboxCopyOutcome.KEPT
 
 
 @pytest.mark.asyncio
@@ -335,6 +339,50 @@ async def test_a_call_that_lost_its_lock_places_nothing_more() -> None:
     with pytest.raises(LockNotOwnedError):
         async with SandboxCopies(sandbox, THREAD, redis) as copies:
             redis.locks[0].expired = True
-            await copies.place(SALES, "v1", 4, _rows)
+            await copies.place(SALES, SALES, "v1", 4, _rows)
 
     assert sandbox.files == {}
+
+
+@pytest.mark.asyncio
+async def test_a_copy_of_another_source_is_left_alone_until_it_is_deleted() -> None:
+    sandbox = FakeSandbox()
+    path = "knowledge/a.pdf.md"
+
+    async def place(source: str) -> SandboxCopyOutcome:
+        async with SandboxCopies(sandbox, THREAD, FakeRedis()) as copies:
+            return await copies.place(path, source, source, 4, _rows)
+
+    assert await place("a.pdf") == SandboxCopyOutcome.COPIED
+    assert await place("a.pdf.md") == SandboxCopyOutcome.TAKEN
+    assert await place("a.pdf") == SandboxCopyOutcome.UNCHANGED
+    del sandbox.files[f"{FOLDER}/{path}"]
+    assert await place("a.pdf.md") == SandboxCopyOutcome.COPIED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("edited", [True, False])
+async def test_an_edit_made_while_the_source_is_fetched_is_kept(edited: bool) -> None:
+    sandbox = FakeSandbox()
+    await _place(sandbox, b"rows", "v1")
+
+    async def read() -> bytes:
+        if edited:
+            sandbox.put(f"{FOLDER}/{SALES}", b"edited")
+        else:
+            del sandbox.files[f"{FOLDER}/{SALES}"]
+        return b"new rows"
+
+    async with SandboxCopies(sandbox, THREAD, FakeRedis()) as copies:
+        await copies.place(SALES, SALES, "v2", 8, read)
+
+    assert sandbox.files[f"{FOLDER}/{SALES}"][0] == (b"edited" if edited else b"new rows")
+
+
+@pytest.mark.asyncio
+async def test_users_sharing_a_conversation_do_not_wait_for_each_other() -> None:
+    redis, other = FakeRedis(), FakeSandbox()
+    other.openwebui_user_id = "owui-2"
+
+    async with SandboxCopies(FakeSandbox(), THREAD, redis), SandboxCopies(other, THREAD, redis):
+        assert len(redis.held) == 2

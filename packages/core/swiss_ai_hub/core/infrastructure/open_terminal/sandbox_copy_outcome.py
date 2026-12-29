@@ -8,3 +8,4 @@ class SandboxCopyOutcome(StrEnum):
     UPDATED = "updated"
     UNCHANGED = "unchanged"
     KEPT = "kept"
+    TAKEN = "taken"

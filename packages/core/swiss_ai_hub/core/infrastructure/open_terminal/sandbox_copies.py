@@ -50,7 +50,7 @@ class SandboxCopies:
         self._records: dict[str, SandboxCopyRecord] = {}
         self._stamps: dict[str, dict[str, _Stamp]] = {}
         self._changed = False
-        self._lock = redis.lock(f"sandbox-copies:{thread_id}", timeout=_LOCK_SECONDS)
+        self._lock = redis.lock(f"sandbox-copies:{client.openwebui_user_id}:{thread_id}", timeout=_LOCK_SECONDS)
 
     async def __aenter__(self) -> Self:
         if not await self._lock.acquire(blocking_timeout=_LOCK_WAIT_SECONDS):
@@ -74,6 +74,7 @@ class SandboxCopies:
     async def place(
         self,
         path: Annotated[str, "Where the copy goes, relative to the copies folder"],
+        source: Annotated[str, "What the copy is made from; a path holding a copy of another source is left alone"],
         version: Annotated[str, "Changes whenever the source's content does"],
         size: Annotated[int, "The size of the source's content"],
         read: Annotated[Callable[[], Awaitable[bytes]], "Fetches the content, only called when it is needed"],
@@ -83,22 +84,30 @@ class SandboxCopies:
         stamp = await self._stamp(target)
         record = self._records.get(path)
         if stamp is not None:
+            if record is not None and record.source != source:
+                return SandboxCopyOutcome.TAKEN
             if record is None or stamp != (record.size, record.modified):
                 if stamp[0] != size or not await self._holds(target, await read()):
                     return SandboxCopyOutcome.KEPT
-                self._record(path, version, stamp)
+                self._record(path, source, version, stamp)
                 return SandboxCopyOutcome.UNCHANGED
             if record.version == version:
                 return SandboxCopyOutcome.UNCHANGED
+        content = await read()
         directory, name = posixpath.split(target)
-        await self._client.upload(directory, name, await read())
+        if stamp is not None:
+            # Fetching a large file takes long enough for someone to edit the copy meanwhile.
+            self._stamps.pop(directory, None)
+            if await self._stamp(target) not in (None, stamp):
+                return SandboxCopyOutcome.KEPT
+        await self._client.upload(directory, name, content)
         self._stamps.pop(directory, None)
-        self._record(path, version, await self._placed_stamp(target))
+        self._record(path, source, version, await self._placed_stamp(target))
         return SandboxCopyOutcome.COPIED if stamp is None else SandboxCopyOutcome.UPDATED
 
-    def _record(self, path: str, version: str, stamp: _Stamp) -> None:
+    def _record(self, path: str, source: str, version: str, stamp: _Stamp) -> None:
         size, modified = stamp
-        self._records[path] = SandboxCopyRecord(version=version, size=size, modified=modified)
+        self._records[path] = SandboxCopyRecord(source=source, version=version, size=size, modified=modified)
         self._changed = True
 
     async def _holds(self, target: str, content: bytes) -> bool:

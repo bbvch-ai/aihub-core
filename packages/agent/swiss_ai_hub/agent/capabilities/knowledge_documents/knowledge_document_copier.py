@@ -11,7 +11,7 @@ from swiss_ai_hub.core.generative_ai import (
     KnowledgeDocumentReader,
     KnowledgeDocumentSummary,
 )
-from swiss_ai_hub.core.infrastructure import OpenTerminalError, OpenTerminalSettings, SandboxCopies
+from swiss_ai_hub.core.infrastructure import OpenTerminalError, OpenTerminalSettings, SandboxCopies, SandboxCopyOutcome
 
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_copy_report import (
     KnowledgeDocumentCopyReport,
@@ -51,7 +51,6 @@ class KnowledgeDocumentCopier:
         self._scope = scope
         self._max_file_bytes = OpenTerminalSettings().MAX_FILE_BYTES
         self._fetched_bytes = 0
-        self._paths: set[str] = set()
         self._report = report
 
     async def copy(self, document: KnowledgeDocumentSummary, content: KnowledgeCopyContent) -> None:
@@ -66,8 +65,10 @@ class KnowledgeDocumentCopier:
             offer = "" if with_text else "; call again with content='text'"
             self._report.add_skipped(f"since only their text is stored{offer}", self._path(document))
             return
+        path = self._path(document)
         await self._place(
-            self._path(document),
+            path,
+            path,
             original.version,
             original.size,
             lambda: KnowledgeDocumentOriginals.download(original),
@@ -81,22 +82,23 @@ class KnowledgeDocumentCopier:
             self._report.add_skipped(_GONE, path)
             return
         text = loaded.text.encode()
+        if not text.strip():
+            self._report.add_skipped("since no text was found in them", path)
+            return
 
         async def read() -> bytes:
             return text
 
-        await self._place(path, hashlib.sha256(text).hexdigest(), len(text), read)
+        await self._place(path, self._path(document), hashlib.sha256(text).hexdigest(), len(text), read)
 
-    async def _place(self, path: str, version: str, size: int, read: Callable[[], Awaitable[bytes]]) -> None:
-        if path in self._paths:
-            self._report.add_skipped("since another document's copy in this call has that path; copy it alone", path)
-            return
-        self._paths.add(path)
+    async def _place(
+        self, path: str, source: str, version: str, size: int, read: Callable[[], Awaitable[bytes]]
+    ) -> None:
         if size > self._max_file_bytes:
             self._report.add_skipped(f"since a file may hold at most {self._megabytes(self._max_file_bytes)} MB", path)
             return
         try:
-            outcome = await self._copies.place(path, version, size, lambda: self._fetch(size, read))
+            outcome = await self._copies.place(path, source, version, size, lambda: self._fetch(size, read))
         except _TotalSizeReachedError:
             self._report.add_skipped(
                 f"since one call copies at most {self._megabytes(MAX_TOTAL_BYTES)} MB; call again for these", path
@@ -109,7 +111,13 @@ class KnowledgeDocumentCopier:
                 raise
             self._report.add_skipped(f"since the code sandbox refused them ({error})", path)
         else:
-            self._report.add_placed(outcome, posixpath.join(SandboxCopies.FOLDER, path))
+            placed = posixpath.join(SandboxCopies.FOLDER, path)
+            if outcome is SandboxCopyOutcome.TAKEN:
+                self._report.add_skipped(
+                    "since another document's copy has that path; delete that copy first if you need this one", placed
+                )
+            else:
+                self._report.add_placed(outcome, placed)
 
     async def _fetch(self, size: int, read: Callable[[], Awaitable[bytes]]) -> bytes:
         """Counted here rather than before placing: a copy that is already up to date fetches nothing."""

@@ -22,6 +22,7 @@ class OpenTerminalClient:
         settings: OpenTerminalSettings | None = None,
     ) -> None:
         self._settings = settings or OpenTerminalSettings()
+        self.openwebui_user_id = openwebui_user_id
         self._headers = {
             "Authorization": f"Bearer {self._settings.API_KEY.get_secret_value()}",
             "X-User-Id": openwebui_user_id,

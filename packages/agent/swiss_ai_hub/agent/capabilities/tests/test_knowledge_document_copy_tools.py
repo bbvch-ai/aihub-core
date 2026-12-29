@@ -62,6 +62,8 @@ class CopyToolsConfig(KnowledgeDocumentFields, AgentConfig):
 class FakeSandbox:
     """A sandbox home in memory, answering as open-terminal does; `refused` names files it will not take."""
 
+    openwebui_user_id = "owui-1"
+
     def __init__(self) -> None:
         self.files: dict[str, tuple[bytes, float]] = {}
         self.refused: dict[str, int] = {}
@@ -402,8 +404,14 @@ async def test_a_text_never_replaces_the_original_that_has_its_path(sandbox: Fak
 
     result = await _tools().copy_knowledge_documents(path_glob="**", content="both")
 
-    assert "Not copied, since another document's copy in this call has that path; copy it alone:" in result
-    assert sandbox.files[f"{COPIES}/knowledge/finance/reports/a.pdf.md"][0] == b"Text of a.pdf"
+    assert "since another document's copy has that path; delete that copy first if you need this one:" in result
+    copy = f"{COPIES}/knowledge/finance/reports/a.pdf.md"
+    assert sandbox.files[copy][0] == b"Text of a.pdf"
+    await _tools().copy_knowledge_documents(document_ids=["id-a.pdf.md"])
+    assert sandbox.files[copy][0] == b"Text of a.pdf"
+    del sandbox.files[copy]
+    await _tools().copy_knowledge_documents(document_ids=["id-a.pdf.md"])
+    assert sandbox.files[copy][0] == b"someone's notes"
 
 
 @pytest.mark.asyncio
@@ -461,3 +469,13 @@ async def test_edited_copies_leave_the_calls_total_to_the_others(sandbox: FakeSa
 
     assert sandbox.files[f"{folder}/{CONTRACT}"][0] == b"%PDF"
     assert result.index("Kept as it is") < result.index("\nCopied:")
+
+
+@pytest.mark.asyncio
+async def test_a_document_without_any_text_is_said_to_have_none(sandbox: FakeSandbox, knowledge: MagicMock) -> None:
+    knowledge.load.side_effect = None
+    knowledge.load.return_value = KnowledgeDocument(summary=_summary(CONTRACT), text="", start=0, end=0, text_length=0)
+
+    result = await _tools().copy_knowledge_documents(path_glob="contracts/**", content="text")
+
+    assert "Not copied, since no text was found in them:" in result
