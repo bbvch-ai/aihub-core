@@ -103,6 +103,7 @@ notice:
     ha raggiunto il limite di chiamate agli strumenti.
 status:
   condensed: Risultati precedenti condensati per far rientrare la conversazione
+  thinking_dropped: Ragionamenti precedenti tolti per far rientrare la conversazione
   deciding: Decido cosa consultare
   gathered: Raccolto tutto il necessario per la risposta
   stopped_early: Ricerca interrotta, il limite per questa risposta è raggiunto

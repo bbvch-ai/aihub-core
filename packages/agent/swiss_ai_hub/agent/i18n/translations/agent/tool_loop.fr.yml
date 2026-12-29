@@ -104,6 +104,7 @@ notice:
     a atteint sa limite d'appels d'outils.
 status:
   condensed: Résultats précédents condensés pour que la conversation tienne
+  thinking_dropped: Réflexions précédentes retirées pour que la conversation tienne
   deciding: Choix de ce qu'il faut consulter
   gathered: Tout le nécessaire pour la réponse est réuni
   stopped_early: Recherches arrêtées, la limite de cette réponse est atteinte

@@ -1,6 +1,6 @@
-"""A tool loop that outgrew the prompt is condensed before the model decides again: earlier results first, each
-keeping its place, then the conversation before the request, and only as a last resort dropping old results. The
-request and the latest round of results are never touched."""
+"""A tool loop that outgrew the prompt is condensed before the model decides again: earlier thinking first, then
+earlier results, each keeping its place, then the conversation before the request, and only as a last resort dropping
+old results. The request and the latest round of results are never touched."""
 
 from contextlib import asynccontextmanager
 from typing import Any
@@ -159,6 +159,80 @@ def test_the_thinking_sent_back_with_a_tool_call_counts():
     assert (
         ToolLoopCondenser.size([thinking], [], _counter) == ToolLoopCondenser.size([_calling("c1")], [], _counter) + 3
     )
+
+
+def _thinking_conversation(rounds: int = 8, thinking: int = 3_000) -> list[Message]:
+    messages = [Message.from_string(role="user", content="What changed in Q1?")]
+    for number in range(rounds):
+        calling = _calling(f"c{number}").model_copy(update={"reasoning_content": " ".join(["think"] * thinking)})
+        messages += [calling, _result(f"c{number}", 1_500)]
+    return messages
+
+
+def _thinking_left(state: ToolLoopState) -> list[int]:
+    return [len((message.reasoning_content or "").split()) for message in state.messages if message.tool_calls]
+
+
+@pytest.mark.asyncio
+async def test_earlier_thinking_goes_first_and_no_summary_follows_when_that_is_enough():
+    messages = _thinking_conversation()
+
+    state, displayer = await _condense(messages, budget=24_000)
+
+    assert _thinking_left(state) == [0] * 7 + [3_000]
+    assert [message.content for message in state.messages] == [message.content for message in messages]
+    assert not state.needs_condensing
+    event = displayer.display_event.await_args.args[0]
+    assert event.description == "Left out earlier thinking to fit the conversation"
+    assert (event.condensed_results, event.condensed_turns) == (0, 0)
+    assert event.tokens_after <= 24_000 < event.tokens_before
+
+
+@pytest.mark.asyncio
+async def test_results_are_condensed_when_dropping_earlier_thinking_is_not_enough():
+    state, displayer = await _condense(_thinking_conversation(), budget=8_000)
+
+    results = [message.content for message in state.messages if message.role == "tool"]
+    assert results == ["[Condensed earlier result] short"] * 7 + [" ".join(["fact"] * 1_500)]
+    assert _thinking_left(state) == [0] * 7 + [3_000]
+    event = displayer.display_event.await_args.args[0]
+    assert (event.description, event.condensed_results) == ("Condensed earlier results to fit the conversation", 7)
+
+
+@pytest.mark.asyncio
+async def test_the_latest_thinking_goes_before_the_latest_results_and_the_tools():
+    tool = ToolDefinition(name="search", description="Searches.", parameters={"type": "object"})
+    state = _state(_thinking_conversation(rounds=1)).model_copy(update={"tools": [tool]})
+    displayer = MagicMock(spec=EventDisplayer, display_event=AsyncMock())
+    condenser = ToolLoopCondenser(_llm(), 2_000, displayer, T, user=None)
+
+    condensed = await condenser.condense(state)
+
+    assert _thinking_left(condensed) == [0]
+    assert condensed.messages[-1].content == " ".join(["fact"] * 1_500)
+    assert condensed.tools == [tool]
+    description = displayer.display_event.await_args.args[0].description
+    assert description == "Left out earlier thinking to fit the conversation"
+
+
+@pytest.mark.asyncio
+async def test_a_state_without_thinking_is_condensed_as_before():
+    """The caller found the state too long, though the task model may count fewer tokens than the profile's model."""
+    state, displayer = await _condense(_conversation(), budget=10_000)
+
+    assert state.messages[3].content == "[Condensed earlier result] short"
+    assert displayer.display_event.await_args.args[0].condensed_results == 1
+
+
+@pytest.mark.asyncio
+async def test_a_state_too_large_for_an_event_loses_more_than_its_thinking():
+    messages = _thinking_conversation(rounds=3, thinking=10)
+    messages[2] = _result("c0", 200_000)
+
+    state, _ = await _condense(messages, budget=10_000_000)
+
+    assert state.messages[2].content == "[Condensed earlier result] short"
+    assert not ToolLoopCondenser.oversized(state)
 
 
 @pytest.mark.asyncio

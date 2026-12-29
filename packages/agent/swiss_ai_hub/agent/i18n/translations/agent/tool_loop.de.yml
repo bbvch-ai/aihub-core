@@ -108,6 +108,7 @@ notice:
     Antwort ihre Grenze an Werkzeugaufrufen erreicht hat.
 status:
   condensed: Frühere Ergebnisse verdichtet, damit das Gespräch passt
+  thinking_dropped: Frühere Überlegungen weggelassen, damit das Gespräch passt
   deciding: Entscheide, was nachzuschlagen ist
   gathered: Alles Nötige für die Antwort gesammelt
   stopped_early: Keine weitere Suche, die Grenze für diese Antwort ist erreicht
