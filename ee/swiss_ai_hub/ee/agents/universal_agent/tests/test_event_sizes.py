@@ -3,7 +3,7 @@
 The fixture and the measurements are the LLM Wrapping Agent's, so both blueprints are held to the same limit.
 """
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from swiss_ai_hub.agent.agents.llm_wrapping_agent.tests.test_event_sizes import (
@@ -37,6 +37,8 @@ async def test_the_universal_turn_ends_in_events_the_broker_accepts():
         ToolLoopFinishedEvent(answer=_answer_to(_prompt())),
         ctx,
         agent_config=config,
+        run_context=AsyncMock(get=AsyncMock(return_value=None)),
+        displayer=MagicMock(),
         topic=MagicMock(),
         t=LocaleHandler(locale="en"),
         user=None,

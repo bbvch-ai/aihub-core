@@ -39,6 +39,7 @@ from swiss_ai_hub.agent.capabilities.conversation.structured_answer import Struc
 from swiss_ai_hub.agent.capabilities.requested_features import RequestedFeatures
 from swiss_ai_hub.agent.capabilities.requested_response_schema import RequestedResponseSchema
 from swiss_ai_hub.agent.capabilities.tool_loop.earlier_tool_turns import EarlierToolTurns
+from swiss_ai_hub.agent.capabilities.tool_loop.empty_answer_error import EmptyAnswerError
 from swiss_ai_hub.agent.capabilities.tool_loop.pending_tool_approvals import PendingToolApprovals
 from swiss_ai_hub.agent.capabilities.tool_loop.request_changes import RequestChanges
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approvals import ToolApprovals
@@ -680,6 +681,32 @@ class ToolLoop(Capability):
         await displayer.display_event(
             ToolLoopStatusEvent(loop=state.loop, description=t(f"agent.tool_loop.status.{phase}"), done=done)
         )
+
+    @staticmethod
+    async def written_answer(
+        blueprint: type[Agent],
+        finished: ToolLoopFinishedEvent,
+        run_context: RunContext,
+        conversation: ConversationFields,
+        displayer: EventDisplayer,
+        t: LocaleHandler,
+        user: UserIdentity | None = None,
+    ) -> LLMEvent:
+        """The loop's answer, asked for once more when it has no text.
+
+        Kimi K2.6 now and then ends its turn with nothing right after attaching its result files, and the user got
+        the files without a word about them. JSON has its own correction (`StructuredAnswer`)."""
+        answer = finished.answer
+        if ToolLoop._has_text(answer) or await RequestedResponseSchema.of(run_context, blueprint):
+            return answer
+        answer = await ToolLoop.ask_again(answer, conversation, displayer, t, user)
+        if not ToolLoop._has_text(answer):
+            raise EmptyAnswerError(f"{answer.chat_model_name} stopped ({answer.finish_reason}) twice without text.")
+        return answer
+
+    @staticmethod
+    def _has_text(answer: LLMEvent) -> bool:
+        return bool(answer.output_messages and (answer.output_messages[-1].content or "").strip())
 
     @staticmethod
     async def ask_again(

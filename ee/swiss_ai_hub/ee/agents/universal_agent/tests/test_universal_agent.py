@@ -1,11 +1,11 @@
 """The Universal Agent hands its instructed history to the conversation, lets the model work through every tool it
 offers, and completes with the reply; nothing is loaded into the prompt up front."""
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
-from swiss_ai_hub.agent.capabilities import HereAndNow, ToolLoopConfig, WebFetchConfig, WebSearchConfig
+from swiss_ai_hub.agent.capabilities import HereAndNow, ToolLoop, ToolLoopConfig, WebFetchConfig, WebSearchConfig
 from swiss_ai_hub.core.events.agent import (
     CompleteConversationEvent,
     ConversationContextualizedEvent,
@@ -262,10 +262,43 @@ async def test_the_reply_completes_the_turn():
     ctx = ConversationContextualizedEvent(history=[], query="Summarise the report")
 
     events = await UniversalAgent().complete_step(
-        ToolLoopFinishedEvent(answer=answer), ctx, agent_config=_config(), topic=MagicMock(), t=T, user=None
+        ToolLoopFinishedEvent(answer=answer),
+        ctx,
+        agent_config=_config(),
+        run_context=AsyncMock(get=AsyncMock(return_value=None)),
+        displayer=MagicMock(),
+        topic=MagicMock(),
+        t=T,
+        user=None,
     )
 
     assert [type(event) for event in events] == [CompleteConversationEvent]
+
+
+@pytest.mark.asyncio
+async def test_a_reply_without_text_is_asked_for_once_more_before_it_completes_the_turn(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Right after attaching its result files Kimi K2.6 now and then ended the turn with nothing: the user got the
+    files and no answer, and the run counted as successful."""
+    empty = LLMEvent(input_messages=[], output_messages=[], chat_model_name="text-generation/dummy")
+    written = [Message.from_string(role="assistant", content="All three months match.")]
+    monkeypatch.setattr(
+        ToolLoop, "ask_again", AsyncMock(return_value=empty.model_copy(update={"output_messages": written}))
+    )
+
+    events = await UniversalAgent().complete_step(
+        ToolLoopFinishedEvent(answer=empty),
+        ConversationContextualizedEvent(history=[], query="Do they match?"),
+        agent_config=_config(),
+        run_context=AsyncMock(get=AsyncMock(return_value=None)),
+        displayer=MagicMock(),
+        topic=MagicMock(),
+        t=T,
+        user=None,
+    )
+
+    assert events[-1].answer.output_messages[-1].content == "All three months match."
 
 
 DOCUMENT_TOOLS = {
