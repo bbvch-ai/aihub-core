@@ -153,8 +153,10 @@ SeaweedFS itself; see [What is NOT backed up](#what-is-not-backed-up-by-the-plat
 
 The mirror copies at most `SANDBOX_MIRROR_MAX_HOME_MB` of each home (`200` in `.env.prod`; 1 MB is 1,048,576 bytes),
 which bounds each home's copy in the bucket. What counts is what the mirror would copy: caches (`.cache`, `.local`,
-`.npm`), `.venv`, `node_modules` and `__pycache__` folders, links and files over 200 MiB are left out. From a larger
-home the mirror copies the newest files that fit under the cap, skips any that would not, and logs on every run
+`.npm`), `.venv`, `node_modules` and `__pycache__` folders, links and files over 200 MiB are left out. So is the
+`copies/` folder of each conversation, which holds copies of documents stored elsewhere, such as knowledge documents;
+after a restore, agents copy them again when they need them. From a larger home the mirror copies the newest files that
+fit under the cap, skips any that would not, and logs on every run
 `NOTICE: sandbox-mirror: capped user=<home> home_mb=<size of the home> cap_mb=<cap> copied_mb=<size copied>`, with sizes
 in MB to one decimal and `<home>` the name of the home's folder. The home's other files stay in the sandbox but not in
 the bucket: copies the mirror made earlier move to `.deleted/` and expire after a week, so a restore brings that user
