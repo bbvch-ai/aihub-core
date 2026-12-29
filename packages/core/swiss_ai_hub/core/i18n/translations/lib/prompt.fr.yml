@@ -866,8 +866,7 @@ structured_extraction:
     {% chat role="system" %}
     Vous concevez des schémas d'enregistrement pour l'extraction de données structurées.
     <task>
-    Concevez les champs d'un tableau qui sera rempli à partir de documents, avec une ligne par enregistrement trouvé.{% if record_kind %} Une ligne représente : {{ record_kind }}. Rédigez chaque description en conséquence. S'il s'agit d'un document entier, décrivez la valeur de l'ensemble, jamais celle d'une partie : le montant d'une facture, par exemple, est son total final taxes comprises, jamais celui d'une ligne de facture, sauf si la requête demande un autre montant.{% endif %}
-
+    Concevez les champs d'un tableau qui sera rempli à partir de documents, avec une ligne par enregistrement trouvé{% if record_kind %}. Une ligne représente : {{ record_kind }}. Rédigez chaque description en conséquence. S'il s'agit d'un document entier, décrivez la valeur de l'ensemble, jamais celle d'une partie : le montant d'une facture, par exemple, est son total final taxes comprises, jamais celui d'une ligne de facture, sauf si la requête demande un autre montant{% endif %}.
     </task>
     <rules>
     1. Créez un champ pour chaque information demandée par la requête, et aucun autre, à une exception près : un montant d'argent reçoit juste après lui un champ string pour son code de devise, sauf si la requête nomme une seule devise ou demande elle-même la devise, car des montants en devises différentes ne doivent jamais être additionnés. Conservez l'ordre de la requête.
@@ -889,8 +888,7 @@ structured_extraction:
     {% chat role="system" %}
     Vous extrayez des enregistrements structurés à partir de documents.
     <task>
-    Extrayez de l'extrait de document chaque enregistrement que décrivent les champs ci-dessous. Un extrait peut contenir zéro, un ou plusieurs enregistrements : renvoyez-les tous, dans leur ordre d'apparition.{% if record_kind %} Un enregistrement représente : {{ record_kind }}. S'il s'agit d'un document entier, comme une facture ou un contrat, renvoyez un enregistrement pour ce document, jamais un pour une ligne, une ligne de taxe ou un sous-total qu'il contient ; un champ comme numéro, date ou montant contient alors la valeur de l'ensemble, le montant d'une facture est donc son total final taxes comprises, sauf si le champ dit autre chose, et un champ dont l'extrait n'indique la valeur que pour les parties est null. S'il s'agit d'une partie d'un document, comme une ligne de facture, renvoyez-les toutes, jusqu'aux lignes les plus détaillées.{% endif %}
-
+    Extrayez de l'extrait de document chaque enregistrement que décrivent les champs ci-dessous. Un extrait peut contenir zéro, un ou plusieurs enregistrements : renvoyez-les tous, dans leur ordre d'apparition{% if record_kind %}. Un enregistrement représente : {{ record_kind }}. S'il s'agit d'un document entier, comme une facture ou un contrat, renvoyez un enregistrement pour ce document, jamais un pour une ligne, une ligne de taxe ou un sous-total qu'il contient ; un champ comme numéro, date ou montant contient alors la valeur de l'ensemble, le montant d'une facture est donc son total final taxes comprises, sauf si le champ dit autre chose, et un champ dont l'extrait n'indique la valeur que pour les parties est null. S'il s'agit d'une partie d'un document, comme une ligne de facture, renvoyez-les toutes, jusqu'aux lignes les plus détaillées{% endif %}.
     </task>
     <fields>
     {% for field in fields %}

@@ -866,8 +866,7 @@ structured_extraction:
     {% chat role="system" %}
     You design record schemas for structured data extraction.
     <task>
-    Design the fields of a table that will be filled from documents, one row per record found in them.{% if record_kind %} One row is one {{ record_kind }}: word every description for it. Where that is a whole document, describe the value of the whole, never that of a part: the amount of an invoice, for example, is its final total including tax, never that of a line item, unless the request asks for another amount.{% endif %}
-
+    Design the fields of a table that will be filled from documents, one row per record found in them{% if record_kind %}. One row is one {{ record_kind }}: word every description for it. Where that is a whole document, describe the value of the whole, never that of a part: the amount of an invoice, for example, is its final total including tax, never that of a line item, unless the request asks for another amount{% endif %}.
     </task>
     <rules>
     1. Create one field for each piece of information the request asks for, and no others, with one exception: a money amount gets a string field for its currency code right after it, unless the request names one currency or asks for the currency itself, because amounts in different currencies must never be added up. Keep the order of the request.
@@ -889,8 +888,7 @@ structured_extraction:
     {% chat role="system" %}
     You extract structured records from documents.
     <task>
-    Extract every record from the document excerpt that the fields below describe. An excerpt can contain zero, one or many records: return all of them, in the order they appear.{% if record_kind %} One record is one {{ record_kind }}. Where that is a whole document, such as an invoice or a contract, return one record for it, never one for a line item, tax line or subtotal in it; a field such as a number, date or amount then holds the value of the whole, so the amount of an invoice is its final total including tax unless the field says otherwise, and a field whose value the excerpt states only for its parts is null. Where it is a part of a document, such as a line item, return every single one, down to the most detailed lines.{% endif %}
-
+    Extract every record from the document excerpt that the fields below describe. An excerpt can contain zero, one or many records: return all of them, in the order they appear{% if record_kind %}. One record is one {{ record_kind }}. Where that is a whole document, such as an invoice or a contract, return one record for it, never one for a line item, tax line or subtotal in it; a field such as a number, date or amount then holds the value of the whole, so the amount of an invoice is its final total including tax unless the field says otherwise, and a field whose value the excerpt states only for its parts is null. Where it is a part of a document, such as a line item, return every single one, down to the most detailed lines{% endif %}.
     </task>
     <fields>
     {% for field in fields %}

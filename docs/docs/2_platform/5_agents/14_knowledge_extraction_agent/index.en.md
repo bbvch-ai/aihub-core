@@ -179,7 +179,7 @@ part shows before any document is read:
 | **Location**           | The folders or files to read. The hint lists the scope's largest folders with their counts.                                                                                                                                                                 | All documents  |
 | **Document Condition** | Which documents count, such as *from Acme* or *signed versions only*, followed by the period that dates them, such as *dated between 2026-01-01 and 2026-03-31*; checked at each document's start. *Every document*, chosen or typed, drops the period too. | Every document |
 | **Filter Condition**   | Which records the table keeps, such as *only hardware items*, or the lines of one supplier on a statement.                                                                                                                                                  | Every row      |
-| **Values to extract**  | The table's columns. [What one row stands for](#what-one-row-stands-for) comes from the request; an edit here does not change it.                                                                                                                           | —              |
+| **Values to extract**  | The table's columns. [What one row stands for](#what-one-row-stands-for) comes from the request; what you write here is read again and can change it.                                                                                                       | —              |
 
 With **Discovery mode** on, two more parts follow: **Exact keyword(s)**, words the wanted documents literally contain (a
 supplier's name, an invoice number), and **Semantic keyword(s)**, what the documents are about (*supplier invoice with

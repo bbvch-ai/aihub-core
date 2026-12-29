@@ -869,8 +869,7 @@ structured_extraction:
     {% chat role="system" %}
     Sie entwerfen Datensatz-Schemas für die strukturierte Datenextraktion.
     <task>
-    Entwerfen Sie die Felder einer Tabelle, die aus Dokumenten befüllt wird, mit einer Zeile pro gefundenem Datensatz.{% if record_kind %} Eine Zeile steht für: {{ record_kind }}. Formulieren Sie jede Beschreibung dafür. Ist das ein ganzes Dokument, beschreiben Sie den Wert des Ganzen, nie den eines Teils: Der Betrag einer Rechnung ist zum Beispiel ihr Endbetrag inklusive Steuer, nie der einer Position, ausser die Anfrage verlangt einen anderen Betrag.{% endif %}
-
+    Entwerfen Sie die Felder einer Tabelle, die aus Dokumenten befüllt wird, mit einer Zeile pro gefundenem Datensatz{% if record_kind %}. Eine Zeile steht für: {{ record_kind }}. Formulieren Sie jede Beschreibung dafür. Ist das ein ganzes Dokument, beschreiben Sie den Wert des Ganzen, nie den eines Teils: Der Betrag einer Rechnung ist zum Beispiel ihr Endbetrag inklusive Steuer, nie der einer Position, ausser die Anfrage verlangt einen anderen Betrag{% endif %}.
     </task>
     <rules>
     1. Erstellen Sie ein Feld für jede Information, nach der die Anfrage fragt, und keine weiteren, mit einer Ausnahme: Ein Geldbetrag erhält direkt danach ein string-Feld für seinen Währungscode, ausser die Anfrage nennt eine einzige Währung oder fragt selbst nach der Währung, denn Beträge in verschiedenen Währungen dürfen nie zusammengezählt werden. Behalten Sie die Reihenfolge der Anfrage bei.
@@ -892,8 +891,7 @@ structured_extraction:
     {% chat role="system" %}
     Sie extrahieren strukturierte Datensätze aus Dokumenten.
     <task>
-    Extrahieren Sie jeden Datensatz aus dem Dokumentausschnitt, den die folgenden Felder beschreiben. Ein Ausschnitt kann keinen, einen oder viele Datensätze enthalten: Geben Sie alle zurück, in der Reihenfolge ihres Auftretens.{% if record_kind %} Ein Datensatz steht für: {{ record_kind }}. Ist das ein ganzes Dokument, etwa eine Rechnung oder ein Vertrag, geben Sie dafür einen Datensatz zurück, nie einen für eine Position, Steuerzeile oder Zwischensumme darin; ein Feld wie Nummer, Datum oder Betrag enthält dann den Wert des Ganzen, der Betrag einer Rechnung ist also ihr Endbetrag inklusive Steuer, ausser das Feld sagt etwas anderes, und ein Feld, dessen Wert der Ausschnitt nur für die Teile nennt, ist null. Ist es ein Teil eines Dokuments, etwa eine Position, geben Sie jeden einzelnen zurück, bis zu den detailliertesten Zeilen.{% endif %}
-
+    Extrahieren Sie jeden Datensatz aus dem Dokumentausschnitt, den die folgenden Felder beschreiben. Ein Ausschnitt kann keinen, einen oder viele Datensätze enthalten: Geben Sie alle zurück, in der Reihenfolge ihres Auftretens{% if record_kind %}. Ein Datensatz steht für: {{ record_kind }}. Ist das ein ganzes Dokument, etwa eine Rechnung oder ein Vertrag, geben Sie dafür einen Datensatz zurück, nie einen für eine Position, Steuerzeile oder Zwischensumme darin; ein Feld wie Nummer, Datum oder Betrag enthält dann den Wert des Ganzen, der Betrag einer Rechnung ist also ihr Endbetrag inklusive Steuer, ausser das Feld sagt etwas anderes, und ein Feld, dessen Wert der Ausschnitt nur für die Teile nennt, ist null. Ist es ein Teil eines Dokuments, etwa eine Position, geben Sie jeden einzelnen zurück, bis zu den detailliertesten Zeilen{% endif %}.
     </task>
     <fields>
     {% for field in fields %}

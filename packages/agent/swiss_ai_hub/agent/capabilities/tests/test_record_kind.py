@@ -1,10 +1,15 @@
 """What one row stands for travels from the request to the design of the columns, and the user sees it: general columns
 such as number, date and amount otherwise split an invoice into its line items."""
 
+import json
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
 from swiss_ai_hub.core.events.agent import ExtractRecordsEvent
 from swiss_ai_hub.core.generative_ai import RecordField, RecordSchema
 
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_planner import ExtractionPlanner
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answers import ExtractionRequestAnswers
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction import RecordExtraction
 from swiss_ai_hub.agent.capabilities.record_extraction.sample_awaiting_confirmation import SampleAwaitingConfirmation
 from swiss_ai_hub.agent.capabilities.record_extraction.understood_request import UnderstoodRequest
@@ -52,3 +57,24 @@ def test_the_understood_request_names_what_a_row_stands_for(locale: str, line: s
     assert line in UnderstoodRequest.text(reading, _scope(), False, t)
     assert "invoice" in UnderstoodRequest.text(reading, _scope(), False, t)
     assert line not in UnderstoodRequest.text(_reading("amount"), _scope(), False, t)
+
+
+@pytest.mark.asyncio
+async def test_the_design_of_the_columns_is_told_what_a_row_stands_for():
+    build, config = AsyncMock(return_value=SCHEMA), MagicMock()
+    config.llm.cost_reporting_llm.return_value.__aenter__ = AsyncMock()
+    config.llm.cost_reporting_llm.return_value.__aexit__ = AsyncMock(return_value=False)
+    with patch(f"{ExtractionPlanner.__module__}.RecordSchemaBuilder.build", build):
+        await ExtractionPlanner._schema(_request(), config, MagicMock(), None, T)
+
+    assert build.await_args.kwargs["record_kind"] == "invoice"
+
+
+def test_columns_written_into_the_form_are_read_again_and_kept_ones_are_not():
+    reading = _reading("number, date, amount").model_copy(update={"record_kind": "invoice"})
+    written = json.dumps({"columns": {"type": "other", "text": "description and amount of every line item"}})
+    kept = json.dumps({"columns": {"type": "option", "option_index": 0}})
+
+    assert "every line item" in (ExtractionRequestAnswers.of(written, reading, T).correction or "")
+    assert ExtractionRequestAnswers.of(kept, reading, T).correction is None
+    assert ExtractionRequestAnswers.of(kept, reading, T).reading.record_kind == "invoice"
