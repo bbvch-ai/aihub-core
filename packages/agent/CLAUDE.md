@@ -594,11 +594,12 @@ the model:
     and `RecordsExtractedEvent.skipped_count`; a skip is never a failure. An "unsure" document is read whole, every row
     is marked `record_match="unsure"` (`document_unsure`), so the Match column shows. The summary reads counts → sums →
     preview → empty columns → criteria → document condition with its period → period by path → left-out paths → skipped
-    block → no rows → unsure documents → unsure rows → partly read → failed block → notices; `capped()` cuts from the
-    end, and the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep
-    the worst case without notices well under `SUMMARY_BYTES`. Failure and skip reasons pass through
-    `DocumentRecordExtraction._one_line`, so model output cannot break the summary's list. The Universal Agent's
-    `extract_records` gets its document condition from the request's words, through the same reading step.
+    block → no rows → unsure documents → unsure rows → contradictory discounts → partly read → failed block → notices;
+    `capped()` cuts from the end, and the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `MISREAD_LIST_BYTES`,
+    `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep the worst case without notices well under `SUMMARY_BYTES`. Failure and
+    skip reasons pass through `DocumentRecordExtraction._one_line`, so model output cannot break the summary's list. The
+    Universal Agent's `extract_records` gets its document condition from the request's words, through the same reading
+    step.
   - **Period by path** (#2349, ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`). The selection's
     `path_date_range` is applied by core's `KnowledgeDocumentSelector` and never written into `document_condition`.
     `ExtractionRun` carries it as `period` with the selector's `PathDateCounts` as `path_dates`. `ExtractionPlanner`
@@ -671,10 +672,13 @@ the model:
     over all contracts, expired ones included, as the total of the current ones. A model that can compute is told that
     no total has been computed yet, and `aggregate_extracted_table` says when its figures cover the whole table because
     no conditions were given. Where the rows hold several currencies or units it is told so, by the event's
-    `unit_columns`: the first rows can all be in CHF, and a model then added the EUR rows to them. No figure comes from
-    the first rows: those are all the model sees of the table. The sums are the model's alone, never part of the summary
-    a person reads, since a sum of a year or an id column reads as a figure there. Where the rows hold several
-    currencies or units (`TableUnitColumns`, by column name or values), the sums and every figure of
+    `unit_columns`: the first rows can all be in CHF, and a model then added the EUR rows to them. Where the table holds
+    an amount before and after discount (`DiscountedAmounts`, found by the column headers), `ExtractionTable` empties
+    the amount before that its own discount contradicts and names the row in the summary, and the model is told to
+    compare figures from elsewhere with both columns: a usage overview was compared with the amount after discount. No
+    figure comes from the first rows: those are all the model sees of the table. The sums are the model's alone, never
+    part of the summary a person reads, since a sum of a year or an id column reads as a figure there. Where the rows
+    hold several currencies or units (`TableUnitColumns`, by column name or values), the sums and every figure of
     `aggregate_extracted_table` are given per currency or unit, never added up, each amount by its own unit column (net,
     VAT and gross with a currency each come in a table each), a price also by the currency when its own column holds
     units, and one whose name states its currency ("Betrag CHF") by none; the spellings of one (CHF, Fr., Franken; Stk.,
@@ -773,14 +777,14 @@ results dropped only as a last resort; the request is never touched, the latest 
 serialized state passes `STATE_BYTES` (600,000; `ToolLoopCondenser.oversized`), because every iteration's event carries
 the whole state and NATS refuses an event above its payload limit silently; then the oldest results are dropped until it
 fits. Results that together pass `EVENT_BYTES` (900,000) are cut before that event, the longest first, with a note the
-model reads (`ToolLoopCondenser.within_an_event`). A model now and then ends its turn without text, Kimi K2.6 most
-often right after attaching its result files: a blueprint completing with the loop's reply takes it from
+model reads (`ToolLoopCondenser.within_an_event`). A model now and then ends its turn without text, Kimi K2.6 most often
+right after attaching its result files: a blueprint completing with the loop's reply takes it from
 `ToolLoop.written_answer(...)`, which asks once more (`ask_again`: no tools, thinking off) and raises `EmptyAnswerError`
 when that is empty too, so the run shows as failed; the Jira Assistant has a rule of its own. A gathering loop whose
 blueprint reads the calls themselves passes `hands_back_results=False`, so `gathered` stays empty (the Knowledge
-Extraction Agent). Examples:
-`playground/minimal_workflow/tool_loop_workflow/`, `playground/minimal_workflow/agent_tools_workflow/` and
-`UniversalAgent`. ADR `2026_09_28_capabilities_and_the_conversational_spine`, amendment 2026-09-30.
+Extraction Agent). Examples: `playground/minimal_workflow/tool_loop_workflow/`,
+`playground/minimal_workflow/agent_tools_workflow/` and `UniversalAgent`. ADR
+`2026_09_28_capabilities_and_the_conversational_spine`, amendment 2026-09-30.
 
 **Inline citations**: every document an agent hands the model carries a short stable id (`CitationId` in core: `s` + six
 hex digits, from the node's document id: the knowledge document, or the attached file's upload id) on its

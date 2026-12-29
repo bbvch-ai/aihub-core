@@ -77,6 +77,7 @@ summary:
   unsure: '**Unsicher:** %{count} Zeilen erfüllen die Bedingung vielleicht nicht;
     sie bleiben erhalten und sind in der Spalte Treffer markiert, damit Sie sie prüfen
     können.'
+  contradictory_discounts: "**Weggelassen, weil sich die Zahlen widersprechen:** der Betrag vor Rabatt in %{count} Zeilen. Er wurde falsch gelesen, es gibt einen weiteren Abzug, oder das Dokument ist falsch; vor einer Beanstandung bitte im Dokument prüfen: %{rows}"
   partly_read: '**Teilweise gelesen (Zeilen können fehlen):** %{files}'
   counts: '**Dateien:** %{files} · **Gefundene Zeilen:** %{rows} · **Fehlgeschlagene
     Dateien:** %{failed}'

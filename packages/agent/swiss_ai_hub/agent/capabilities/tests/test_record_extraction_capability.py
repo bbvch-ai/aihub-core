@@ -237,6 +237,7 @@ def _result(
     return DocumentExtractedEvent(run=run, request_event_id=request_id, document=_summary(path), **{**stored, **fields})
 
 
+_DISCOUNT_FIELDS = ["item", "amount_before_discount", "discount_percent", "amount_after_discount"]
 _WIDE_FIELDS = [f"field_{index}" for index in range(12)]
 
 
@@ -687,6 +688,47 @@ class TestTable:
             table.summary + "\n"
         )
         assert "**No rows from:** b.pdf\n" in table.summary + "\n"
+
+    @pytest.mark.asyncio
+    async def test_an_amount_its_discount_contradicts_is_left_out_and_named(self, store: _Store):
+        """An invoice printing only the amount after discount: the model filled it in twice."""
+        run = ExtractionRun(extraction_id="x1", file_count=2, field_names=_DISCOUNT_FIELDS)
+        misread = dict(zip(_DISCOUNT_FIELDS, ("Work", 145.08, 20.0, 145.08), strict=True))
+        right = dict(zip(_DISCOUNT_FIELDS, ("Cluster", 653.87, 12.0, 575.41), strict=True))
+        results = [_result(run, "a.pdf", [misread], store), _result(run, "b.pdf", [right], store)]
+
+        table = await ExtractionTable.assemble(run, results, T)
+
+        stored = {row[2]: row[3:] for row in store.tables[0][3]}
+        assert stored == {"Work": [None, 20.0, 145.08], "Cluster": [653.87, 12.0, 575.41]}
+        assert "the amount before discount in 1 rows." in table.summary
+        assert "check the document before calling it an error: a.pdf (145.08 − 20 % ≠ 145.08)" in table.summary
+        assert "b.pdf" not in table.summary
+        assert table.sums == "**Sums over all 2 rows:** Discount percent 32 · Amount after discount 720.49"
+        assert "twice, as Amount before discount" in RecordsToolResult.content(table)
+
+    @pytest.mark.asyncio
+    async def test_a_column_left_out_whole_is_neither_called_unfound_nor_offered(self, store: _Store):
+        run = ExtractionRun(extraction_id="x1", file_count=1, field_names=_DISCOUNT_FIELDS)
+        rows = [dict(zip(_DISCOUNT_FIELDS, ("Work", 145.08, 20.0, 145.08), strict=True))]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert "No values found for" not in table.summary
+        assert "145.08 − 20 % ≠ 145.08" in table.summary
+        assert "stands in this table twice" not in RecordsToolResult.content(table)
+
+    @pytest.mark.asyncio
+    async def test_many_contradictions_are_cut_and_counted(self, store: _Store):
+        run = ExtractionRun(extraction_id="x1", file_count=1, field_names=_DISCOUNT_FIELDS)
+        rows = [dict(zip(_DISCOUNT_FIELDS, (f"Work {i}", 100 + i, 20, 100 + i), strict=True)) for i in range(400)]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "ü" * 60 + ".pdf", rows, store)], T)
+
+        listed = table.summary.count("≠")
+        assert "in 400 rows" in table.summary
+        assert 0 < listed < 30
+        assert f"and {400 - listed} more" in table.summary
 
     @pytest.mark.asyncio
     async def test_the_failed_block_stands_before_the_notices(self, store: _Store):
@@ -2562,6 +2604,25 @@ def test_a_model_that_can_compute_is_told_of_several_currencies(table_tools: lis
 
     assert "several currencies or units (Currency), so there is no overall total, change or percentage" in content
     assert "202900" not in content
+
+
+@pytest.mark.parametrize("table_tools", [["aggregate_extracted_table"], ["run_command"], []])
+def test_a_model_is_told_which_of_the_two_amounts_to_compare(table_tools: list[str]):
+    columns = ["Path", "File", "Amount before discount", "Discount percent", "Amount after discount"]
+    head = f"| {' | '.join(columns)} |\n| {' | '.join(['---'] * 5)} |\n| a.pdf | a.pdf | 653.87 | 12 | 575.41 |"
+    extracted = _extracted_with_sums().model_copy(update={"columns": columns, "table": head})
+
+    content = RecordsToolResult.content(extracted, table_tools)
+
+    assert "twice, as Amount before discount and as Amount after discount" in content
+    assert "report only the differences to that one" in content
+    assert content.index("twice, as Amount") < content.index("Its first rows:")
+
+
+def test_a_model_is_told_of_no_second_amount_where_there_is_one():
+    content = RecordsToolResult.content(_extracted_with_sums(), ["run_command"])
+
+    assert "Each amount stands in this table twice" not in content
 
 
 def test_a_model_is_not_told_of_several_currencies_where_the_rows_hold_one():

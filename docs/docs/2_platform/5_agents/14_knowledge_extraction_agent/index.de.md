@@ -71,7 +71,11 @@ flowchart LR
    er einen anderen Lieferanten nennt, wird nicht weiter gelesen: Es liefert keine Zeilen und wird mit seinem Grund
    unter «Übersprungen» aufgeführt. Ein Dokument, dessen Anfang es nicht entscheidet, wird ganz gelesen, und seine
    Zeilen werden mit *unsicher, bitte prüfen* markiert. Der Zeitraum gehört nur dort zu dieser Prüfung, wo der Pfad ihn
-   offenlässt: Ein Dokument, dessen Pfad es ganz innerhalb des Zeitraums datiert, wird nicht daran geprüft.
+   offenlässt: Ein Dokument, dessen Pfad es ganz innerhalb des Zeitraums datiert, wird nicht daran geprüft. Ein Betrag,
+   den das Dokument nicht druckt, bleibt leer und wird nicht ausgerechnet. Enthält eine Tabelle einen Betrag vor und
+   nach Rabatt und passen die beiden nicht zum Rabatt in Prozent, wird der Betrag vor Rabatt weggelassen, und die
+   Zusammenfassung nennt das Dokument mit den gelesenen Zahlen: Sie wurden falsch gelesen, es gibt einen weiteren Abzug,
+   oder das Dokument ist falsch.
 6. **Antworten.** Die Antwort zeigt die ersten Zeilen der Tabelle (bis zu 100), gefolgt von der Zusammenfassung, und die
    ganze Tabelle als CSV-Datei: im Chat an die Antwort angehängt, über die API als Download-Link. Ein Dokument, das
    nicht gelesen werden konnte, wird mit dem Grund unter der Tabelle aufgeführt; die Zeilen der anderen Dokumente sind

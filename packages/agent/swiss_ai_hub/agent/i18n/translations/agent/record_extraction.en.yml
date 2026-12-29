@@ -73,6 +73,7 @@ summary:
   no_rows: '**No rows from:** %{files}'
   unsure: '**Unsure:** %{count} rows may not meet the condition; they are kept and
     marked in the Match column so you can check them.'
+  contradictory_discounts: "**Left out because the figures contradict each other:** the amount before discount in %{count} rows. It was misread, there is a further deduction, or the document is wrong; check the document before calling it an error: %{rows}"
   partly_read: '**Partly read (rows may be missing):** %{files}'
   counts: '**Files:** %{files} · **Rows found:** %{rows} · **Files that failed:**
     %{failed}'

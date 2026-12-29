@@ -76,6 +76,7 @@ summary:
   no_rows: '**Nessuna riga da:** %{files}'
   unsure: '**Incerto:** %{count} righe potrebbero non soddisfare la condizione; sono
     mantenute e segnate nella colonna Corrispondenza perché possiate verificarle.'
+  contradictory_discounts: "**Tralasciato perché le cifre si contraddicono:** l'importo prima dello sconto in %{count} righe. È stato letto male, c'è un'altra deduzione, o il documento è errato; controllare il documento prima di parlare di errore: %{rows}"
   partly_read: '**Letto in parte (alcune righe possono mancare):** %{files}'
   counts: '**File:** %{files} · **Righe trovate:** %{rows} · **File non riusciti:**
     %{failed}'

@@ -64,7 +64,10 @@ flowchart LR
    example by naming another supplier, is not read further: it gives no rows and is listed with its reason under
    "Skipped". A document whose start does not settle it is read whole, and its rows are marked *unsure, please check*.
    The period is part of that check only where the path leaves it open: a document whose path dates it wholly inside the
-   period is not checked against it.
+   period is not checked against it. An amount the document does not print is left empty rather than worked out. Where a
+   table holds an amount before and after a discount and the two do not fit the discount in percent, the amount before
+   it is left out, and the summary names the document with the figures read: they were misread, there is a further
+   deduction, or the document is wrong.
 6. **Answer.** The answer shows the first rows of the table (up to 100), followed by the summary, and the whole table as
    a CSV file: attached to the answer in the chat, a download link through the API. A document that could not be read is
    listed under the table with the reason; the other documents' rows are unaffected. Documents that were read but gave
