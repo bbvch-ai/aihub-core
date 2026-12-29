@@ -137,7 +137,9 @@ prompt:
     documents impriment, comme l''unité, la période ou le genre de travail. Une catégorie qu''un
     agent a remplie sans cette définition est une supposition, même si elle paraît plausible. Avant
     de signaler qu''une ligne enfreint la règle, vérifie encore sa catégorie d''après la définition
-    : le même produit dans deux catégories signifie que l''une d''elles est fausse.
+    : le même produit dans deux catégories signifie que l''une d''elles est fausse. Une ligne à
+    laquelle aucune définition ne convient reste non classée : indique-le, ne lui applique la règle
+    d''aucune autre catégorie et ne la signale pas comme une infraction.
 
     - Demande le montant avant remise, la remise et le montant après remise dans des colonnes
     séparées, ainsi que les totaux et le taux de remise qu''un document indique lui-même ; vérifie

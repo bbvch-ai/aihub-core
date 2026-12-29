@@ -896,7 +896,7 @@ structured_extraction:
     </task>
     <fields>
     {% for field in fields %}
-    <field name="{{ field.name }}" type="{{ field.type }}">{{ field.description }}{% if field.printed_only %} Übernehmen Sie das Wort, das das Dokument selbst als Art dieses Datensatzes angibt, in der Sprache des Dokuments, auch wenn die Anfrage die Arten anders nennt; null, wenn es für diesen Datensatz keine angibt. Der Name einer Nummer wie in "Auftrag Nr. 4711" ist keine Art.{% endif %}</field>
+    <field name="{{ field.name }}" type="{{ field.type }}">{{ field.description }}{% if field.printed_only %} Übernehmen Sie das Wort, das das Dokument selbst als Art dieses Datensatzes angibt, in der Sprache des Dokuments, auch wenn die Anfrage die Arten anders nennt; null, wenn es für diesen Datensatz keine angibt. Der Name einer Nummer wie in "Auftrag Nr. 4711" ist keine Art.{% elif field.meaning == "defined" %} Schreiben Sie den Namen der Art, zu deren Erklärung dieser Datensatz passt. Eine Art, die als der Rest erklärt ist, etwa mit "der Rest", "sonst" oder "alles andere", gilt für jeden Datensatz, zu dem die anderen Arten nicht passen. Ist keine Art der Rest, null für einen Datensatz, der zu keiner passt: nie die nächstliegende.{% endif %}</field>
     {% endfor %}
     </fields>
     {% if instructions %}

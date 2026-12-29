@@ -180,16 +180,16 @@ async def test_every_profile_gets_the_partial_search_result_line(locale: str):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("locale", "definition", "same_kind", "reason"),
+    ("locale", "definition", "none_fits", "same_kind", "reason"),
     [
-        ("en", "passages that define its terms", "both before or both after discount", "the reason is not known"),
-        ("de", "die ihre Begriffe definieren", "beide vor oder beide nach Rabatt", "der Grund nicht bekannt ist"),
-        ("fr", "qui définissent ses termes", "tous deux avant ou tous deux après remise", "la raison n'est pas connue"),
-        ("it", "che ne definiscono i termini", "entrambi prima o entrambi dopo lo sconto", "il motivo non è noto"),
+        ("en", "passages that define its terms", "stays unclassified", "both before or both after discount", "the reason is not known"),
+        ("de", "die ihre Begriffe definieren", "bleibt nicht zugeordnet", "beide vor oder beide nach Rabatt", "der Grund nicht bekannt ist"),
+        ("fr", "qui définissent ses termes", "reste non classée", "tous deux avant ou tous deux après remise", "la raison n'est pas connue"),
+        ("it", "che ne definiscono i termini", "resta non classificata", "entrambi prima o entrambi dopo lo sconto", "il motivo non è noto"),
     ],
 )
 async def test_every_profile_is_told_to_compare_only_amounts_of_the_same_kind(
-    locale: str, definition: str, same_kind: str, reason: str
+    locale: str, definition: str, none_fits: str, same_kind: str, reason: str
 ):
     """Overviews before discount were compared with invoice amounts after it, and the constant 13 % between them was
     explained with services nobody had billed; subscriptions were taken for orders without reading the definition."""
@@ -200,7 +200,7 @@ async def test_every_profile_is_told_to_compare_only_amounts_of_the_same_kind(
     )
 
     head = request.history[0].content
-    assert all(text in head for text in (definition, same_kind, reason))
+    assert all(text in head for text in (definition, none_fits, same_kind, reason))
 
 
 @pytest.mark.asyncio

@@ -893,7 +893,7 @@ structured_extraction:
     </task>
     <fields>
     {% for field in fields %}
-    <field name="{{ field.name }}" type="{{ field.type }}">{{ field.description }}{% if field.printed_only %} Copiez le mot que le document lui-même imprime comme type de cet enregistrement, dans la langue du document, même si la requête nomme les types autrement ; null s'il n'en imprime aucun pour cet enregistrement. Le nom d'un numéro, comme dans "Commande n° 4711", n'est pas un type.{% endif %}</field>
+    <field name="{{ field.name }}" type="{{ field.type }}">{{ field.description }}{% if field.printed_only %} Copiez le mot que le document lui-même imprime comme type de cet enregistrement, dans la langue du document, même si la requête nomme les types autrement ; null s'il n'en imprime aucun pour cet enregistrement. Le nom d'un numéro, comme dans "Commande n° 4711", n'est pas un type.{% elif field.meaning == "defined" %} Écrivez le nom du genre dont l'explication convient à cet enregistrement. Un genre expliqué comme le reste, par exemple avec "le reste", "sinon" ou "tout le reste", vaut pour chaque enregistrement auquel les autres genres ne conviennent pas. Quand aucun genre n'est le reste, null pour un enregistrement auquel aucun ne convient : jamais le plus proche.{% endif %}</field>
     {% endfor %}
     </fields>
     {% if instructions %}

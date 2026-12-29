@@ -131,7 +131,9 @@ prompt:
     i documenti riportano, come l''unità, il periodo o il tipo di lavoro. Una categoria compilata da
     un agente senza quella definizione è una supposizione, anche se sembra plausibile. Prima di
     segnalare che una riga viola la regola, verifica di nuovo la sua categoria secondo la
-    definizione: lo stesso prodotto in due categorie significa che una delle due è sbagliata.
+    definizione: lo stesso prodotto in due categorie significa che una delle due è sbagliata. Una riga
+    a cui nessuna definizione si adatta resta non classificata: indicalo, non applicarle la regola di
+    un''altra categoria e non segnalarla come violazione.
 
     - Chiedi l''importo prima dello sconto, lo sconto e l''importo dopo lo sconto in colonne
     separate, e anche i totali e la percentuale di sconto che un documento stesso indica; verifica

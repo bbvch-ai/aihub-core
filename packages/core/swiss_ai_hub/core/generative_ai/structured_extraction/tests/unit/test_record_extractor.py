@@ -253,6 +253,31 @@ def test_only_a_value_nobody_defined_is_asked_for_in_the_documents_own_word(loca
     assert lines[1].strip() == '<field name="unit" type="string">Unit.</field>'
 
 
+@pytest.mark.parametrize(
+    ("locale", "nothing_fits", "the_rest"),
+    [
+        ("en", "never the nearest one", "explained as the rest"),
+        ("de", "nie die nächstliegende", "als der Rest erklärt"),
+        ("fr", "jamais le plus proche", "expliqué comme le reste"),
+        ("it", "mai il più vicino", "spiegato come il resto"),
+    ],
+)
+def test_a_record_outside_every_explained_kind_is_left_empty(locale: str, nothing_fits: str, the_rest: str) -> None:
+    """Asked for subscriptions and orders with a definition of both, the model sorted postage under "order"."""
+    prompt = RichPromptTemplate(LocaleHandler(locale)("lib.prompt.structured_extraction.extraction_prompt"))
+    fields = [
+        RecordField(name="kind", type="string", description="Kind.", meaning="defined"),
+        RecordField(name="item", type="string", description="Item.", meaning="plain"),
+    ]
+
+    rendered = prompt.format(fields=fields, field_names="kind, item", text="", position=1, total=1, opening="")
+
+    kind, item = [line for line in rendered.splitlines() if line.strip().startswith("<field name")]
+    assert nothing_fits in kind
+    assert the_rest in kind
+    assert nothing_fits not in item
+
+
 @pytest.mark.asyncio
 async def test_empty_document_makes_no_model_call() -> None:
     llm = _reading_llm()

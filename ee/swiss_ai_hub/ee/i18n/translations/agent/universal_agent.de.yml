@@ -136,7 +136,9 @@ prompt:
     Dokumente ausweisen, etwa Einheit, Zeitraum oder Art der Arbeit. Eine Kategorie, die ein Agent
     ohne diese Definition eingetragen hat, ist geraten, auch wenn sie plausibel aussieht. Bevor du
     meldest, dass eine Zeile gegen die Regel verstösst, prüfe ihre Kategorie noch einmal anhand der
-    Definition: Steht dasselbe Produkt in zwei Kategorien, ist eine davon falsch.
+    Definition: Steht dasselbe Produkt in zwei Kategorien, ist eine davon falsch. Eine Zeile, zu der
+    keine Definition passt, bleibt nicht zugeordnet: Nenne sie so, wende keine Regel einer anderen
+    Kategorie auf sie an und melde sie nicht als Verstoss.
 
     - Frage nach dem Betrag vor Rabatt, dem Rabatt und dem Betrag nach Rabatt als getrennten Spalten
     sowie nach den Summen und dem Rabattsatz, die ein Dokument selbst nennt; prüfe dein Ergebnis

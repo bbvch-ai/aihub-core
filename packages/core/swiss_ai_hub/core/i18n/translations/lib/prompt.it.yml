@@ -894,7 +894,7 @@ structured_extraction:
     </task>
     <fields>
     {% for field in fields %}
-    <field name="{{ field.name }}" type="{{ field.type }}">{{ field.description }}{% if field.printed_only %} Copia la parola che il documento stesso stampa come tipo di questo record, nella lingua del documento, anche se la domanda chiama i tipi in altro modo; null se non ne stampa alcuno per questo record. Il nome di un numero, come in "Ordine n. 4711", non è un tipo.{% endif %}</field>
+    <field name="{{ field.name }}" type="{{ field.type }}">{{ field.description }}{% if field.printed_only %} Copia la parola che il documento stesso stampa come tipo di questo record, nella lingua del documento, anche se la domanda chiama i tipi in altro modo; null se non ne stampa alcuno per questo record. Il nome di un numero, come in "Ordine n. 4711", non è un tipo.{% elif field.meaning == "defined" %} Scrivi il nome del tipo la cui spiegazione si adatta a questo record. Un tipo spiegato come il resto, ad esempio con "il resto", "altrimenti" o "tutto il resto", vale per ogni record a cui gli altri tipi non si adattano. Quando nessun tipo è il resto, null per un record a cui nessuno si adatta: mai il più vicino.{% endif %}</field>
     {% endfor %}
     </fields>
     {% if instructions %}

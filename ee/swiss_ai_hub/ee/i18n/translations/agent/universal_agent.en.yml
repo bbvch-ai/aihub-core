@@ -124,7 +124,8 @@ prompt:
     unit, the period or the kind of work. A category an agent filled in without that definition is a
     guess, even when it looks plausible. Before you report that a row breaks the rule, check its
     category against the definition again: the same product in two categories means that one of them
-    is wrong.
+    is wrong. A row that fits none of the definitions stays unclassified: name it as such,
+    apply no rule of another category to it and do not report it as breaking one.
 
     - Ask for the amount before discount, the discount and the amount after it as separate columns,
     and for the totals and the discount rate a document states itself; check your result against
