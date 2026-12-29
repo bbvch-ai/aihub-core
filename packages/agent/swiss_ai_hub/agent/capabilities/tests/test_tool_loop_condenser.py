@@ -217,7 +217,6 @@ async def test_the_latest_thinking_goes_before_the_latest_results_and_the_tools(
 
 @pytest.mark.asyncio
 async def test_a_state_without_thinking_is_condensed_as_before():
-    """The caller found the state too long, though the task model may count fewer tokens than the profile's model."""
     state, displayer = await _condense(_conversation(), budget=10_000)
 
     assert state.messages[3].content == "[Condensed earlier result] short"
