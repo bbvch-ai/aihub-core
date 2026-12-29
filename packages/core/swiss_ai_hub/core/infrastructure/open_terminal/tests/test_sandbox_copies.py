@@ -6,6 +6,7 @@ import posixpath
 from typing import Any
 
 import pytest
+from redis.exceptions import ConnectionError as ValkeyConnectionError
 from redis.exceptions import LockNotOwnedError
 
 from swiss_ai_hub.core.infrastructure.open_terminal.open_terminal_error import OpenTerminalError
@@ -96,7 +97,7 @@ async def _place(sandbox: FakeSandbox, content: bytes, version: str, path: str =
         return content
 
     async with SandboxCopies(sandbox, THREAD, FakeRedis()) as copies:
-        return await copies.place(path, version, read)
+        return await copies.place(path, version, len(content), read)
 
 
 @pytest.mark.asyncio
@@ -177,8 +178,8 @@ async def test_copies_made_before_a_failure_are_recorded() -> None:
 
     with pytest.raises(ConnectionError):
         async with SandboxCopies(sandbox, THREAD, FakeRedis()) as copies:
-            await copies.place(SALES, "v1", read)
-            await copies.place("knowledge/finance/reports/other.xlsx", "v1", fail)
+            await copies.place(SALES, "v1", 4, read)
+            await copies.place("knowledge/finance/reports/other.xlsx", "v1", 4, fail)
 
     assert await _place(sandbox, b"rows", "v1") == SandboxCopyOutcome.UNCHANGED
 
@@ -205,7 +206,7 @@ async def test_calls_running_side_by_side_keep_each_others_records() -> None:
 
     async def copy(path: str) -> None:
         async with SandboxCopies(sandbox, THREAD, redis) as copies:
-            await copies.place(path, "v1", _rows)
+            await copies.place(path, "v1", 4, _rows)
 
     await asyncio.gather(copy(SALES), copy("knowledge/finance/reports/other.xlsx"))
 
@@ -229,7 +230,7 @@ async def test_a_call_that_lost_its_lock_does_not_overwrite_the_record() -> None
     sandbox, redis = FakeSandbox(), FakeRedis()
     copies = SandboxCopies(sandbox, THREAD, redis)
     await copies.__aenter__()
-    await copies.place(SALES, "v1", _rows)
+    await copies.place(SALES, "v1", 4, _rows)
     redis.locks[0].expired = True
 
     with pytest.raises(LockNotOwnedError):
@@ -262,3 +263,78 @@ async def test_a_damaged_record_keeps_the_copies_and_does_not_end_copying(damage
     assert await _place(sandbox, b"rows", "v1", "knowledge/new.xlsx") == SandboxCopyOutcome.COPIED
     assert await _place(sandbox, b"new rows", "v2") == SandboxCopyOutcome.KEPT
     assert await _place(sandbox, b"rows", "v1", "knowledge/new.xlsx") == SandboxCopyOutcome.UNCHANGED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("version", ["v1", "v2"])
+async def test_a_copy_that_could_not_be_recorded_still_follows_its_source(version: str) -> None:
+    sandbox = FakeSandbox()
+    if version == "v2":
+        await _place(sandbox, b"old rows", "v1")
+    save = sandbox.write_file
+
+    async def fail(*_: str) -> dict[str, Any]:
+        raise OpenTerminalError("down", 502)
+
+    sandbox.write_file = fail
+    with pytest.raises(OpenTerminalError, match="down"):
+        await _place(sandbox, b"rows", version)
+    sandbox.write_file = save
+
+    assert await _place(sandbox, b"rows", version) == SandboxCopyOutcome.UNCHANGED
+    assert await _place(sandbox, b"new rows", "v3") == SandboxCopyOutcome.UPDATED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [LockNotOwnedError("expired"), ValkeyConnectionError("gone")])
+async def test_a_lock_that_cannot_be_released_does_not_fail_the_copies(error: Exception) -> None:
+    sandbox, redis = FakeSandbox(), FakeRedis()
+
+    async def fail() -> None:
+        raise error
+
+    async with SandboxCopies(sandbox, THREAD, redis) as copies:
+        redis.locks[0].release = fail
+        await copies.place(SALES, "v1", 4, _rows)
+
+    assert json.loads(sandbox.files[f"{FOLDER}/.copies.json"][0])[SALES]["version"] == "v1"
+
+
+@pytest.mark.asyncio
+async def test_a_file_saved_under_another_name_is_refused_without_blaming_the_sandbox() -> None:
+    sandbox = FakeSandbox()
+    upload = sandbox.upload
+
+    async def rename(directory: str, _: str, content: bytes) -> dict[str, Any]:
+        return await upload(directory, "share.xlsx", content)
+
+    sandbox.upload = rename
+    with pytest.raises(OpenTerminalError, match="not saved under that name") as refused:
+        await _place(sandbox, b"rows", "v1", "knowledge/\\\\server\\share.xlsx")
+
+    assert refused.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_an_edited_copy_of_another_size_is_kept_without_fetching_its_source() -> None:
+    sandbox = FakeSandbox()
+    await _place(sandbox, b"rows", "v1")
+    sandbox.put(f"{FOLDER}/{SALES}", b"edited by code")
+
+    async def fail() -> bytes:
+        raise AssertionError("The source was fetched")
+
+    async with SandboxCopies(sandbox, THREAD, FakeRedis()) as copies:
+        assert await copies.place(SALES, "v2", 4, fail) == SandboxCopyOutcome.KEPT
+
+
+@pytest.mark.asyncio
+async def test_a_call_that_lost_its_lock_places_nothing_more() -> None:
+    sandbox, redis = FakeSandbox(), FakeRedis()
+
+    with pytest.raises(LockNotOwnedError):
+        async with SandboxCopies(sandbox, THREAD, redis) as copies:
+            redis.locks[0].expired = True
+            await copies.place(SALES, "v1", 4, _rows)
+
+    assert sandbox.files == {}

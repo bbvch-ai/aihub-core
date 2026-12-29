@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, get_args
 
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from swiss_ai_hub.core.events.agent import ChatFeature, NoticeKind
@@ -83,18 +83,23 @@ class KnowledgeDocumentCopyTools(BaseToolSpec):
         they changed. The result names the paths, and what was left out: say so when the answer lacks it."""
         if not document_ids and not path_glob:
             raise ValueError("Name the documents to copy: pass document_ids, path_glob, or both.")
+        if content not in (kinds := get_args(KnowledgeCopyContent.__value__)):
+            raise ValueError(f"content must be one of {', '.join(kinds)}.")
         scope = await KnowledgeDocumentScope.for_tool(self.context)
         selected = await self._select(scope, document_ids or [], path_glob or None, collection or None)
-        workspace = SandboxWorkspace.of(self.context)
-        async with workspace.copies(self.context.run_context.redis) as copies:
-            copier = KnowledgeDocumentCopier(copies, scope)
-            for document in selected.documents:
-                await copier.copy(document, content)
-        report = copier.report
-        report.truncated_at = MAX_DOCUMENTS if selected.truncated else None
         found = {document.id for document in selected.documents}
-        if not selected.truncated:
-            report.unresolved_ids = [document_id for document_id in document_ids or [] if document_id not in found]
+        report = KnowledgeDocumentCopyReport(
+            truncated_at=MAX_DOCUMENTS if selected.truncated else None,
+            missing_ids=[document_id for document_id in document_ids or [] if document_id not in found],
+        )
+        try:
+            async with SandboxWorkspace.of(self.context).copies(self.context.run_context.redis) as copies:
+                copier = KnowledgeDocumentCopier(copies, scope, report)
+                for document in selected.documents:
+                    await copier.copy(document, content)
+        except Exception:
+            await self._tell_user(report)
+            raise
         await self._tell_user(report)
         return report.describe()
 

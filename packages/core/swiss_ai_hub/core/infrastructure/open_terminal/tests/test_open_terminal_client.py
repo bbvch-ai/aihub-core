@@ -132,8 +132,7 @@ async def test_an_uploaded_file_keeps_the_quotes_in_its_name(sandbox: _Sandbox) 
 
 
 @pytest.mark.asyncio
-async def test_a_name_that_would_break_the_upload_form_is_refused(sandbox: _Sandbox) -> None:
-    with pytest.raises(OpenTerminalError, match="must not contain"):
-        await _client().upload("conversations/t1", "a\r\nX: y.csv", b"")
+async def test_a_name_cannot_break_out_of_the_upload_form(sandbox: _Sandbox) -> None:
+    await _client().upload("conversations/t1", "a\r\nX: y\t.csv", b"")
 
-    assert sandbox.requests == []
+    assert b'filename="a%0D%0AX: y%09.csv"\r\n\r\n' in sandbox.requests[0].content

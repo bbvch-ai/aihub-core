@@ -12,8 +12,10 @@ from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import ChatFeature, NoticeKind
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
+    DocumentType,
     KnowledgeDocument,
     KnowledgeDocumentListing,
+    KnowledgeDocumentNotFoundError,
     KnowledgeDocumentOriginal,
     KnowledgeDocumentOriginals,
     KnowledgeDocumentPendingError,
@@ -95,7 +97,7 @@ class FakeSandbox:
         return {"entries": entries}
 
 
-def _summary(path: str) -> KnowledgeDocumentSummary:
+def _summary(path: str, document_type: DocumentType | None = None) -> KnowledgeDocumentSummary:
     filename = posixpath.basename(path)
     return KnowledgeDocumentSummary(
         id=f"id-{path}",
@@ -105,6 +107,8 @@ def _summary(path: str) -> KnowledgeDocumentSummary:
         title=filename,
         file_type=filename.rsplit(".", 1)[-1],
         updated_at=datetime(2026, 1, 1, tzinfo=UTC),
+        document_type=document_type,
+        document_types=[document_type] if document_type else [],
     )
 
 
@@ -157,9 +161,12 @@ def knowledge() -> Any:
     stub.originals = {SALES: b"workbook", CONTRACT: b"%PDF"}
     stub.sizes = {}
     stub.glob = None
+    stub.restricting_types = []
+    stub.strict_types = False
+    stub.types = {}
 
     async def list_documents(collections: list[BucketNamespacePair], *_: object) -> KnowledgeDocumentListing:
-        listed = [_summary(path) for path in stub.paths] if FINANCE in collections else []
+        listed = [_summary(path, stub.types.get(path)) for path in stub.paths] if FINANCE in collections else []
         return KnowledgeDocumentListing.from_summaries(listed)
 
     async def find(document: KnowledgeDocumentSummary) -> KnowledgeDocumentOriginal | None:
@@ -184,6 +191,8 @@ def knowledge() -> Any:
                 KnowledgeDocumentCollection(identifier="legal/contracts", collection=LEGAL, label="Legal"),
             ],
             restricting_glob=stub.glob,
+            restricting_types=stub.restricting_types,
+            strict_types=stub.strict_types,
         )
 
     stub.load = AsyncMock(side_effect=load)
@@ -237,6 +246,21 @@ async def test_the_profiles_glob_bounds_what_is_copied(sandbox: FakeSandbox, kno
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("strict", "copied"), [(False, {"a.pdf", "c.pdf"}), (True, {"a.pdf"})])
+async def test_the_profiles_types_bound_what_is_copied(
+    sandbox: FakeSandbox, knowledge: MagicMock, strict: bool, copied: set[str]
+) -> None:
+    knowledge.paths = ["a.pdf", "b.pdf", "c.pdf"]
+    knowledge.originals = dict.fromkeys(knowledge.paths, b"%PDF")
+    knowledge.types = {"a.pdf": DocumentType.INVOICE, "b.pdf": DocumentType.POLICY}
+    knowledge.restricting_types, knowledge.strict_types = [DocumentType.INVOICE], strict
+
+    await _tools().copy_knowledge_documents(path_glob="**")
+
+    assert {posixpath.basename(path) for path in sandbox.files} - {".copies.json"} == copied
+
+
+@pytest.mark.asyncio
 async def test_an_id_out_of_the_scope_is_named_and_the_others_are_copied(
     sandbox: FakeSandbox, knowledge: MagicMock
 ) -> None:
@@ -250,6 +274,8 @@ async def test_an_id_out_of_the_scope_is_named_and_the_others_are_copied(
 async def test_a_call_naming_nothing_or_an_unknown_collection_fails(sandbox: FakeSandbox, knowledge: MagicMock) -> None:
     with pytest.raises(ValueError, match="Name the documents"):
         await _tools().copy_knowledge_documents()
+    with pytest.raises(ValueError, match="content must be one of original, text, both"):
+        await _tools().copy_knowledge_documents(path_glob="**", content="markdown")
     with pytest.raises(LookupError, match="No collection 'hr/people'"):
         await _tools().copy_knowledge_documents(path_glob="**", collection="hr/people")
 
@@ -258,7 +284,7 @@ async def test_a_call_naming_nothing_or_an_unknown_collection_fails(sandbox: Fak
 async def test_a_named_collection_is_the_only_one_copied_from(sandbox: FakeSandbox, knowledge: MagicMock) -> None:
     result = await _tools().copy_knowledge_documents(path_glob="**", collection="finance/reports")
 
-    assert result.startswith("2 files are in the code sandbox.")
+    assert result.startswith("Of the files asked for, 2 are in the code sandbox.")
     with pytest.raises(LookupError, match="Nothing to copy"):
         await _tools().copy_knowledge_documents(path_glob="**", collection="legal/contracts")
 
@@ -308,8 +334,11 @@ async def test_files_past_the_calls_total_are_left_for_another_call(sandbox: Fak
 
 
 @pytest.mark.asyncio
-async def test_a_file_the_sandbox_refuses_does_not_fail_the_others(sandbox: FakeSandbox, knowledge: MagicMock) -> None:
-    sandbox.refused = {"sales.xlsx": 400}
+@pytest.mark.parametrize("status", [400, 500])
+async def test_a_file_the_sandbox_refuses_does_not_fail_the_others(
+    sandbox: FakeSandbox, knowledge: MagicMock, status: int
+) -> None:
+    sandbox.refused = {"sales.xlsx": status}
 
     result = await _tools().copy_knowledge_documents(path_glob="**")
 
@@ -375,3 +404,60 @@ async def test_a_text_never_replaces_the_original_that_has_its_path(sandbox: Fak
 
     assert "Not copied, since another document's copy in this call has that path; copy it alone:" in result
     assert sandbox.files[f"{COPIES}/knowledge/finance/reports/a.pdf.md"][0] == b"Text of a.pdf"
+
+
+@pytest.mark.asyncio
+async def test_a_document_removed_while_copying_does_not_fail_the_others(
+    sandbox: FakeSandbox, knowledge: MagicMock
+) -> None:
+    download = knowledge.download.side_effect
+
+    async def gone(original: KnowledgeDocumentOriginal) -> bytes:
+        if original.key == SALES:
+            raise KnowledgeDocumentNotFoundError(SALES, [])
+        return await download(original)
+
+    knowledge.download.side_effect = gone
+
+    result = await _tools().copy_knowledge_documents(path_glob="**")
+
+    assert f"were removed:\n- knowledge/finance/reports/{SALES}" in result
+    assert f"{COPIES}/knowledge/finance/reports/{CONTRACT}" in sandbox.files
+
+
+@pytest.mark.asyncio
+async def test_ids_past_the_limit_are_named_to_be_asked_for_again(sandbox: FakeSandbox, knowledge: MagicMock) -> None:
+    knowledge.paths = [f"notes/{index:03}.txt" for index in range(MAX_DOCUMENTS + 2)]
+    knowledge.originals = dict.fromkeys(knowledge.paths, b"note")
+    ids = [f"id-{path}" for path in knowledge.paths]
+
+    result = await _tools().copy_knowledge_documents(document_ids=ids)
+
+    assert f"Call again with the ids left out: {ids[-2]}, {ids[-1]}." in result
+    assert "Narrow path_glob" not in result
+
+
+@pytest.mark.asyncio
+async def test_the_user_is_told_of_copies_made_before_the_call_failed(
+    sandbox: FakeSandbox, knowledge: MagicMock
+) -> None:
+    sandbox.refused = {"acme.pdf": 502}
+    knowledge.paths = [SALES, CONTRACT]
+    tools = _tools()
+
+    with pytest.raises(OpenTerminalError):
+        await tools.copy_knowledge_documents(path_glob="**")
+
+    assert tools.context.displayer.display_notice.await_args.kwargs["items"] == [f"finance/reports/{SALES}"]
+
+
+@pytest.mark.asyncio
+async def test_edited_copies_leave_the_calls_total_to_the_others(sandbox: FakeSandbox, knowledge: MagicMock) -> None:
+    folder = f"{COPIES}/knowledge/finance/reports"
+    sandbox.put(f"{folder}/{SALES}", b"edited by the user")
+
+    with patch.object(knowledge_document_copier, "MAX_TOTAL_BYTES", len(b"workbook")):
+        result = await _tools().copy_knowledge_documents(path_glob="**")
+
+    assert sandbox.files[f"{folder}/{CONTRACT}"][0] == b"%PDF"
+    assert result.index("Kept as it is") < result.index("\nCopied:")

@@ -57,9 +57,11 @@ prompt:
     et chaque ligne telles qu''elles sont stockées. Pour comparer ou chercher la formulation dans
     tout un dossier, copie-le avec content=''text'' et cherche dans les copies avec run_command.
     Écris tes propres fichiers hors de copies/. Si copy_knowledge_documents ne fait pas partie de
-    tes outils, ne lis pas à la place un tel tableur ou dossier partie par partie : demande à
-    l''utilisateur d''activer l''interpréteur de code dans le chat et de reposer sa question. Quand
-    copy_knowledge_documents signale des documents sans copie, ou qu''il s''est arrêté à sa limite,
+    tes outils, ne calcule pas à la place sur des parties lues d''un tel tableur : dis à
+    l''utilisateur quel outil il faut et comment l''activer, comme indiqué pour les outils non
+    disponibles. Tu peux tout de même lire les documents d''un dossier pour comparer leur
+    formulation ; dis-le si tu ne les as pas tous lus.
+    Quand copy_knowledge_documents signale des documents sans copie, ou qu''il s''est arrêté à sa limite,
     dis à l''utilisateur lesquels manquent.
     Pour tout total sur un tableau déjà extrait dans cette conversation, un nombre sur une partie de
     celui-ci ou des chiffres par groupe, utilise aggregate_extracted_table au lieu d''extraire à

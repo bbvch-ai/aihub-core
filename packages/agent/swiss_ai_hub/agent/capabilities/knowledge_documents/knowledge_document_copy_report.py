@@ -14,7 +14,7 @@ class KnowledgeDocumentCopyReport(BaseModel):
     skipped: Annotated[
         dict[str, list[str]], Field(description="Documents without a copy, by the reason worded for the model.")
     ] = {}
-    unresolved_ids: Annotated[list[str], Field(description="Requested ids the call selected no document for.")] = []
+    missing_ids: Annotated[list[str], Field(description="Requested ids the call selected no document for.")] = []
     truncated_at: Annotated[
         int | None, Field(description="How many documents a call copies at most, when more were selected.")
     ] = None
@@ -35,17 +35,22 @@ class KnowledgeDocumentCopyReport(BaseModel):
 
     def describe(self) -> str:
         """What is missing comes before the list of files, so a result cut to the loop's room never hides it."""
-        lines = [f"{sum(map(len, self.placed.values()))} files are in the code sandbox."]
+        lines = [f"Of the files asked for, {sum(map(len, self.placed.values()))} are in the code sandbox."]
         if self.truncated_at is not None:
+            others = (
+                f"Call again with the ids left out: {', '.join(self.missing_ids)}."
+                if self.missing_ids
+                else "Narrow path_glob and call again for the others, or say what is missing."
+            )
             lines.append(
                 f"INCOMPLETE: more than {self.truncated_at} documents match and only the first {self.truncated_at} "
-                "by path were taken. Narrow path_glob and call again for the others, or say what is missing."
+                f"by path were taken. {others}"
             )
-        if self.unresolved_ids:
+        elif self.missing_ids:
             lines.append(
                 "Not copied, since no document you may read here has these ids within the path_glob and collection "
                 "given, or it is still being ingested: "
-                f"{', '.join(self.unresolved_ids)}."
+                f"{', '.join(self.missing_ids)}."
             )
         lines.extend(self._group(f"Not copied, {reason}:", paths) for reason, paths in self.skipped.items())
         if self.placed:
@@ -54,13 +59,17 @@ class KnowledgeDocumentCopyReport(BaseModel):
                 "copies/, which is not backed up."
             )
         headings = {
-            SandboxCopyOutcome.COPIED: "Copied:",
-            SandboxCopyOutcome.UPDATED: "Copied again, since the document changed:",
-            SandboxCopyOutcome.UNCHANGED: "Already there and up to date:",
             SandboxCopyOutcome.KEPT: "Kept as it is, since the file seems to have been changed in the sandbox and may "
             "differ from the document; delete it and copy again for the document's own content:",
+            SandboxCopyOutcome.COPIED: "Copied:",
+            SandboxCopyOutcome.UPDATED: "Copied again, in place of an earlier copy:",
+            SandboxCopyOutcome.UNCHANGED: "Already there and up to date:",
         }
-        lines.extend(self._group(headings[outcome], paths) for outcome, paths in self.placed.items())
+        lines.extend(
+            self._group(heading, self.placed[outcome])
+            for outcome, heading in headings.items()
+            if outcome in self.placed
+        )
         return "\n".join(lines)
 
     @staticmethod

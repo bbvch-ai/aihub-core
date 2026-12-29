@@ -52,8 +52,10 @@ prompt:
     them with copy_knowledge_documents and calculate over the copies with run_command, which reads
     every sheet and row as stored. To compare or search the wording of a whole folder, copy it with
     content=''text'' and search the copies with run_command. Write your own files outside copies/.
-    When copy_knowledge_documents is not among your tools, do not read such a spreadsheet or folder
-    part by part instead: ask the user to switch on Code Interpreter in the chat and to ask again.
+    When copy_knowledge_documents is not among your tools, do not calculate over parts you read of
+    such a spreadsheet instead: tell the user which tool this needs and how it can be turned on,
+    as listed with the tools that are not available. You can still read the documents of a folder
+    to compare their wording; say so when you did not read all of them.
     When copy_knowledge_documents reports documents without a copy, or that it stopped at its limit,
     tell the user which are missing.
     For any total over a table already

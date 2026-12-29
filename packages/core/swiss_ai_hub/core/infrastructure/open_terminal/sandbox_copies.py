@@ -6,7 +6,7 @@ from typing import Annotated, Self
 
 from pydantic import TypeAdapter, ValidationError
 from redis.asyncio import Redis
-from redis.exceptions import LockNotOwnedError
+from redis.exceptions import RedisError
 
 from swiss_ai_hub.core.infrastructure.open_terminal.conversation_attachments import ConversationAttachments
 from swiss_ai_hub.core.infrastructure.open_terminal.open_terminal_client import OpenTerminalClient
@@ -75,6 +75,7 @@ class SandboxCopies:
         self,
         path: Annotated[str, "Where the copy goes, relative to the copies folder"],
         version: Annotated[str, "Changes whenever the source's content does"],
+        size: Annotated[int, "The size of the source's content"],
         read: Annotated[Callable[[], Awaitable[bytes]], "Fetches the content, only called when it is needed"],
     ) -> SandboxCopyOutcome:
         target = self._target(path)
@@ -83,22 +84,35 @@ class SandboxCopies:
         record = self._records.get(path)
         if stamp is not None:
             if record is None or stamp != (record.size, record.modified):
-                return SandboxCopyOutcome.KEPT
+                if stamp[0] != size or not await self._holds(target, await read()):
+                    return SandboxCopyOutcome.KEPT
+                self._record(path, version, stamp)
+                return SandboxCopyOutcome.UNCHANGED
             if record.version == version:
                 return SandboxCopyOutcome.UNCHANGED
         directory, name = posixpath.split(target)
         await self._client.upload(directory, name, await read())
         self._stamps.pop(directory, None)
-        size, modified = await self._placed_stamp(target)
-        self._records[path] = SandboxCopyRecord(version=version, size=size, modified=modified)
-        self._changed = True
+        self._record(path, version, await self._placed_stamp(target))
         return SandboxCopyOutcome.COPIED if stamp is None else SandboxCopyOutcome.UPDATED
 
+    def _record(self, path: str, version: str, stamp: _Stamp) -> None:
+        size, modified = stamp
+        self._records[path] = SandboxCopyRecord(version=version, size=size, modified=modified)
+        self._changed = True
+
+    async def _holds(self, target: str, content: bytes) -> bool:
+        """Whether a file the record does not account for is the source's own content all the same: a call that broke
+        off after placing it could not record it, and taking it for edited would keep it from ever being replaced."""
+        placed, _ = await self._client.view(target)
+        return placed == content
+
     async def _release(self) -> None:
+        """The copies are placed and recorded by now, so a lock that expired or cannot be reached fails nothing."""
         try:
             await self._lock.release()
-        except LockNotOwnedError:
-            logger.warning("The lock on %s expired while files were copied there", self._root)
+        except RedisError:
+            logger.warning("Could not release the lock on %s, which expires on its own", self._root, exc_info=True)
 
     def _target(self, path: str) -> str:
         """The path relative to the home. A source's path is not ours to trust: one with `..` would leave the folder
@@ -111,7 +125,7 @@ class SandboxCopies:
     async def _placed_stamp(self, target: str) -> _Stamp:
         stamp = await self._stamp(target)
         if stamp is None:
-            raise OpenTerminalError(f"{target} is missing right after it was copied.", HTTPStatus.BAD_GATEWAY)
+            raise OpenTerminalError(f"{target} was not saved under that name.")
         return stamp
 
     async def _stamp(self, target: str) -> _Stamp | None:
@@ -139,7 +153,7 @@ class SandboxCopies:
         try:
             return _RECORDS.validate_json(content)
         except ValidationError:
-            # Code in the sandbox can damage the file. Without a record the copies are kept as if edited, which loses
-            # nothing, while failing would end copying in this conversation for good.
+            # Code in the sandbox can damage the file. Starting again loses nothing, since a copy without a record is
+            # compared with its source, while failing would end copying in this conversation for good.
             logger.warning("The record of copies in %s cannot be read, so it is started again", self._root)
             return {}

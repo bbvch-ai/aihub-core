@@ -6,6 +6,9 @@ from botocore.exceptions import ClientError
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_collection_resolver import (
     KnowledgeCollectionResolver,
 )
+from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_not_found_error import (
+    KnowledgeDocumentNotFoundError,
+)
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_original import KnowledgeDocumentOriginal
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_summary import KnowledgeDocumentSummary
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
@@ -53,4 +56,9 @@ class KnowledgeDocumentOriginals:
 
     @staticmethod
     def _read(original: KnowledgeDocumentOriginal) -> bytes:
-        return create_s3_client().get_object(Bucket=original.bucket, Key=original.key)["Body"].read()
+        try:
+            return create_s3_client().get_object(Bucket=original.bucket, Key=original.key)["Body"].read()
+        except ClientError as error:
+            if error.response["Error"]["Code"] in _NOT_FOUND:
+                raise KnowledgeDocumentNotFoundError(original.key, []) from error
+            raise

@@ -12,6 +12,9 @@ from swiss_ai_hub.core.generative_ai.knowledge_documents import knowledge_docume
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_collection_resolver import (
     KnowledgeCollectionResolver,
 )
+from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_not_found_error import (
+    KnowledgeDocumentNotFoundError,
+)
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_originals import KnowledgeDocumentOriginals
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_summary import KnowledgeDocumentSummary
 from swiss_ai_hub.core.generative_ai.knowledge_documents.resolved_knowledge_collection import (
@@ -99,3 +102,13 @@ async def test_refused_storage_access_is_not_taken_for_a_missing_file(s3: MagicM
 
     with _resolving_to(None), pytest.raises(ClientError):
         await KnowledgeDocumentOriginals.find(_document("sales.xlsx"))
+
+
+@pytest.mark.asyncio
+async def test_a_file_removed_since_it_was_found_is_a_missing_document(s3: MagicMock) -> None:
+    with _resolving_to(None):
+        original = await KnowledgeDocumentOriginals.find(_document("sales.xlsx"))
+    s3.get_object.side_effect = _client_error("NoSuchKey")
+
+    with pytest.raises(KnowledgeDocumentNotFoundError):
+        await KnowledgeDocumentOriginals.download(original)

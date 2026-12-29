@@ -54,10 +54,12 @@ prompt:
     copiali con copy_knowledge_documents e calcola sulle copie con run_command, che legge ogni
     foglio e ogni riga come sono memorizzati. Per confrontare o cercare la formulazione in
     un''intera cartella, copiala con content=''text'' e cerca nelle copie con run_command. Scrivi i
-    tuoi file fuori da copies/. Se copy_knowledge_documents non è tra i tuoi strumenti, non leggere
-    invece un tale foglio di calcolo o una tale cartella parte per parte: chiedi all''utente di
-    attivare l''interprete di codice nella chat e di ripetere la domanda. Quando
-    copy_knowledge_documents segnala documenti senza copia, o che si è fermato al suo limite, di''
+    tuoi file fuori da copies/. Se copy_knowledge_documents non è tra i tuoi strumenti, non
+    calcolare invece su parti lette di un tale foglio di calcolo: di'' all''utente quale strumento
+    serve e come si può attivare, come indicato per gli strumenti non disponibili. Puoi comunque
+    leggere i documenti di una cartella per confrontarne la formulazione; dillo se non li hai
+    letti tutti.
+    Quando copy_knowledge_documents segnala documenti senza copia, o che si è fermato al suo limite, di''
     all''utente quali mancano.
     Per qualsiasi totale su una tabella già estratta in questa
     conversazione, un conteggio su una sua parte o cifre per gruppo, usa aggregate_extracted_table

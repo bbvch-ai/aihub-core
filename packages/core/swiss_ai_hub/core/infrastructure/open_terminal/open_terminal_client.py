@@ -87,12 +87,12 @@ class OpenTerminalClient:
         return await self._json("GET", "/files/glob", params=params)
 
     async def upload(self, directory: str, filename: str, content: bytes) -> dict[str, Any]:
-        """Saves a file under exactly this name. The form is written here because httpx sends a quote in a name as
-        `%22`, which the sandbox does not undo, so the file would get another name."""
-        if any(character < " " for character in filename):
-            raise OpenTerminalError(f"{filename!r} has characters a file name must not contain.")
+        """Saves a file under this name. The form is written here because httpx sends a quote in a name as `%22`, which
+        the sandbox does not undo, so the file would get another name. Control characters cannot be sent and are saved
+        that way: refusing them would keep every other file of the conversation out as well."""
         boundary = uuid.uuid4().hex
-        quoted = filename.replace("\\", "\\\\").replace('"', '\\"')
+        sendable = "".join(f"%{ord(character):02X}" if character < " " else character for character in filename)
+        quoted = sendable.replace("\\", "\\\\").replace('"', '\\"')
         head = f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{quoted}"\r\n\r\n'.encode()
         tail = f"\r\n--{boundary}--\r\n".encode()
 

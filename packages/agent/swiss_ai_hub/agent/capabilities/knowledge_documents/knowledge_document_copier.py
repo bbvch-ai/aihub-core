@@ -27,6 +27,7 @@ type KnowledgeCopyContent = Literal["original", "text", "both"]
 MAX_TOTAL_BYTES = 200_000_000
 KNOWLEDGE_FOLDER = "knowledge"
 _TEXT_SUFFIX = ".md"
+_GONE = "since they are being ingested again or were removed"
 
 
 class _TotalSizeReachedError(Exception):
@@ -44,13 +45,14 @@ class KnowledgeDocumentCopier:
         self,
         copies: SandboxCopies,
         scope: Annotated[KnowledgeDocumentRunScope, "The scope the documents were selected in"],
+        report: Annotated[KnowledgeDocumentCopyReport, "Filled as the copies are made, so a call that fails has it"],
     ) -> None:
         self._copies = copies
         self._scope = scope
         self._max_file_bytes = OpenTerminalSettings().MAX_FILE_BYTES
         self._fetched_bytes = 0
         self._paths: set[str] = set()
-        self.report = KnowledgeDocumentCopyReport()
+        self._report = report
 
     async def copy(self, document: KnowledgeDocumentSummary, content: KnowledgeCopyContent) -> None:
         if content in ("original", "both"):
@@ -62,7 +64,7 @@ class KnowledgeDocumentCopier:
         original = await KnowledgeDocumentOriginals.find(document)
         if original is None:
             offer = "" if with_text else "; call again with content='text'"
-            self.report.add_skipped(f"since only their text is stored{offer}", self._path(document))
+            self._report.add_skipped(f"since only their text is stored{offer}", self._path(document))
             return
         await self._place(
             self._path(document),
@@ -76,7 +78,7 @@ class KnowledgeDocumentCopier:
         try:
             loaded = await KnowledgeDocumentReader.load_document([document.collection], document.id)
         except (KnowledgeDocumentPendingError, KnowledgeDocumentNotFoundError):
-            self.report.add_skipped("since they are being ingested again or were removed", path)
+            self._report.add_skipped(_GONE, path)
             return
         text = loaded.text.encode()
 
@@ -87,24 +89,27 @@ class KnowledgeDocumentCopier:
 
     async def _place(self, path: str, version: str, size: int, read: Callable[[], Awaitable[bytes]]) -> None:
         if path in self._paths:
-            self.report.add_skipped("since another document's copy in this call has that path; copy it alone", path)
+            self._report.add_skipped("since another document's copy in this call has that path; copy it alone", path)
             return
         self._paths.add(path)
         if size > self._max_file_bytes:
-            self.report.add_skipped(f"since a file may hold at most {self._megabytes(self._max_file_bytes)} MB", path)
+            self._report.add_skipped(f"since a file may hold at most {self._megabytes(self._max_file_bytes)} MB", path)
             return
         try:
-            outcome = await self._copies.place(path, version, lambda: self._fetch(size, read))
+            outcome = await self._copies.place(path, version, size, lambda: self._fetch(size, read))
         except _TotalSizeReachedError:
-            self.report.add_skipped(
+            self._report.add_skipped(
                 f"since one call copies at most {self._megabytes(MAX_TOTAL_BYTES)} MB; call again for these", path
             )
+        except KnowledgeDocumentNotFoundError:
+            self._report.add_skipped(_GONE, path)
         except OpenTerminalError as error:
-            if error.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
+            # The sandbox answers 500 to a path it cannot create, while one that is down gives a gateway error.
+            if error.status_code > HTTPStatus.INTERNAL_SERVER_ERROR:
                 raise
-            self.report.add_skipped(f"since the code sandbox refused them ({error})", path)
+            self._report.add_skipped(f"since the code sandbox refused them ({error})", path)
         else:
-            self.report.add_placed(outcome, posixpath.join(SandboxCopies.FOLDER, path))
+            self._report.add_placed(outcome, posixpath.join(SandboxCopies.FOLDER, path))
 
     async def _fetch(self, size: int, read: Callable[[], Awaitable[bytes]]) -> bytes:
         """Counted here rather than before placing: a copy that is already up to date fetches nothing."""
