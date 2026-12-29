@@ -1,4 +1,5 @@
 import pytest
+from swiss_ai_hub.core.generative_ai import NormalizedDate, PeriodTextParser
 
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import MAX_GROUPS, TableAggregation
 from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
@@ -136,6 +137,44 @@ def test_a_bare_year_is_a_date_unless_the_column_holds_other_numbers(column: lis
     matching = TableAggregation.matching(["Year"], [[cell] for cell in column], [_when("Year", "at_least", "2025")])
 
     assert [row[0] for row in matching] == met
+
+
+@pytest.mark.parametrize(
+    ("column", "bound", "met"),
+    [
+        (["1.9812", "2.1345"], "1.9512", ["1.9812", "2.1345"]),
+        (["1.1950", "1.2010"], "1.1987", ["1.2010"]),
+        (["12.2024", "01.2025", "02.2025"], "12.2024", ["01.2025", "02.2025"]),
+        (["11.2024", "12.2025"], "03.2025", ["12.2025"]),
+        (["1.2025", "Februar 2025"], "12.2024", ["1.2025", "Februar 2025"]),
+    ],
+)
+def test_a_rate_with_four_decimals_is_no_month_unless_something_is_certain_to_be_a_date(
+    column: list[str], bound: str, met: list[str]
+):
+    matching, undated = TableAggregation.filtered(
+        ["Value"], [[cell] for cell in column], [_when("Value", "above", bound)]
+    )
+
+    assert [row[0] for _, row in matching] == met
+    assert undated == []
+
+
+def test_reading_dates_takes_no_time_from_the_patterns(monkeypatch: pytest.MonkeyPatch):
+    seconds = 0.0
+
+    def slow_parse(cell: str) -> NormalizedDate | None:
+        nonlocal seconds
+        seconds += 10
+        return PeriodTextParser.parse(cell)
+
+    module = "swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation"
+    monkeypatch.setattr(f"{module}.time.monotonic", lambda: seconds)
+    monkeypatch.setattr(f"{module}.TableDate.parse", slow_parse)
+    where = [_when("Date", "at_least", "2025-07-01"), _when("Invoice", "matches", "^[23]")]
+    columns, *rows = DATED
+
+    assert [row[0] for row in TableAggregation.matching(columns, rows, where)] == ["2", "3"]
 
 
 def test_rows_left_out_for_their_date_are_kept_apart_only_when_they_meet_the_other_conditions():

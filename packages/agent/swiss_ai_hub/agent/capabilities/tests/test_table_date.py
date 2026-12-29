@@ -15,6 +15,13 @@ from swiss_ai_hub.agent.capabilities.record_extraction.table_date import TableDa
         ("1. März 2025", (date(2025, 3, 1), date(2025, 3, 1))),
         ("Juli 2025", (date(2025, 7, 1), date(2025, 7, 31))),
         ("01.07.2025 – 30.09.2025", (date(2025, 7, 1), date(2025, 9, 30))),
+        ("28.01.2025 - 28.01.2025", (date(2025, 1, 28), date(2025, 1, 28))),
+        ("1.–28.2.2025", (date(2025, 2, 1), date(2025, 2, 28))),
+        ("Januar – März 2025", (date(2025, 1, 1), date(2025, 3, 31))),
+        ("12.2024 - 02.2025", (date(2024, 12, 1), date(2025, 2, 28))),
+        ("Q3 2025", (date(2025, 7, 1), date(2025, 9, 30))),
+        ("3. Quartal 2025", (date(2025, 7, 1), date(2025, 9, 30))),
+        ("terzo trimestre 2025", (date(2025, 7, 1), date(2025, 9, 30))),
     ],
 )
 def test_a_cell_holding_only_a_date_or_period_is_read(cell: str, days: tuple[date, date]):
@@ -29,6 +36,22 @@ def test_a_cell_holding_only_a_date_or_period_is_read(cell: str, days: tuple[dat
     "cell", ["", "open", "15", "03/04/2025", "31.02.2025", "Hosting January 2025", "paid 01.07.2025", "2025-07-01 " * 9]
 )
 def test_a_cell_that_is_no_certain_date_is_not_guessed_at(cell: str):
+    assert TableDate.parse(cell) is None
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        "Q1 2025 - Q3 2025",
+        "Q1-Q3 2025",
+        "primo trimestre 2025 - terzo trimestre 2025",
+        "13/12/2024 - 03/04/2025",
+        "2024 - 15.03.2025",
+        "Q4 2024 - 15.03.2025",
+        "01.01.2025 - 15.02.2025 - Q3 2025",
+    ],
+)
+def test_a_range_of_which_only_a_part_can_be_read_is_not_taken_for_that_part(cell: str):
     assert TableDate.parse(cell) is None
 
 
@@ -53,7 +76,7 @@ def test_a_period_around_the_day_compared_with_is_undecided(operator: str, cell:
     bound = TableDate.parse("2025-07-15")
 
     assert bound is not None
-    assert TableDate.meets(cell, operator, bound) is meets
+    assert TableDate.meets(TableDate.parse(cell), operator, bound) is meets
 
 
 def test_an_operator_that_compares_no_dates_is_refused():
@@ -61,7 +84,7 @@ def test_an_operator_that_compares_no_dates_is_refused():
 
     assert bound is not None
     with pytest.raises(ValueError, match="contains compares no dates"):
-        TableDate.meets("2025-07-15", "contains", bound)
+        TableDate.meets(bound, "contains", bound)
 
 
 def test_the_rows_left_out_are_counted_per_column_with_what_their_cells_hold():

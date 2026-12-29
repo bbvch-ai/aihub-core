@@ -4,6 +4,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry imp
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 
 LOST_TABLES_KEY = "record_extraction_lost_tables"
+DELETED_COPIES_KEY = "record_extraction_deleted_table_copies"
 
 
 class LostTables:
@@ -11,10 +12,15 @@ class LostTables:
 
     The model extracts such a table again on its own and answers from the new one, whose rows can differ. Told of the
     loss only by the failing call, it never mentioned it: the results it writes the answer from came later and said
-    nothing. So every later result of the run repeats it."""
+    nothing. So every later result of the run repeats it. A table whose copy in the sandbox alone was deleted is named
+    apart: its rows can still be read, so it is neither lost nor to be extracted again."""
 
     @staticmethod
-    async def add(run_context: RunContext | None, entry: ExtractedTableEntry) -> None:
+    async def add(
+        run_context: RunContext | None,
+        entry: ExtractedTableEntry,
+        still_stored: Annotated[bool, "Whether only the sandbox's copy is gone"] = False,
+    ) -> None:
         if run_context is None:
             return
         named = f"{entry.file.filename} ({entry.file.row_count} rows)"
@@ -22,20 +28,29 @@ class LostTables:
         def with_table(lost: dict[str, str]) -> dict[str, str]:
             return {**lost, entry.extraction_id: named}
 
-        await run_context.update(LOST_TABLES_KEY, with_table, {})
+        await run_context.update(DELETED_COPIES_KEY if still_stored else LOST_TABLES_KEY, with_table, {})
 
     @staticmethod
     async def note(run_context: RunContext | None) -> Annotated[str, "Empty when no table was found gone"]:
         if run_context is None:
             return ""
         lost: dict[str, str] = await run_context.get(LOST_TABLES_KEY, {})
-        if not lost:
-            return ""
-        return (
-            "**Tell the user in your answer, in their language: the file of the earlier table "
-            f"{', '.join(lost.values())} is gone.** If its rows were extracted again, say that too, that the figures "
-            "come from the new table, and how many rows each of the two has when the numbers differ."
-        )
+        copies: dict[str, str] = await run_context.get(DELETED_COPIES_KEY, {})
+        notes = []
+        if lost:
+            notes.append(
+                "**Tell the user in your answer, in their language: the file of the earlier table "
+                f"{', '.join(lost.values())} is gone.** If its rows were extracted again, say that too, that the "
+                "figures come from the new table, and how many rows each of the two has when the numbers differ."
+            )
+        if copies:
+            notes.append(
+                f"**The code sandbox's copy of the earlier table {', '.join(copies.values())} was deleted, but its "
+                "rows are still stored:** work on them with aggregate_extracted_table or read_extracted_table_rows "
+                "instead of extracting them again. If they were extracted again, tell the user so in your answer, and "
+                "that the figures come from the new table."
+            )
+        return "\n\n".join(notes)
 
     @staticmethod
     async def noted(content: str, run_context: RunContext | None) -> str:

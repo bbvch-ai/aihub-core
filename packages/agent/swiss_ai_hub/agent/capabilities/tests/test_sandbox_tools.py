@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from botocore.exceptions import ClientError, EndpointConnectionError
 from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import ChatFeature, SandboxFileDisplayedEvent, UserUploadedFile
@@ -314,9 +315,10 @@ class TestLostTables:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        ("exit_code", "in_a_subfolder", "gone"), [(0, True, False), (0, False, True), (1, True, True)]
+        ("exit_code", "in_a_subfolder", "gone"),
+        [(0, True, False), (0, False, True), (1, True, False), (1, False, True)],
     )
-    async def test_a_table_moved_into_a_subfolder_is_gone_only_for_a_command_that_failed(
+    async def test_a_table_moved_into_a_subfolder_is_not_gone_whether_or_not_the_command_failed(
         self, sandbox: Any, exit_code: int, in_a_subfolder: bool, gone: bool
     ) -> None:
         sandbox.execute = AsyncMock(return_value={"status": "done", "exit_code": exit_code, "output": []})
@@ -329,6 +331,49 @@ class TestLostTables:
     @pytest.mark.asyncio
     async def test_a_table_extracted_for_another_person_is_not_called_gone(self, sandbox: Any) -> None:
         assert "gone" not in await self._run("cat invoice_2026_x1.csv", self._in_conversation(), owned=False)
+
+    @pytest.mark.asyncio
+    async def test_a_deleted_copy_of_a_table_still_stored_points_at_its_rows_instead(self, sandbox: Any) -> None:
+        context = self._in_conversation()
+
+        with patch.object(SandboxWorkspace, "prepare", AsyncMock()):
+            result = await self._run("cat invoice_2026_x1.csv", context, owned=True)
+            later = await self._run("python3 other.py", context, owned=True)
+
+        for content in (result, later):
+            assert "is gone" not in content
+            assert "copy of the earlier table invoice_2026.csv (1 rows) was deleted, but its rows are still" in content
+            assert "read_extracted_table_rows" in content
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            OpenTerminalError("The code sandbox cannot be reached."),
+            EndpointConnectionError(endpoint_url="http://s3"),
+            ClientError({"Error": {"Code": "503"}}, "HeadObject"),
+        ],
+    )
+    async def test_a_failed_lookup_keeps_the_output_of_the_command_that_ran(
+        self, sandbox: Any, failure: Exception
+    ) -> None:
+        sandbox.execute = AsyncMock(return_value={"status": "done", "exit_code": 0, "output": [{"data": "8.5"}]})
+        sandbox.process_status = AsyncMock(
+            return_value={"status": "done", "exit_code": 1, "output": [{"data": "invoice_2026_x1.csv"}]}
+        )
+        context = self._in_conversation()
+
+        with (
+            patch.object(ExtractedTables, "load", AsyncMock(return_value=[TABLE])),
+            patch.object(SandboxWorkspace, "prepare", AsyncMock()),
+            patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", AsyncMock(side_effect=failure)),
+        ):
+            ran = await SandboxTools(context).run_command("cat invoice_2026_x1.csv")
+            checked = await SandboxTools(context).get_process_status("p1")
+
+        assert ran.endswith("8.5")
+        assert checked.endswith("invoice_2026_x1.csv")
+        assert "gone" not in ran + checked
 
     @pytest.mark.asyncio
     async def test_a_command_checked_on_later_repeats_it(self, sandbox: Any) -> None:

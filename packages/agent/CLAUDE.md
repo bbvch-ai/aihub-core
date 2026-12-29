@@ -692,10 +692,11 @@ the model:
     `RecordsToolResult` points the model at exactly those. `SandboxWorkspace.prepare` places every kept table of the
     conversation in its sandbox folder as the stored CSV, beside the attached files, once each (recorded as
     `extracted-table:{id}` in `ConversationAttachments`' record); a table that expired is left out. A table the run
-    wanted and found gone (expired, or its sandbox file deleted by the user) goes into `LostTables` in the run context,
-    and every later table, extraction and `run_command` result repeats that the answer must say so: told only by the
-    failing call, models extracted again and answered from the new table without a word. A new tool that hands out a
-    table's rows or figures passes its result through `LostTables.noted`. ADR
+    wanted and found gone (expired) goes into `LostTables` in the run context, as does one whose sandbox file alone was
+    deleted, worded apart since its rows can still be read, and every later table, extraction and `run_command` result
+    repeats that the answer must say so: told only by the failing call, models extracted again and answered from the new
+    table without a word. A new tool that hands out a table's rows or figures passes its result through
+    `LostTables.noted`. ADR
     `2026_12_17_table_content_read_in_pages_within_one_answers_budget`. `RecordSelectionTools`
     (`select_knowledge_documents`) previews a selection with its estimate; with `period_start`/`period_end` it counts
     after the period, names the left-out paths and widens repeated date folders like the listing, except with

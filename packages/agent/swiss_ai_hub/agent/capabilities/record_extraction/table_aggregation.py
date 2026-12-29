@@ -29,6 +29,7 @@ CONDITIONS_SHOWN = 400
 type Row = list[str]
 type Figure = tuple[TableMeasure, int | None]
 type Bound = float | NormalizedDate
+type Dates = dict[str, NormalizedDate | None]
 type Condition = tuple[int, TableCondition, regex.Pattern[str] | None, Bound | None]
 _COMPARISONS = ("above", "at_least", "below", "at_most")
 _EQUALITY_OPERATORS = ("equals", "not_equals")
@@ -134,8 +135,16 @@ class TableAggregation:
         """The rows meeting every condition, each with its number in the table, from 1, and those without a clear date.
         Both in one pass, so patterns run once per call within one time budget."""
         named = [(TableAggregation.column_index(columns, condition.column), condition) for condition in where]
+        patterns = [TableAggregation._pattern(condition) for _, condition in named]
+        # Read once per distinct cell and before the time for patterns starts: reading the dates of a large table
+        # takes longer than a pattern may.
+        dates = {
+            index: {cell: TableDate.parse(cell) for cell in {row[index] for row in rows}}
+            for index in {index for index, condition in named if TableAggregation._compares_dates(condition)}
+        }
         conditions = [
-            (index, c, TableAggregation._pattern(c), TableAggregation._bound(c, rows, index)) for index, c in named
+            (index, condition, pattern, TableAggregation._bound(condition, dates.get(index, {})))
+            for (index, condition), pattern in zip(named, patterns, strict=True)
         ]
         units = {
             index
@@ -146,7 +155,7 @@ class TableAggregation:
         met: list[tuple[int, Row]] = []
         undated: list[tuple[int, str]] = []
         for number, row in enumerate(rows, start=1):
-            meets, undecided = TableAggregation._verdict(row, conditions, units, deadline)
+            meets, undecided = TableAggregation._verdict(row, conditions, dates, units, deadline)
             if meets:
                 met.append((number, row))
             elif undecided is not None:
@@ -155,11 +164,15 @@ class TableAggregation:
 
     @staticmethod
     def _verdict(
-        row: Row, conditions: list[Condition], units: set[int], deadline: float
+        row: Row, conditions: list[Condition], dates: dict[int, Dates], units: set[int], deadline: float
     ) -> tuple[bool, Annotated[int | None, "The first column whose date alone keeps the row from being decided"]]:
         undecided = None
         for index, condition, pattern, bound in conditions:
-            meets = TableAggregation._meets(row[index], condition, pattern, bound, deadline, index in units)
+            meets = (
+                TableDate.meets(dates[index][row[index]], condition.operator, bound)
+                if isinstance(bound, NormalizedDate)
+                else TableAggregation._meets(row[index], condition, pattern, bound, deadline, index in units)
+            )
             if meets is False:
                 return False, None
             if meets is None and undecided is None:
@@ -227,13 +240,11 @@ class TableAggregation:
         cell: str,
         condition: TableCondition,
         pattern: regex.Pattern[str] | None,
-        bound: Bound | None,
+        bound: float | None,
         deadline: float,
         unit: Annotated[bool, "Whether the cell is of a currency or unit column"],
-    ) -> Annotated[bool | None, "None when the cell's date cannot be compared for certain"]:
+    ) -> bool:
         operator = condition.operator
-        if isinstance(bound, NormalizedDate):
-            return TableDate.meets(cell, operator, bound)
         if bound is not None:
             return TableAggregation._compares(cell, operator, bound)
         text = TableAggregation.folded(cell)
@@ -262,9 +273,16 @@ class TableAggregation:
         return TableUnitColumns.canonical(text) == TableUnitColumns.canonical(value) if unit else text == value
 
     @staticmethod
-    def _bound(condition: TableCondition, rows: list[Row], index: int) -> Bound | None:
-        """The number or date a comparison is with, read once per call. A bare year is both: it is compared as a number
-        only in a column that holds other numbers, or no year or date at all."""
+    def _compares_dates(condition: TableCondition) -> bool:
+        return condition.operator in _COMPARISONS and TableDate.parse(condition.value) is not None
+
+    @staticmethod
+    def _bound(
+        condition: TableCondition, dates: Annotated[Dates, "What each distinct cell of the column holds"]
+    ) -> Bound | None:
+        """The number or date a comparison is with, read once per call. A bare year and a rate such as 1.9512 are both:
+        such a value is a date only in a column that holds dates and no other numbers, and only when it or a cell is
+        certain to be one, or a column of rates would be compared as months."""
         if condition.operator not in _COMPARISONS:
             return None
         number, day = TableNumber.parse(condition.value), TableDate.parse(condition.value)
@@ -275,11 +293,12 @@ class TableAggregation:
             )
         if number is None or day is None:
             return day if number is None else number
-        days = [TableDate.parse(row[index]) is not None for row in rows]
-        other_numbers = any(
-            not dated and TableNumber.parse(row[index]) is not None for dated, row in zip(days, rows, strict=True)
+        dated = [cell for cell, held in dates.items() if held is not None]
+        other_numbers = any(held is None and TableNumber.parse(cell) is not None for cell, held in dates.items())
+        certain = TableDate.certainly_written(condition.value) or any(
+            TableNumber.parse(cell) is None or TableDate.is_padded_month(cell) for cell in dated
         )
-        return day if any(days) and not other_numbers else number
+        return day if dated and certain and not other_numbers else number
 
     @staticmethod
     def _compares(cell: str, operator: TableOperator, bound: float) -> bool:

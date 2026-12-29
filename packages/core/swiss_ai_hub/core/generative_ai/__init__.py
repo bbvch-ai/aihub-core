@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.generative_ai.document.accessor.s3_anonymous_file_access_service import (
         S3AnonymousFileAccessService,
     )
+    from swiss_ai_hub.core.generative_ai.document.classification.date_precision import DatePrecision
     from swiss_ai_hub.core.generative_ai.document.classification.date_text_parser import DateTextParser
     from swiss_ai_hub.core.generative_ai.document.classification.document_attribute import DocumentAttribute
     from swiss_ai_hub.core.generative_ai.document.classification.document_classification import DocumentClassification
@@ -277,6 +278,7 @@ __all__ = [
     "RecordSchemaBuilder",
     "DocumentIntelligenceLoader",
     "CitationId",
+    "DatePrecision",
     "DateTextParser",
     "DocumentAttribute",
     "DocumentClassification",
@@ -378,6 +380,7 @@ _LAZY_IMPORTS = {
     "BucketNamespacePair": "swiss_ai_hub.core.generative_ai.retrievers.bucket_namespace_pair",
     "DocumentIntelligenceLoader": "swiss_ai_hub.core.generative_ai.document.loaders.document_intelligence_loader",
     "CitationId": "swiss_ai_hub.core.generative_ai.citations.citation_id",
+    "DatePrecision": "swiss_ai_hub.core.generative_ai.document.classification.date_precision",
     "DateTextParser": "swiss_ai_hub.core.generative_ai.document.classification.date_text_parser",
     "DocumentAttribute": "swiss_ai_hub.core.generative_ai.document.classification.document_attribute",
     "DocumentClassification": "swiss_ai_hub.core.generative_ai.document.classification.document_classification",
