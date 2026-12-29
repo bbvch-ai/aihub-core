@@ -639,3 +639,28 @@ async def test_the_verdict_and_reason_are_set_on_the_current_span(monkeypatch: p
         call("extraction.document_condition.verdict", "no"),
         call("extraction.document_condition.reason", "Supplier: Initech AG"),
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("document_condition", [None, "only invoices from Acme"])
+async def test_a_discount_read_as_vat_rate_is_emptied_with_and_without_a_condition(
+    document_condition: str | None,
+) -> None:
+    schema = RecordSchema(fields=[RecordField(name="vat_rate", type="number", description="VAT rate"), *_SCHEMA.fields])
+    llm = Mock()
+
+    def answer(records_model: type[BaseModel], _prompt: Any, **_window_args: Any) -> BaseModel:
+        match = {"document_match": {"verdict": "yes", "reason": "Acme"}} if _judges(records_model) else {}
+        return records_model.model_validate({**match, "records": [{"vat_rate": 13.0, "position": 1, "amount": 4.87}]})
+
+    def _judges(records_model: type[BaseModel]) -> bool:
+        return "document_match" in records_model.model_fields
+
+    llm.astructured_predict = AsyncMock(side_effect=answer)
+    document = _document("Position 1: hosting, discount 13 %, 4.87 CHF. VAT 8.1 %.")
+
+    result = await RecordExtractor.extract(
+        schema, document, llm, _llm_config(), LocaleHandler("en"), document_condition=document_condition
+    )
+
+    assert [record.values for record in result.records] == [{"vat_rate": None, "position": 1, "amount": 4.87}]

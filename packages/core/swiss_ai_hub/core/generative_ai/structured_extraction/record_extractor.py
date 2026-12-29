@@ -21,6 +21,7 @@ from swiss_ai_hub.core.generative_ai.structured_extraction.text_windows import (
     WINDOW_OVERLAP_RATIO,
     TextWindows,
 )
+from swiss_ai_hub.core.generative_ai.structured_extraction.vat_rate_check import VatRateCheck
 from swiss_ai_hub.core.generative_ai.structured_extraction.window_selection import WindowSelection
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
@@ -101,11 +102,15 @@ class RecordExtractor:
             llm_config.token_counter,
         )
         if document_condition and positions:
-            return await RecordExtractor._judged_first(
+            result = await RecordExtractor._judged_first(
                 call, schema.to_records_model(judged=True), positions, provenance
             )
-        outcomes = await RecordExtractor._side_by_side(call, positions)
-        return RecordExtractor._result(provenance, positions, outcomes, len(windows))
+        else:
+            outcomes = await RecordExtractor._side_by_side(call, positions)
+            result = RecordExtractor._result(provenance, positions, outcomes, len(windows))
+        return result.with_values(
+            VatRateCheck.apply(schema, [record.values for record in result.records], document.text)
+        )
 
     @staticmethod
     async def _side_by_side(

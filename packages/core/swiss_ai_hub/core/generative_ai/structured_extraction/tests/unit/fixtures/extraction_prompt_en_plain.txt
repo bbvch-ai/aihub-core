@@ -8,7 +8,7 @@ Extract every record from the document excerpt that the fields below describe. A
 <field name="amount" type="number">Line amount in CHF</field>
 </fields>
 <rules>
-1. Every record has every one of these fields: position, amount. Set a field to null when the excerpt does not state it. Never guess a value.
+1. Every record has every one of these fields: position, amount. Set a field to null when the excerpt does not state it. Never guess a value. Never calculate an amount, rate or total the document does not state, such as a tax amount from an amount and a rate: set the field to null, unless its description asks for a calculation. Converting a value's format, such as a date, is not a calculation. An amount before tax, such as a subtotal or a line amount to which tax is added later, is a net amount, not a gross amount.
 2. Copy values as written in the document, converted only to the field's type.
 3. A value that applies to every record, such as an invoice number in the header, is repeated in each record. When the excerpt does not state such a value, take it from the document opening, if one is shown.
 4. Return an empty list when the excerpt contains no matching record.

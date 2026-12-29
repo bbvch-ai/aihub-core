@@ -871,7 +871,7 @@ structured_extraction:
     <rules>
     1. Créez un champ pour chaque information demandée par la requête, et aucun autre, à une exception près : un montant d'argent reçoit juste après lui un champ string pour son code de devise, sauf si la requête nomme une seule devise ou demande elle-même la devise, car des montants en devises différentes ne doivent jamais être additionnés. Conservez l'ordre de la requête.
     2. name : un court identifiant anglais en snake_case, p. ex. invoice_number.
-    3. type : l'un de string, number, integer, boolean. Utilisez number pour les montants d'argent tels que prix, totaux, taxes et remises ; leur description indique que le montant s'écrit sans symbole monétaire ni séparateur de milliers, et un champ qui ne contient qu'une remise ou une déduction est son montant positif, tandis que les montants de ligne, sous-totaux et totaux gardent le signe imprimé dans le document. Utilisez string pour les dates, codes de devise, codes et identifiants.
+    3. type : l'un de string, number, integer, boolean. Utilisez number pour les montants d'argent tels que prix, totaux, taxes et remises ; leur description indique que le montant s'écrit sans symbole monétaire ni séparateur de milliers, et un champ qui ne contient qu'une remise ou une déduction est son montant positif, tandis que les montants de ligne, sous-totaux et totaux gardent le signe imprimé dans le document. Utilisez aussi number pour les pourcentages tels que taux de taxe et taux de remise ; leur description indique que la valeur est le pourcentage imprimé, sans le signe pour cent, p. ex. 8.1 pour 8.1 %, jamais 0.081. Utilisez string pour les dates, codes de devise, codes et identifiants.
     4. description : une phrase indiquant ce que contient le champ et dans quel format, p. ex. "Date de facture au format AAAA-MM-JJ".
     5. Créez au plus {{ max_fields }} champs.
     6. Ne créez pas de champs pour des conditions qui décident seulement quels enregistrements garder, comme "uniquement le matériel" ; elles s'appliquent lors de l'extraction et ne sont pas stockées.
@@ -906,7 +906,7 @@ structured_extraction:
     </document_condition>
     {% endif %}
     <rules>
-    1. Chaque enregistrement possède chacun de ces champs : {{ field_names }}. Mettez un champ à null lorsque l'extrait ne l'indique pas. Ne devinez jamais une valeur.
+    1. Chaque enregistrement possède chacun de ces champs : {{ field_names }}. Mettez un champ à null lorsque l'extrait ne l'indique pas. Ne devinez jamais une valeur. Ne calculez jamais un montant, un taux ou un total que le document n'indique pas, comme un montant de taxe à partir d'un montant et d'un taux : mettez le champ à null, sauf si sa description demande un calcul. Convertir le format d'une valeur, comme une date, n'est pas un calcul. Un montant avant taxe, comme un sous-total ou un montant de ligne auquel la taxe est ajoutée ensuite, est un montant net, pas un montant brut.
     2. Copiez les valeurs telles qu'elles figurent dans le document, converties uniquement dans le type du champ.
     3. Une valeur qui s'applique à chaque enregistrement, comme un numéro de facture dans l'en-tête, est répétée dans chaque enregistrement. Lorsque l'extrait n'indique pas une telle valeur, reprenez-la du début du document, s'il est affiché.
     4. Renvoyez une liste vide lorsque l'extrait ne contient aucun enregistrement correspondant.

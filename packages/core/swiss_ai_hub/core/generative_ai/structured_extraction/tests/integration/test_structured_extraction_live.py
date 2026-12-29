@@ -24,6 +24,7 @@ from swiss_ai_hub.core.generative_ai.structured_extraction.record_extractor impo
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_field import RecordField
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema import RecordSchema
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema_builder import RecordSchemaBuilder
+from swiss_ai_hub.core.generative_ai.structured_extraction.vat_rate_check import VatRateCheck
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 
 pytestmark = [pytest.mark.integration, pytest.mark.external]
@@ -653,3 +654,49 @@ async def test_line_items_keep_every_detailed_line(model: str, locale: str, colu
 
     amounts = [value for record in result.records for value in record.values.values() if isinstance(value, float | int)]
     assert {368.00, 276.00, 736.00, 625.85} <= set(amounts)
+
+
+_POSITIONS_WITH_DISCOUNT = """# Rechnung T-260831-0001
+
+Muster Hosting AG, Beispielstrasse 1, 8000 Zürich
+Rechnungsdatum: 31.08.2026
+
+| Pos. | Beschreibung | Menge | Einzelpreis | {discount} | Betrag CHF |
+|---|---|---|---|---|---|
+| 1 | Webhosting | 1.00 | 5.60 | 13.0 | 4.87 |
+| 2 | Domain beispiel.ch | 1.00 | 5.40 | 13.0 | 4.70 |
+| 3 | Mailserver | 1.00 | 13.30 | 13.0 | 11.57 |
+
+| Zwischensumme | 21.14 |
+| MWST 8.1 % | 1.71 |
+| Total CHF | 22.85 |
+"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["text-generation/gemma-4-31B-it", "text-generation/Kimi-K2.6"])
+@pytest.mark.parametrize("discount", ["Rabatt", "%"])
+@pytest.mark.parametrize(
+    ("locale", "columns", "kind"),
+    [
+        ("de", "Position, Betrag (netto), MWST-Satz, MWST-Betrag", "Rechnungsposition"),
+        ("en", "position, net amount, VAT rate, VAT amount", "invoice line item"),
+        ("fr", "position, montant net, taux de TVA, montant de TVA", "ligne de facture"),
+        ("it", "posizione, importo netto, aliquota IVA, importo IVA", "posizione di fattura"),
+    ],
+)
+async def test_a_discount_is_never_a_vat_rate_and_no_vat_amount_is_computed(
+    model: str, discount: str, locale: str, columns: str, kind: str
+) -> None:
+    llm_config, t = LLMConfig(model_name=model), LocaleHandler(locale)
+    llm, _ = llm_config.to_llama_index()
+    schema = await RecordSchemaBuilder.build(columns, llm, t, record_kind=kind)
+    document = _document(_POSITIONS_WITH_DISCOUNT.format(discount=discount))
+    result = await RecordExtractor.extract(schema, document, llm, llm_config, t)
+
+    [rate] = [field.name for field in schema.fields if VatRateCheck.is_vat_rate(field)]
+    numbers = {value for record in result.records for value in record.values.values() if isinstance(value, float)}
+    assert len(result.records) == 3
+    assert {record.values[rate] for record in result.records} <= {8.1, None}
+    assert {4.87, 4.70, 11.57} <= numbers
+    assert not numbers & {0.63, 0.61, 1.50, 0.39, 0.38, 0.94}

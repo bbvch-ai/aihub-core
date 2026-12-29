@@ -1,0 +1,113 @@
+import pytest
+
+from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record import RecordValue
+from swiss_ai_hub.core.generative_ai.structured_extraction.record_field import RecordField
+from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema import RecordSchema
+from swiss_ai_hub.core.generative_ai.structured_extraction.vat_rate_check import VatRateCheck
+
+pytestmark = pytest.mark.unit
+
+_SCHEMA = RecordSchema(
+    fields=[
+        RecordField(name="net", type="number", description="Net amount"),
+        RecordField(name="vat_rate", type="number", description="VAT rate in percent"),
+    ]
+)
+
+_LINES = "| Pos | Text | {discount} | CHF |\n|---|---|---|---|\n| 1 | Hosting | 13.0 | 4.87 |\n\n"
+
+
+def _rate(text: str, rate: RecordValue) -> RecordValue:
+    [record] = VatRateCheck.apply(_SCHEMA, [{"net": 4.87, "vat_rate": rate}], text)
+    assert record["net"] == 4.87
+    return record["vat_rate"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Total 100.00\nMWST 8.1 % 8.10",
+        "Alle Preise exkl. 8.1 % MWST.",
+        "Alle Preise exkl. 8,1% MwSt.",
+        "MWST-Satz: 8.10 %",
+        "MWST\n8.1 %",
+        "TVA 8.1 %",
+        "IVA 8.1 %",
+        "zzgl. 8.1 Prozent Mehrwertsteuer",
+        "Verrechnungssteuer 8.1 %",
+        "Rabatt 13 %, zuzüglich MWST 8.1 %",
+        "13 % Rabatt, 8.1 % MWST",
+        "| Zwischensumme | 100.00 |\n| MWST 8.1 % | 8.10 |",
+        "| Netto | 100.00 | |\n| MWST | 8.1 % | 8.10 |",
+        "| Pos | MWST % | CHF |\n|---|---|---|\n| 1 | 8.1 | 100.00 |",
+        "<table>| Pos | MWST-Satz | CHF |\n|---|---|---|\n| 1 | 8.1 | 100.00 |</table>",
+        "| Satz | Netto | MWST |\n|---|---|---|\n| 8.1 % | 100.00 | 8.10 |",
+        "MWST-Übersicht\n\n| Satz | Basis |\n|---|---|\n| 8.1 % | 100.00 |",
+        "invoice;vat_rate;amount\nA-1;8.1;100.00\nA-2;2.6;50.00",
+        "invoice,vat_rate,amount\nA-1,8.1,100.00\nA-2,2.6,50.00",
+    ],
+)
+def test_a_rate_the_document_labels_as_tax_is_kept(text: str) -> None:
+    assert _rate(text, 8.1) == 8.1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _LINES.format(discount="Rabatt") + "| MWST 8.1 % | 0.39 |",
+        _LINES.format(discount="%") + "| MWST 8.1 % | 0.39 |",
+        _LINES.format(discount="%") + "Alle Preise exkl. MWST.",
+        "Alle Preise exkl. MWST.\n\n" + _LINES.format(discount="%"),
+        "Rabatt 13 %, zuzüglich MWST 8.1 %",
+        "13 % Rabatt, 8.1 % MWST",
+        "Rabatt 13 %\nMWST 8.1 %",
+        "| Pos | Text | Rabatt | CHF |\n|---|---|---|---|\n| 1 | VAT consulting | 13 % | 4.87 |",
+        "| Pos | Text | Menge | % |\n|---|---|---|---|\n| 1 | Steuerberatung | 1.00 | 13 % |",
+        "Bei Zahlung innert 10 Tagen 13 % Skonto.",
+        "invoice;discount;amount\nA-1;13;100.00\nA-2;13;50.00",
+        "",
+    ],
+)
+def test_a_percentage_the_document_does_not_label_as_tax_is_emptied(text: str) -> None:
+    assert _rate(text, 13.0) is None
+
+
+def test_a_rate_the_document_never_states_is_emptied() -> None:
+    assert _rate("MWST 8.1 %", 7.7) is None
+
+
+@pytest.mark.parametrize("rate", [0.081, "8.1 %", "8,1%", 0, 0.0, None])
+def test_other_ways_to_write_a_stated_rate_are_kept(rate: RecordValue) -> None:
+    assert _rate("MWST 8.1 %", rate) == rate
+
+
+def test_without_a_vat_rate_field_the_records_are_untouched() -> None:
+    schema = RecordSchema(fields=[RecordField(name="discount", type="number", description="Discount in percent")])
+    records: list[dict[str, RecordValue]] = [{"discount": 13.0}]
+
+    assert VatRateCheck.apply(schema, records, "Rabatt 13 %") is records
+
+
+def test_the_given_records_are_not_changed() -> None:
+    record: dict[str, RecordValue] = {"net": 4.87, "vat_rate": 13.0}
+
+    VatRateCheck.apply(_SCHEMA, [record], "Rabatt 13 %")
+
+    assert record["vat_rate"] == 13.0
+
+
+@pytest.mark.parametrize(
+    ("name", "is_rate"),
+    [
+        ("vat_rate", True),
+        ("vat_rate_percent", True),
+        ("tax_percentage", True),
+        ("mwst_satz", True),
+        ("vat_amount", False),
+        ("discount_rate", False),
+        ("private_rate", False),
+        ("vat_number", False),
+    ],
+)
+def test_the_vat_rate_column_is_recognised_by_its_name(name: str, is_rate: bool) -> None:
+    assert VatRateCheck.is_vat_rate(RecordField(name=name, type="number", description="d")) is is_rate

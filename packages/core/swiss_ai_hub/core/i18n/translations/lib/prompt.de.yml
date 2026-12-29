@@ -874,7 +874,7 @@ structured_extraction:
     <rules>
     1. Erstellen Sie ein Feld für jede Information, nach der die Anfrage fragt, und keine weiteren, mit einer Ausnahme: Ein Geldbetrag erhält direkt danach ein string-Feld für seinen Währungscode, ausser die Anfrage nennt eine einzige Währung oder fragt selbst nach der Währung, denn Beträge in verschiedenen Währungen dürfen nie zusammengezählt werden. Behalten Sie die Reihenfolge der Anfrage bei.
     2. name: ein kurzer englischer Bezeichner in snake_case, z. B. invoice_number.
-    3. type: einer von string, number, integer, boolean. Verwenden Sie number für Geldbeträge wie Preise, Summen, Steuern und Rabatte; ihre Beschreibung sagt, dass der Betrag ohne Währungszeichen und Tausendertrennzeichen geschrieben wird und ein Feld, das nur einen Rabatt oder Abzug enthält, ist sein positiver Betrag, während Positionsbeträge, Zwischensummen und Summen das Vorzeichen behalten, das im Dokument steht. Verwenden Sie string für Datumsangaben, Währungscodes, Codes und Kennungen.
+    3. type: einer von string, number, integer, boolean. Verwenden Sie number für Geldbeträge wie Preise, Summen, Steuern und Rabatte; ihre Beschreibung sagt, dass der Betrag ohne Währungszeichen und Tausendertrennzeichen geschrieben wird und ein Feld, das nur einen Rabatt oder Abzug enthält, ist sein positiver Betrag, während Positionsbeträge, Zwischensummen und Summen das Vorzeichen behalten, das im Dokument steht. Verwenden Sie number auch für Prozentwerte wie Steuersätze und Rabattsätze; ihre Beschreibung sagt, dass der Wert der gedruckte Prozentwert ohne Prozentzeichen ist, z. B. 8.1 für 8.1 %, nie 0.081. Verwenden Sie string für Datumsangaben, Währungscodes, Codes und Kennungen.
     4. description: ein Satz, der beschreibt, was das Feld enthält und in welchem Format, z. B. "Rechnungsdatum als JJJJ-MM-TT".
     5. Erstellen Sie höchstens {{ max_fields }} Felder.
     6. Erstellen Sie keine Felder für Bedingungen, die nur entscheiden, welche Datensätze behalten werden, wie "nur Hardware"; diese werden bei der Extraktion angewendet, nicht gespeichert.
@@ -909,7 +909,7 @@ structured_extraction:
     </document_condition>
     {% endif %}
     <rules>
-    1. Jeder Datensatz hat jedes dieser Felder: {{ field_names }}. Setzen Sie ein Feld auf null, wenn der Ausschnitt es nicht angibt. Raten Sie niemals einen Wert.
+    1. Jeder Datensatz hat jedes dieser Felder: {{ field_names }}. Setzen Sie ein Feld auf null, wenn der Ausschnitt es nicht angibt. Raten Sie niemals einen Wert. Berechnen Sie niemals einen Betrag, einen Satz oder ein Total, das im Dokument nicht steht, etwa einen Steuerbetrag aus Betrag und Satz: Setzen Sie das Feld auf null, ausser seine Beschreibung verlangt eine Berechnung. Das Format eines Werts umzuwandeln, etwa eines Datums, ist keine Berechnung. Ein Betrag vor Steuer, etwa eine Zwischensumme oder ein Positionsbetrag, zu dem die Steuer erst später addiert wird, ist ein Nettobetrag, kein Bruttobetrag.
     2. Übernehmen Sie Werte so, wie sie im Dokument stehen, nur in den Typ des Feldes umgewandelt.
     3. Ein Wert, der für jeden Datensatz gilt, etwa eine Rechnungsnummer im Kopf, wird in jedem Datensatz wiederholt. Gibt der Ausschnitt einen solchen Wert nicht an, übernehmen Sie ihn aus dem Dokumentanfang, sofern dieser gezeigt wird.
     4. Geben Sie eine leere Liste zurück, wenn der Ausschnitt keinen passenden Datensatz enthält.

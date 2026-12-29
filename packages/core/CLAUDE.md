@@ -876,6 +876,11 @@ read no agent configuration:
   `document_match`. Each verdict is set on the current span (`extraction.document.path`,
   `extraction.document_condition.verdict`, `.reason`) and logged, so false skips can be sampled later. ADR
   `2026_11_18_document_condition_judged_in_the_first_extraction_window`.
+- **VAT rates:** `VatRateCheck` recognises a VAT rate column by its name (`vat_rate`) and empties a rate in it that the
+  document does not label as tax (MWST, USt, VAT, TVA, IVA) in its line, cell, column or the cell beside it. Do not add
+  a flag for it to `RecordField`: one more property there makes gemma-4-31B-it stall in strict structured output.
+  Without the check models read a discount as VAT. The whole document counts, because the rate of a line often stands
+  only in the totals. The prompt forbids calculating amounts unless a field's description asks for it.
 - **Failure:** malformed output fails that document as a whole with a `failure_reason`, never with a partial list.
   Infrastructure errors still raise.
 

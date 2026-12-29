@@ -77,6 +77,13 @@ extracted once.
 model call and returns a `DocumentExtractionResult` with a `failure_reason`. A document fails as a whole, never with the
 records of the windows that worked, because a partial list would read as complete. Infrastructure errors still raise.
 
+**8. A VAT rate must be labelled as one in the document.** On invoice lines without a VAT column, models wrote the
+discount into the VAT rate and computed a VAT amount from it. A prompt rule stopped the computed amounts, but not a
+discount under a heading such as "%" (13 of 18 runs with gemma-4-31B-it and Kimi-K2.6, with and without the rule,
+2026-12-29). `VatRateCheck` therefore empties a rate that no line, cell or column of the document names as tax. An empty
+cell is visible, a made-up rate is not. The column is recognised by its name (`vat_rate`): a flag set by the schema
+model made gemma-4-31B-it stall on every call.
+
 ### Considered and rejected
 
 - **Letting the model return free-form JSON and parsing it leniently.** It abandons the strict path every other caller
@@ -104,5 +111,7 @@ records of the windows that worked, because a partial list would read as complet
   heading, still reaches only the records of its own window. A document that bundles several invoices may lend the first
   one's header to later records whose excerpt does not restate theirs.
 - **Compatible-record matching can merge two distinct lines** that sit in adjacent windows and share every known value.
+- **A VAT rate labelled in words `VatRateCheck` does not know is emptied**, such as one in a language other than German,
+  English, French or Italian.
 - **Page provenance is not available yet.** Parsed text carries no page boundaries, so `RecordProvenance.page` stays
   `None` until ingestion records them.

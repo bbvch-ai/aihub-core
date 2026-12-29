@@ -12,7 +12,7 @@ Estrai dall'estratto del documento ogni record descritto dai campi seguenti. Un 
 only hardware
 </instructions>
 <rules>
-1. Ogni record ha ciascuno di questi campi: position, amount, record_match. Imposta un campo a null quando l'estratto non lo indica. Non indovinare mai un valore.
+1. Ogni record ha ciascuno di questi campi: position, amount, record_match. Imposta un campo a null quando l'estratto non lo indica. Non indovinare mai un valore. Non calcolare mai un importo, un'aliquota o un totale che il documento non indica, come un importo d'imposta da un importo e un'aliquota: imposta il campo a null, a meno che la sua descrizione chieda un calcolo. Convertire il formato di un valore, come una data, non è un calcolo. Un importo prima dell'imposta, come un subtotale o un importo di riga a cui l'imposta viene aggiunta dopo, è un importo netto, non lordo.
 2. Copia i valori come scritti nel documento, convertiti solo nel tipo del campo.
 3. Un valore che vale per ogni record, come un numero di fattura nell'intestazione, va ripetuto in ogni record. Quando l'estratto non indica tale valore, prendilo dall'inizio del documento, se viene mostrato.
 4. Restituisci una lista vuota quando l'estratto non contiene alcun record corrispondente.

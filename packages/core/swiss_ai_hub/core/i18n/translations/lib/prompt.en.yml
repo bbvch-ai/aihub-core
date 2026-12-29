@@ -871,7 +871,7 @@ structured_extraction:
     <rules>
     1. Create one field for each piece of information the request asks for, and no others, with one exception: a money amount gets a string field for its currency code right after it, unless the request names one currency or asks for the currency itself, because amounts in different currencies must never be added up. Keep the order of the request.
     2. name: a short snake_case English identifier, e.g. invoice_number.
-    3. type: one of string, number, integer, boolean. Use number for money amounts such as prices, totals, taxes and discounts; their description says the amount is written without currency symbol or thousands separator, and a field that holds only a discount or deduction is its positive amount, while line amounts, subtotals and totals keep the sign the document prints. Use string for dates, currency codes, codes and identifiers.
+    3. type: one of string, number, integer, boolean. Use number for money amounts such as prices, totals, taxes and discounts; their description says the amount is written without currency symbol or thousands separator, and a field that holds only a discount or deduction is its positive amount, while line amounts, subtotals and totals keep the sign the document prints. Use number for percentages such as tax rates and discount rates too; their description says the value is the percentage as printed, without the percent sign, e.g. 8.1 for 8.1 %, never 0.081. Use string for dates, currency codes, codes and identifiers.
     4. description: one sentence saying what the field holds and in which format, e.g. "Invoice date as YYYY-MM-DD".
     5. Create at most {{ max_fields }} fields.
     6. Do not create fields for conditions that only decide which records to keep, such as "only hardware"; they are applied when extracting, not stored.
@@ -906,7 +906,7 @@ structured_extraction:
     </document_condition>
     {% endif %}
     <rules>
-    1. Every record has every one of these fields: {{ field_names }}. Set a field to null when the excerpt does not state it. Never guess a value.
+    1. Every record has every one of these fields: {{ field_names }}. Set a field to null when the excerpt does not state it. Never guess a value. Never calculate an amount, rate or total the document does not state, such as a tax amount from an amount and a rate: set the field to null, unless its description asks for a calculation. Converting a value's format, such as a date, is not a calculation. An amount before tax, such as a subtotal or a line amount to which tax is added later, is a net amount, not a gross amount.
     2. Copy values as written in the document, converted only to the field's type.
     3. A value that applies to every record, such as an invoice number in the header, is repeated in each record. When the excerpt does not state such a value, take it from the document opening, if one is shown.
     4. Return an empty list when the excerpt contains no matching record.

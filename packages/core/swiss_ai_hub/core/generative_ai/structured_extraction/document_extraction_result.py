@@ -38,6 +38,10 @@ class DocumentExtractionResult(BaseModel):
     def skipped(self) -> bool:
         return self.document_match is not None and self.document_match.fails
 
+    def with_values(self, values: list[dict[str, RecordValue]]) -> Self:
+        records = [ExtractedRecord(values=record, provenance=self.provenance) for record in values]
+        return self.model_copy(update={"records": records})
+
     @classmethod
     def succeeded(
         cls,

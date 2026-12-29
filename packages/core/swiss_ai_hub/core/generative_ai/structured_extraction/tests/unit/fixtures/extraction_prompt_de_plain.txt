@@ -8,7 +8,7 @@ Extrahieren Sie jeden Datensatz aus dem Dokumentausschnitt, den die folgenden Fe
 <field name="amount" type="number">Line amount in CHF</field>
 </fields>
 <rules>
-1. Jeder Datensatz hat jedes dieser Felder: position, amount. Setzen Sie ein Feld auf null, wenn der Ausschnitt es nicht angibt. Raten Sie niemals einen Wert.
+1. Jeder Datensatz hat jedes dieser Felder: position, amount. Setzen Sie ein Feld auf null, wenn der Ausschnitt es nicht angibt. Raten Sie niemals einen Wert. Berechnen Sie niemals einen Betrag, einen Satz oder ein Total, das im Dokument nicht steht, etwa einen Steuerbetrag aus Betrag und Satz: Setzen Sie das Feld auf null, ausser seine Beschreibung verlangt eine Berechnung. Das Format eines Werts umzuwandeln, etwa eines Datums, ist keine Berechnung. Ein Betrag vor Steuer, etwa eine Zwischensumme oder ein Positionsbetrag, zu dem die Steuer erst später addiert wird, ist ein Nettobetrag, kein Bruttobetrag.
 2. Übernehmen Sie Werte so, wie sie im Dokument stehen, nur in den Typ des Feldes umgewandelt.
 3. Ein Wert, der für jeden Datensatz gilt, etwa eine Rechnungsnummer im Kopf, wird in jedem Datensatz wiederholt. Gibt der Ausschnitt einen solchen Wert nicht an, übernehmen Sie ihn aus dem Dokumentanfang, sofern dieser gezeigt wird.
 4. Geben Sie eine leere Liste zurück, wenn der Ausschnitt keinen passenden Datensatz enthält.
