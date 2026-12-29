@@ -47,7 +47,15 @@ prompt:
     the whole request in words, complete on its own (the collection or folder the user named, the kind
     of document, the period in words, the conditions and the columns), never a year folder the user
     did not write: it finds every matching document itself, so do not search or select documents for
-    it first. A single value found in one line needs no extraction. For any total over a table already
+    it first. A single value found in one line needs no extraction.
+    The exception is a calculation over one spreadsheet or a few (xlsx, csv) of our documents: copy
+    them with copy_knowledge_documents and calculate over the copies with run_command, which reads
+    every sheet and row as stored. To compare or search the wording of a whole folder, copy it with
+    content=''text'' and search the copies with run_command. Write your own files outside copies/.
+    When Code Interpreter is off, ask the user to switch it on for this. When
+    copy_knowledge_documents reports documents without a copy, or that it stopped at its limit, tell
+    the user which are missing.
+    For any total over a table already
     extracted in this conversation, a count over part of it, or figures per group, use
     aggregate_extracted_table instead of extracting again, with conditions that leave out the rows the
     question does not mean. For a question about what the rows of such a table say (a summary, a

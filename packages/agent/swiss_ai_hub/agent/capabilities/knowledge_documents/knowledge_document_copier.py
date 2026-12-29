@@ -1,0 +1,117 @@
+import hashlib
+import posixpath
+from collections.abc import Awaitable, Callable
+from http import HTTPStatus
+from typing import Annotated, Literal
+
+from swiss_ai_hub.core.generative_ai import (
+    KnowledgeDocumentNotFoundError,
+    KnowledgeDocumentOriginals,
+    KnowledgeDocumentPendingError,
+    KnowledgeDocumentReader,
+    KnowledgeDocumentSummary,
+)
+from swiss_ai_hub.core.infrastructure import OpenTerminalError, OpenTerminalSettings, SandboxCopies
+
+from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_copy_report import (
+    KnowledgeDocumentCopyReport,
+)
+from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
+    KnowledgeDocumentRunScope,
+)
+
+type KnowledgeCopyContent = Literal["original", "text", "both"]
+
+# The sandbox home is shared by all of a user's conversations and copies are held in memory on the way, so one call
+# stays far below what either could take.
+MAX_TOTAL_BYTES = 200_000_000
+KNOWLEDGE_FOLDER = "knowledge"
+_TEXT_SUFFIX = ".md"
+
+
+class _TotalSizeReachedError(Exception):
+    """Raised instead of fetching a file the call has no room left for."""
+
+
+class KnowledgeDocumentCopier:
+    """Copies knowledge documents into a conversation's sandbox folder, one at a time so that only one is in memory.
+
+    A document that cannot be copied is reported and the others still are. A sandbox or storage that is down fails the
+    call instead: naming every document as skipped would read as if the documents were the problem.
+    """
+
+    def __init__(
+        self,
+        copies: SandboxCopies,
+        scope: Annotated[KnowledgeDocumentRunScope, "The scope the documents were selected in"],
+    ) -> None:
+        self._copies = copies
+        self._scope = scope
+        self._max_file_bytes = OpenTerminalSettings().MAX_FILE_BYTES
+        self._fetched_bytes = 0
+        self.report = KnowledgeDocumentCopyReport()
+
+    async def copy(self, document: KnowledgeDocumentSummary, content: KnowledgeCopyContent) -> None:
+        if content in ("original", "both"):
+            await self._copy_original(document)
+        if content in ("text", "both"):
+            await self._copy_text(document)
+
+    async def _copy_original(self, document: KnowledgeDocumentSummary) -> None:
+        original = await KnowledgeDocumentOriginals.find(document)
+        if original is None:
+            self.report.add_skipped(
+                "since only their text is stored; call again with content='text'", self._path(document)
+            )
+            return
+        await self._place(
+            self._path(document),
+            original.version,
+            original.size,
+            lambda: KnowledgeDocumentOriginals.download(original),
+        )
+
+    async def _copy_text(self, document: KnowledgeDocumentSummary) -> None:
+        path = f"{self._path(document)}{_TEXT_SUFFIX}"
+        try:
+            loaded = await KnowledgeDocumentReader.load_document([document.collection], document.id)
+        except (KnowledgeDocumentPendingError, KnowledgeDocumentNotFoundError):
+            self.report.add_skipped("since they are being ingested again or were removed", path)
+            return
+        text = loaded.text.encode()
+
+        async def read() -> bytes:
+            return text
+
+        await self._place(path, hashlib.sha256(text).hexdigest(), len(text), read)
+
+    async def _place(self, path: str, version: str, size: int, read: Callable[[], Awaitable[bytes]]) -> None:
+        if size > self._max_file_bytes:
+            self.report.add_skipped(f"since a file may hold at most {self._megabytes(self._max_file_bytes)} MB", path)
+            return
+        try:
+            outcome = await self._copies.place(path, version, lambda: self._fetch(size, read))
+        except _TotalSizeReachedError:
+            self.report.add_skipped(
+                f"since one call copies at most {self._megabytes(MAX_TOTAL_BYTES)} MB; call again for these", path
+            )
+        except OpenTerminalError as error:
+            if error.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
+                raise
+            self.report.add_skipped(f"since the code sandbox refused them ({error})", path)
+        else:
+            self.report.add_placed(outcome, posixpath.join(SandboxCopies.FOLDER, path))
+
+    async def _fetch(self, size: int, read: Callable[[], Awaitable[bytes]]) -> bytes:
+        """Counted here rather than before placing: a copy that is already up to date fetches nothing."""
+        if self._fetched_bytes + size > MAX_TOTAL_BYTES:
+            raise _TotalSizeReachedError
+        self._fetched_bytes += size
+        return await read()
+
+    def _path(self, document: KnowledgeDocumentSummary) -> str:
+        return posixpath.join(KNOWLEDGE_FOLDER, self._scope.identifier_of(document.collection), document.path)
+
+    @staticmethod
+    def _megabytes(size: int) -> int:
+        return size // 1_000_000

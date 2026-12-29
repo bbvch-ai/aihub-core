@@ -49,7 +49,15 @@ prompt:
     nominata dall''utente, il tipo di documento, il periodo a parole, le condizioni e le colonne), mai
     una cartella dell''anno che l''utente non ha scritto: trova da solo ogni documento corrispondente,
     quindi non cercare né selezionare documenti per lui prima. Un singolo valore trovato in una riga
-    non richiede un''estrazione. Per qualsiasi totale su una tabella già estratta in questa
+    non richiede un''estrazione.
+    L''eccezione è un calcolo su uno o pochi fogli di calcolo (xlsx, csv) dei nostri documenti:
+    copiali con copy_knowledge_documents e calcola sulle copie con run_command, che legge ogni
+    foglio e ogni riga come sono memorizzati. Per confrontare o cercare la formulazione in
+    un''intera cartella, copiala con content=''text'' e cerca nelle copie con run_command. Scrivi i
+    tuoi file fuori da copies/. Se l''interprete di codice è disattivato, chiedi all''utente di
+    attivarlo per questo. Quando copy_knowledge_documents segnala documenti senza copia, o che si è
+    fermato al suo limite, di'' all''utente quali mancano.
+    Per qualsiasi totale su una tabella già estratta in questa
     conversazione, un conteggio su una sua parte o cifre per gruppo, usa aggregate_extracted_table
     invece di estrarre di nuovo, con condizioni che escludono le righe che la domanda non intende. Per
     una domanda su cosa dicono le righe di una tale tabella (un riassunto, un confronto, le righe che

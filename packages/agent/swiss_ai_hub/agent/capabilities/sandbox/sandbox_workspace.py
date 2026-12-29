@@ -10,6 +10,7 @@ from swiss_ai_hub.core.infrastructure import (
     ConversationAttachments,
     OpenTerminalClient,
     OpenTerminalError,
+    SandboxCopies,
     SandboxHomePath,
     create_s3_client,
 )
@@ -87,6 +88,10 @@ class SandboxWorkspace:
         attachments = ConversationAttachments(self.client, self._topic.thread_id)
         files = {file.file_id: file.filename for file in self._files}
         await attachments.place(files | await self._stored_tables(attachments), self._read)
+
+    def copies(self) -> SandboxCopies:
+        """Copies of files stored elsewhere, in a subfolder of this conversation's folder; use as a context manager."""
+        return SandboxCopies(self.client, self._topic.thread_id)
 
     async def _stored_tables(self, attachments: ConversationAttachments) -> dict[str, str]:
         if not self._tables:
