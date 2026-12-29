@@ -14,9 +14,9 @@ from swiss_ai_hub.core.generative_ai import (
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
 
+from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
 from swiss_ai_hub.agent.capabilities.record_extraction.read_conditions import ReadConditions
-from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 
 logger = logging.getLogger(__name__)
 
@@ -200,9 +200,9 @@ class ExtractionRequestPlainAnswer(BaseModel):
         return ReadConditions.only_for_rows(condition, self.instructions, self.document_condition)
 
     def without_period_folders(self, message: Annotated[str, "What the user wrote, every turn of it"]) -> Self:
-        """The locations without the date folders that only repeat the period (`RequestedLocation`), for the first
-        reading of a request only: a Location the user typed into the form is the user's own. A location that becomes
-        every document makes the whole scope the place, so a widened list never reads fewer documents."""
+        """The locations without the date folders that only repeat the period (`RequestedLocation`), never for a
+        Location written in the dialog, which is the user's own. A location that becomes every document makes the whole
+        scope the place, so a widened list never reads fewer documents."""
         period = self.path_date_range
         if period is None or not self.locations:
             return self

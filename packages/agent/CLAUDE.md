@@ -226,6 +226,13 @@ tool calls whose results are gone taken out. With a schema, the meta-question ga
 `Agent.supports_response_schema()` is derived: a blueprint that returns `Conversation.complete(...)` and declares only
 `LLMStopEvent` completion stops supports it, so RAG does not.
 
+**`HereAndNow`** is no capability but what a model cannot know: `HereAndNow.current()` reads today's date and the
+country of the people served from `DeploymentSettings` (`DEPLOYMENT_COUNTRY`, `DEPLOYMENT_TIMEZONE`), and
+`.instructions(t)` words both for the system prompt. A blueprint whose model may answer from its own knowledge or search
+the web puts it there itself, before the profile's instructions so a profile can overrule it, as
+`UniversalAgent.contextualize_step` does. It names the day, never the time, so the prompt stays the same all day and
+cacheable.
+
 **`Memory`** (needs `MemoryFields`): `recall(query, org_memory_namespaces)` → `MemoryRecalledEvent` with one block per
 scope; `remember(...)` builds the memory-storage delegation directly, no step behind it, so returning it ahead of the
 completion is what guarantees it is published before the run tears down (ADR `2026_09_11`).
@@ -321,23 +328,33 @@ question is not rejected for retrieval finding nothing. `UniversalAgent` offers 
 `max_results`, `read_top_results`, `engines`, `language`, `safe_search`, `time_range` and the page limits):
 `search(queries, web, cite_sources)` → `WebSearch.Searched` (`WebSearchedEvent`), the hits as `results` and one block
 with the best `read_top_results` read whole through `WebPageFetcher` (so `RequestGuard` and `browser-proxy` apply) and
-the snippets of the rest, marked as such. Hits come from `WebSearchHits`: core's `StaanClient` when `STAAN_API_KEY` is
-set, else core's `SearxngClient` (one request per query, at most three, taken in turns, each site once). A Staan hit
-carries the page Staan read (`WebSearchHit.page`), which is used instead of the browser, cut to the search's per-page
-share (`FetchedWebPage.within`); only hits without one are opened through `WebPageFetcher`. Staan is sent the market of
-the profile's `language`, or of the user's locale when it is `auto` (`StaanMarket.for_language`), since Staan ranks for
-`fr-fr` when told none; Italian has no Staan market and uses `en-gb`. When Staan cannot answer (`StaanUnavailableError`:
-unreachable, key refused, credit spent) the same search runs on SearXNG, the reason joins `unresponsive_engines` as
-`staan: …`, and `WebSearchedEvent.notice` carries a general sentence in the user's language
-(`agent.web_search.notice.fallback`, no provider named) that the OpenWebUI pipe shows as the last status. It serves the
-Web Search toggle (`chat_feature = WEB_SEARCH`) only on profiles that turned it on
+excerpts of the rest, marked as such. Hits come from `WebSearchHits`: core's `StaanClient` when `STAAN_API_KEY` is set,
+else core's `SearxngClient` (one request per query, at most three, taken in turns, each site once). A Staan hit carries
+the page Staan read (`WebSearchHit.page`), which is used instead of the browser, cut to the search's per-page share
+(`FetchedWebPage.within`); only hits without one are opened through `WebPageFetcher`. A hit not read whole gives the
+model Staan's passages, or its snippet when there are none, as for every SearXNG hit. `WebSearchBlock` renders the hits:
+for a tool call it fits them to the loop's `max_result_tokens`, else the loop's cut takes the last hits and the citation
+rule. The hits share the room equally (`SearchHitText.sharing`), and a page that was cut or does not fit gives its
+passages first, then its start. Titles and addresses are bounded (`MAX_TITLE_CHARACTERS`, `MAX_URL_CHARACTERS`), so one
+page cannot take the others' room. A publication date Staan knows is shown to the model as `published_at`, never made
+up. Staan is sent the market of the profile's `language`, or of the user's locale when it is `auto`
+(`StaanMarket.for_language`), since Staan ranks for `fr-fr` when told none; Italian has no Staan market and uses
+`en-gb`. A query Staan cannot answer (`StaanUnavailableError`: unreachable, over `STAAN_TIMEOUT` in total, key refused,
+credit spent) runs on SearXNG while the other queries keep Staan's answers, the reason joins `unresponsive_engines` as
+`staan: …`, and only when Staan answered none of them does `WebSearchedEvent.notice` carry a general sentence in the
+user's language (`agent.web_search.notice.fallback`, no provider named) that the OpenWebUI pipe shows as the last
+status. It serves the Web Search toggle (`chat_feature = WEB_SEARCH`) only on profiles that turned it on
 (`chat_feature_config_field = "web_search"`, published as `Agent.feature_config_fields()` and applied by the
 provisioner), and `web_search_step` searches nothing unless `RequestedFeatures.contains(WEB_SEARCH, ...)`. Its steps are
 named `web_search_*`, since `Knowledge` already has `search_*`. Hits without a host are dropped by the client, and
 `WebSearchedEvent.unresponsive_engines` names the engines that refused, so a blocked search does not pass for an empty
-one. The pages of one search share `PAGES_CHARACTER_BUDGET` (40,000 characters, `WebSearchConfig.page_characters`),
-because the result carries every page twice and events escape non-ASCII text, while NATS refuses an event over 1 MB.
-`UniversalAgent` offers it as the `search_web` tool. ADR `2026_11_25_agents_search_the_web_through_searxng`.
+one. The pages and excerpts of one search share `PAGES_CHARACTER_BUDGET` (40,000 characters,
+`WebSearchConfig.page_characters`), because the result carries every page twice and events escape non-ASCII text, while
+NATS refuses an event over 1 MB. A query no provider answered is in `WebSearchHits.unanswered`, also when SearXNG
+answered without hits because its engines refused, and the block names it as failed. The tool's `queries` text names the
+deployment's country (the profile's instructions may name another) and asks for no year the user did not mean, because
+models otherwise write the country of the question's language and the years their training ended in. `UniversalAgent`
+offers it as the `search_web` tool. ADR `2026_11_25_agents_search_the_web_through_searxng`.
 
 **`ToolLoop`** (needs `ToolLoopFields`: iteration and call limits, the per-result token cap, disabled tools and approval
 rules; the runner publishes its form with the blueprint's tools as options, so `as_form()` spreads nothing): the model
@@ -422,9 +439,10 @@ the model:
 - **LlamaIndex tool specs** (`BaseToolSpec` subclasses, built per run with a `ToolContext`) and **LlamaIndex tools**
   (`FunctionTool.from_defaults(...)`), run in `run_function_step`; a raising tool returns an error result instead of
   ending the run. `@ToolOptions.of(...)` on the function sets its label, approval summary, default approval, whether
-  every call needs approval, and the chat toggle it needs. `ToolContext.topic` is the run's `AgentInstanceTopic`; the
-  dispatcher injects a topic only into a parameter annotated exactly `AgentInstanceTopic`, never
-  `AgentInstanceTopic | None`.
+  every call needs approval, and the chat toggle it needs. `ToolContext.user_text` holds the conversation's user turns
+  and what the user typed into a form of this run (`UserText.in_run`), so a tool can tell the user's words from the
+  model's. `ToolContext.topic` is the run's `AgentInstanceTopic`; the dispatcher injects a topic only into a parameter
+  annotated exactly `AgentInstanceTopic`, never `AgentInstanceTopic | None`.
 - **`SandboxTools`** (`capabilities/sandbox/`) is such a spec: open-terminal's own operations (`run_command`,
   `read_file`, `write_file`, `display_file`, …) behind Code Interpreter, run in the user's sandbox home as their
   OpenWebUI account (`OpenWebuiAccountEntity`, recorded by the group sync) in `~/conversations/<thread>/`, which holds
@@ -445,31 +463,34 @@ the model:
   `list_knowledge_documents` also takes `period_start`/`period_end` (#2349): core's `PathDateRange.written` reads them
   (an unreadable one fails the call) and `KnowledgeDocumentListing.dated_within` leaves out the documents whose path
   dates them outside the period, run in `asyncio.to_thread`; the result says how many it left out and how many listed
-  have no date in their path. The list, search and rank tools take an optional `collection` (`database/collection` as
-  their results list it; a path starts inside it, so never in `path_glob`), which narrows the collections before
-  anything is listed, searched or ranked, so pages and offsets count that collection only; a name outside the scope
-  fails the call with the scope's collections (`KnowledgeDocumentTools._named`). `select_knowledge_documents` refuses an
-  `any_of` collection outside the scope the same way, before anything is resolved. The scope is
-  `KnowledgeDocumentScope`: the knowledge tool's collections (`KnowledgeDocumentFields` extends `KnowledgeToolFields`),
-  narrowed to what the asking user may read and, with `narrow_references`, letting `#` references only pick among them
-  (`KnowledgeToolScope.narrowed_collections`); the profile's `path_glob` is applied before anything reaches the model,
-  so a model can only narrow it. Results are compact pages with the position first, so a cut result never loses where to
-  continue, and errors raise so the loop marks the call failed. A search shows the first two matching lines of each
-  document (`SEARCH_PAGE_LIMITS`); when a document has more, the result says so and that the shown lines and a part read
-  must never be counted or added up, since a model added up one part of a 74-sheet workbook and gave it as the total. A
-  disabled profile gets no functions at all (`spec_functions = []` in `__init__`), which is what keeps existing profiles
-  unchanged. `read_knowledge_document` displays each part it reads as core's `KnowledgeDocumentReadEvent`, which the
-  OpenWebUI pipe lists as a source under `CitationId.of(document_id)`, the id a knowledge search gives the same
-  document; the result tells the model to cite that id (when `ToolContext.cite_sources`), never the hex id the tools
-  take, which no chat client links. The ranking stays within the same scope and glob; the KEA's discovery prompt and the
-  Universal Agent's `prompt.document_search` (added while the document tools are on) say when to search by keyword and
-  when to rank by meaning; the latter also sends counts and totals to `extract_records`. `knowledge_documents.discovery`
-  (off by default) belongs to the KEA only: `KnowledgeDocumentConfig.as_form()` leaves it out and the KEA adds
-  `discovery_input()`; it replaced the KEA's top-level `discovery` and the removed `semantic_search` checkbox, whose
-  stored values are ignored. Tools have no per-run store, so each page ranks the whole scope again (one listing, one
-  embedding per model, one grouped search per database) under a 20 s `KnowledgeSearchBudget` and slices it; each page
-  says how many documents were ranked, whether the ranking was cut, and how many have no passages. A Milvus failure or
-  timeout fails the call with a pointer to the keyword tools.
+  have no date in their path. With a period, a glob's date folders that only repeat it are widened first
+  (`RequestedLocation.without_period_folders`, an empty `path_regex` counting as none) unless the user wrote them as a
+  path (`ToolContext.user_text`), and the result names the glob searched (private#520). The list, search and rank tools
+  take an optional `collection` (`database/collection` as their results list it; a path starts inside it, so never in
+  `path_glob`), which narrows the collections before anything is listed, searched or ranked, so pages and offsets count
+  that collection only; a name outside the scope fails the call with the scope's collections
+  (`KnowledgeDocumentTools._named`). `select_knowledge_documents` refuses an `any_of` collection outside the scope the
+  same way, before anything is resolved. The scope is `KnowledgeDocumentScope`: the knowledge tool's collections
+  (`KnowledgeDocumentFields` extends `KnowledgeToolFields`), narrowed to what the asking user may read and, with
+  `narrow_references`, letting `#` references only pick among them (`KnowledgeToolScope.narrowed_collections`); the
+  profile's `path_glob` is applied before anything reaches the model, so a model can only narrow it. Results are compact
+  pages with the position first, so a cut result never loses where to continue, and errors raise so the loop marks the
+  call failed. A search shows the first two matching lines of each document (`SEARCH_PAGE_LIMITS`); when a document has
+  more, the result says so and that the shown lines and a part read must never be counted or added up, since a model
+  added up one part of a 74-sheet workbook and gave it as the total. A disabled profile gets no functions at all
+  (`spec_functions = []` in `__init__`), which is what keeps existing profiles unchanged. `read_knowledge_document`
+  displays each part it reads as core's `KnowledgeDocumentReadEvent`, which the OpenWebUI pipe lists as a source under
+  `CitationId.of(document_id)`, the id a knowledge search gives the same document; the result tells the model to cite
+  that id (when `ToolContext.cite_sources`), never the hex id the tools take, which no chat client links. The ranking
+  stays within the same scope and glob; the KEA's discovery prompt and the Universal Agent's `prompt.document_search`
+  (added while the document tools are on) say when to search by keyword and when to rank by meaning; the latter also
+  sends counts and totals to `extract_records`. `knowledge_documents.discovery` (off by default) belongs to the KEA
+  only: `KnowledgeDocumentConfig.as_form()` leaves it out and the KEA adds `discovery_input()`; it replaced the KEA's
+  top-level `discovery` and the removed `semantic_search` checkbox, whose stored values are ignored. Tools have no
+  per-run store, so each page ranks the whole scope again (one listing, one embedding per model, one grouped search per
+  database) under a 20 s `KnowledgeSearchBudget` and slices it; each page says how many documents were ranked, whether
+  the ranking was cut, and how many have no passages. A Milvus failure or timeout fails the call with a pointer to the
+  keyword tools.
 - **`RecordExtraction`** (`capabilities/record_extraction/`, needs `RecordExtractionFields`: the extraction model,
   `max_documents_total`, `max_document_chars`, `max_parallel_extractions`) answers
   `extract(selection, fields, collections, instructions, row_terms, ..., document_terms=, document_condition=)` with
@@ -483,7 +504,7 @@ the model:
     the catalog no longer holds). Code applies it like the glob, before anything reaches a model:
     `scope.allowed(listing)` / `scope.allows(summary)` in `WholeScopeRequest.listing`, the list and read tools, and the
     search and rank tools' matches; core's `KnowledgeDocumentSelector.resolve(..., restricting_types=)` for the planner
-    and `select_knowledge_documents`; `ExtractionCallForm.restricting_types` for the form's places. Core's
+    and `select_knowledge_documents`; `ExtractionCallForm.scope` for the form's answer. Core's
     `KnowledgeDocumentListing.of_types` keeps related and unclassified documents and, unlike a request's metadata
     filter, is never set aside. The reading is shown the types outside the boundary (`TypeBoundary.outside_lines`) so it
     can name them, and `TypeBoundary.refusal` answers a reading that names only such types before anything is read (KEA
@@ -501,9 +522,9 @@ the model:
   - **Profile columns lead every table** (#573 follow-up). `RecordExtractionConfig.columns` (set by the Instruction
     section below; `profile_columns` trims it) is passed to the reading (`profile_columns` in `read_request`, so the
     model lists only further columns) and merged in code by `ExtractionRequestPlainAnswer.with_profile_columns`: in
-    `WholeScopeRequest.read` (agent and `extract_records`) and again after a form answer in `confirm_request_step`.
-    Profile columns come first, a request only adds; `UnderstoodRequest.text(..., profile_columns)` names them on their
-    own line.
+    `WholeScopeRequest.read` (agent and `extract_records`) and again after a form answer (`confirm_request_step`,
+    `ExtractionCallReading.answered`). Profile columns come first, a request only adds;
+    `UnderstoodRequest.text(..., profile_columns)` names them on their own line.
   - **Instruction section reads one type** (#573 step 7). `ProfileInstructionConfig` (KEA folder; field `instruction`,
     on by default) holds the prompt, one `document_type` (core `DocumentTypeSelect`, required; the Admin UI lists only
     the types `POST /knowledge/document-types` counts in the form's collections) and `columns`. The KEA validator
@@ -588,111 +609,128 @@ the model:
     Match) or like another field gets a number (`File 2`), so figures and notes over the table never read the wrong
     column; the aggregation then refuses the field's own name (`file`), which could mean either. The CSV keeps every
     column and value whole, and is named `ExtractionTable.filename` (the one filtered type and the period, e.g.
-    `invoice_2026-10-10_to_2026-10-20.csv`). No event grows with the rows, pinned by `test_event_sizes.py`.
+    `invoice_2026-10-10_to_2026-10-20.csv`). `ExtractionRowOrder` sorts the rows by the first field with a value, never
+    by the source columns, before both the preview and the CSV are written, so the two agree. No event grows with the
+    rows, pinned by `test_event_sizes.py`.
   - The join is per extraction: every per-document event carries its `ExtractionRun` (id, file count), and
     `assemble_table_step` is triggered by each result and fires once its extraction has a result per document. A failing
     document answers with its failure rather than raising, since the join waits for one result per document.
   - As a tool, `extract_records` (default approval `NEVER`; the shipped templates still set it explicitly) takes the
     whole request in words (`ExtractRecordsRequest`: `request`, or `confirm_sample`), never structured criteria that
     could disagree with it (#573). `ExtractionCallReading` reads it with `WholeScopeRequest.read`, the KEA's own reading
-    step (moved into this capability with `ExtractionRequestReading`, its answers, `RequestedLocation`,
-    `ExtractionRequestParts` and `UnderstoodRequest`; the KEA keeps only `ChatRequest`, its sample confirmation and
+    step (moved into this capability with `ExtractionRequestReading`, its answers, `ExtractionRequestParts` and
+    `UnderstoodRequest`; the KEA keeps only `ChatRequest`, its form's events and notices, its sample confirmation and
     profile instructions), as a one-message conversation without profile instructions, so the call gets the period,
-    types, attributes and document condition from its words and reads every document in scope at the places it names. An
-    unreadable request, one without columns, or places that hold nothing go back to the model as the result. Unless the
-    run asks, `ExtractionCallReading.extraction` extracts it as read with `UnderstoodRequest.text` as the first notice
-    of the summary. Where it asks, `ExtractionCallForm` (carrying the `reading`, whose period, types and document
-    condition `_called` applies to the answered call) returns an `ExtractionCallFormRequestEvent` (a core
-    `HumanInTheLoopQuestionsRequestEvent`) with Location (the reading's places, the scope's collections, when several,
-    and largest folders as the hint, `ExtractionForm.places`), Filter Condition and Values to extract, pre-filled from
-    the reading (`ExtractionCallReading.as_arguments`); no keywords, which only order the documents.
-    `answer_extraction_form_step` applies a dialog answer (an option keeps or drops a part, free text replaces it; a
-    written location goes through `WrittenLocation`, matched against the collections, folders, files and years in scope,
-    a collection optionally followed by a place inside it) and runs the call. A typed yes runs it; a no returns
-    `form.declined` as the tool result; any other reply, or a location naming nothing in scope, returns `form.rewritten`
-    and sets `REWRITTEN_KEY`, so the model's next call in the run runs unasked. `confirm_sample=true` skips the form.
-    Then the same steps run; the user sees the preview from the result event itself (the pipe pins it as a block and
-    attaches the CSV, the API's `ChatService` turns it into answer text with a download link) and the model reads the
-    summary and the first rows. The event's `sums` give the sum of every column holding only numbers over all rows
-    (`ExtractionColumnSums`). `RecordsToolResult` gives them only to a model with neither `aggregate_extracted_table`
-    nor the code sandbox, for questions about every row: one that can compute quoted the sum over all contracts, expired
-    ones included, as the total of the current ones. A model that can compute is told that no total has been computed
-    yet, and `aggregate_extracted_table` says when its figures cover the whole table because no conditions were given.
-    Where the rows hold several currencies or units it is told so, by the event's `unit_columns`: the first rows can all
-    be in CHF, and a model then added the EUR rows to them. No figure comes from the first rows: those are all the model
-    sees of the table. The sums are the model's alone, never part of the summary a person reads, since a sum of a year
-    or an id column reads as a figure there. Where the rows hold several currencies or units (`TableUnitColumns`, by
-    column name or values), the sums and every figure of `aggregate_extracted_table` are given per currency or unit,
-    never added up, each amount by its own unit column (net, VAT and gross with a currency each come in a table each), a
-    price also by the currency when its own column holds units, and one whose name states its currency ("Betrag CHF") by
-    none; the spellings of one (CHF, Fr., Franken; Stk., Stück) count as one (`TableUnitColumns.canonical`), in groups
-    and `equals` conditions on such a column too, never on other text (the canton FR is no CHF). A sample has no sums.
-    `ExtractedTableTools` (`aggregate_extracted_table`, offered with the knowledge documents or the agent tools,
-    `ExtractedTableTools.offered_for`) computes counts, sums, minimums, maximums and averages over the stored CSV,
-    filtered by conditions and per group, in code (`TableAggregation`), so a follow-up question needs no new extraction
-    and no figure comes from the model. The tables it reads are the ones `extract_tool_result_step` kept in the thread
-    (`ExtractedTables`, per profile, the newest five, added in one step with core's `BaseContext.update`, since several
-    extractions of one turn finish side by side), and only where the run may call the tool (`ToolAvailability`:
-    declared, not disabled, toggle on), whose id the result then names. A kept table is marked a sample whenever it is
-    one (`RecordsExtractedEvent.sample`), above the profile's ceiling too, where no one can confirm it. Each kept table
-    records the locale it was written in, so its Match and File columns are found on a later turn in another language. A
-    model's pattern is compiled once, at most 500 characters, and matched on the `regex` engine within one
-    `PATTERN_SECONDS` budget per call, in a worker thread. `ToolLoop.run_function_step` passes the run context to spec
-    tools for it. ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`. `read_extracted_table_rows`, in the
-    same spec, hands the model the rows of a kept table as numbered CSV pages (`TablePage`; only the columns and rows it
-    asks for, row numbers as in the stored table) for questions about what the rows say, and every page names the rows
-    it covers and where the next one starts, plus the starts of up to five following pages that fit the answer's budget,
-    to be read side by side in one round. An aggregation result names the conditions it counted (values cut), so counts
-    made one call per condition keep their labels. A page stays under `PAGE_SHARE_OF_RESULT` of the loop's
-    `max_result_tokens`, and one answer reads at most `TURN_SHARE_OF_INPUT` of `ConversationFields.input_budget`
-    (`TableReadingBudget`, counted in the run context in one step, since pages of one round are read side by side); past
-    it the tool names the rows left, because more rows would make the loop condense earlier pages and the answer would
-    no longer know what it covered. `AggregatableTables.keep` returns the tools the run may call on the table, each
-    disabled on its own: the two table tools and the sandbox's `run_command` (Code Interpreter on), and
-    `RecordsToolResult` points the model at exactly those. `SandboxWorkspace.prepare` places every kept table of the
-    conversation in its sandbox folder as the stored CSV, beside the attached files, once each (recorded as
-    `extracted-table:{id}` in `ConversationAttachments`' record); a table that expired is left out. ADR
-    `2026_12_17_table_content_read_in_pages_within_one_answers_budget`. `RecordSelectionTools`
-    (`select_knowledge_documents`) previews a selection with its estimate; `KnowledgeExtractionAgent` re-resolves its
-    last valid call. Tables are wrapped in core's `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the
-    pipe and the API on the way in) replaces earlier ones with a line.
+    types, attributes and document condition from its words and reads every document in scope at the places it names.
+    The request is the calling model's words, so whether a date folder that repeats the period stays is judged on the
+    user's own words (`UserText.in_run`: the user turns of `RunToolLoopEvent.history` and what the user typed into a
+    form of this run, never the parts it showed as understood; `user_text` of `WholeScopeRequest.read`; the KEA passes
+    none, its history holds the user's own words). An unreadable request, one without columns, or places that hold
+    nothing go back to the model as the result. Unless the run asks, `ExtractionCallReading.extraction` extracts it as
+    read with `UnderstoodRequest.text` as the first notice of the summary. Where it asks, `ExtractionCallForm` (the
+    call, its scope, the `reading` and the user's words, kept in the run) returns an `ExtractionCallFormRequestEvent` (a
+    core `HumanInTheLoopQuestionsRequestEvent`) with the KEA's four parts from `ExtractionRequestParts`: Location (the
+    scope's collections, when several, and largest folders as the hint, `ExtractionForm.places`), Document Condition
+    with the period in words, Filter Condition and Values to extract; no keywords, which only order the documents.
+    `answer_extraction_form_step` applies the answer with the KEA's `ExtractionRequestAnswers`
+    (`ExtractionCallReading.answered`): an option or a typed yes needs no model; anything written is read once more
+    after the form and extracted without a second one. That second reading loses the date folders that repeat its own
+    period or the one understood before the form, when the dialog kept the Location and for every typed reply, since the
+    conversation before the form is the model's request; a Location written into the dialog is read as written. A no
+    returns `form.declined` as the tool result, a reply that is no table request `form.rewritten`, and a new call is
+    asked again. When the user corrected or dropped a part, the changed table (`UnderstoodRequest.changed`: the call's
+    request as its name, what the user typed, the parts as understood, and that the rest of the message stays) is noted
+    with `RequestChanges` and the loop adds it to the user's own message, since a model told only in the result
+    (`CHANGED_IN_FORM`, still there for later turns) went on with the message as first written. `confirm_sample=true`
+    skips the form. Then the same steps run; the user sees the preview from the result event itself (the pipe pins it as
+    a block and attaches the CSV, the API's `ChatService` turns it into answer text with a download link) and the model
+    reads the summary and the first rows. The event's `sums` give the sum of every column holding only numbers over all
+    rows (`ExtractionColumnSums`). `RecordsToolResult` gives them only to a model with neither
+    `aggregate_extracted_table` nor the code sandbox, for questions about every row: one that can compute quoted the sum
+    over all contracts, expired ones included, as the total of the current ones. A model that can compute is told that
+    no total has been computed yet, and `aggregate_extracted_table` says when its figures cover the whole table because
+    no conditions were given. Where the rows hold several currencies or units it is told so, by the event's
+    `unit_columns`: the first rows can all be in CHF, and a model then added the EUR rows to them. No figure comes from
+    the first rows: those are all the model sees of the table. The sums are the model's alone, never part of the summary
+    a person reads, since a sum of a year or an id column reads as a figure there. Where the rows hold several
+    currencies or units (`TableUnitColumns`, by column name or values), the sums and every figure of
+    `aggregate_extracted_table` are given per currency or unit, never added up, each amount by its own unit column (net,
+    VAT and gross with a currency each come in a table each), a price also by the currency when its own column holds
+    units, and one whose name states its currency ("Betrag CHF") by none; the spellings of one (CHF, Fr., Franken; Stk.,
+    Stück) count as one (`TableUnitColumns.canonical`), in groups and `equals` conditions on such a column too, never on
+    other text (the canton FR is no CHF). A sample has no sums. `ExtractedTableTools` (`aggregate_extracted_table`,
+    offered with the knowledge documents or the agent tools, `ExtractedTableTools.offered_for`) computes counts, sums,
+    minimums, maximums and averages over the stored CSV, filtered by conditions and per group, in code
+    (`TableAggregation`), so a follow-up question needs no new extraction and no figure comes from the model. The tables
+    it reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest
+    five, added in one step with core's `BaseContext.update`, since several extractions of one turn finish side by
+    side), and only where the run may call the tool (`ToolAvailability`: declared, not disabled, toggle on), whose id
+    the result then names. A kept table is marked a sample whenever it is one (`RecordsExtractedEvent.sample`), above
+    the profile's ceiling too, where no one can confirm it. Each kept table records the locale it was written in, so its
+    Match and File columns are found on a later turn in another language. A model's pattern is compiled once, at most
+    500 characters, and matched on the `regex` engine within one `PATTERN_SECONDS` budget per call, in a worker thread.
+    `ToolLoop.run_function_step` passes the run context to spec tools for it. ADR
+    `2026_12_14_figures_over_extracted_tables_computed_by_code`. `read_extracted_table_rows`, in the same spec, hands
+    the model the rows of a kept table as numbered CSV pages (`TablePage`; only the columns and rows it asks for, row
+    numbers as in the stored table) for questions about what the rows say, and every page names the rows it covers and
+    where the next one starts, plus the starts of up to five following pages that fit the answer's budget, to be read
+    side by side in one round. An aggregation result names the conditions it counted (values cut), so counts made one
+    call per condition keep their labels. A page stays under `PAGE_SHARE_OF_RESULT` of the loop's `max_result_tokens`,
+    and one answer reads at most `TURN_SHARE_OF_INPUT` of `ConversationFields.input_budget` (`TableReadingBudget`,
+    counted in the run context in one step, since pages of one round are read side by side); past it the tool names the
+    rows left, because more rows would make the loop condense earlier pages and the answer would no longer know what it
+    covered. `AggregatableTables.keep` returns the tools the run may call on the table, each disabled on its own: the
+    two table tools and the sandbox's `run_command` (Code Interpreter on), and `RecordsToolResult` points the model at
+    exactly those. `SandboxWorkspace.prepare` places every kept table of the conversation in its sandbox folder as the
+    stored CSV, beside the attached files, once each (recorded as `extracted-table:{id}` in `ConversationAttachments`'
+    record); a table that expired is left out. ADR `2026_12_17_table_content_read_in_pages_within_one_answers_budget`.
+    `RecordSelectionTools` (`select_knowledge_documents`) previews a selection with its estimate; with
+    `period_start`/`period_end` it counts after the period, names the left-out paths and widens repeated date folders
+    like the listing, except with `knowledge_documents.discovery`, whose entries are extracted as passed.
+    `KnowledgeExtractionAgent` re-resolves its last valid call and applies the confirmed period, never the call's.
+    Tables are wrapped in core's `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the pipe and the API on
+    the way in) replaces earlier ones with a line.
 
 Every stage is an event: `ToolEvent` per call (with the localized `label`) and `ToolCallsDecidedEvent` (decide),
 `ToolApprovalRequestEvent` / `ToolApprovalResponseEvent` (a yes/no confirmation in the chat), `ToolCallApprovedEvent`,
 `ToolResultEvent` (the pipe puts it into the tool's collapsible block), `ToolLoopIterationEvent` per round and
 `ToolLoopStatusEvent` while gathering decides. The loop's state travels on those events (`ToolLoopState`, carrying the
 set's name as `loop`), never in the run context, and the join fires once per iteration of its loop, because the
-dispatcher re-triggers a step for every event of a type it takes as a list. Several sets may run one after another in a
-run; a step consuming `ToolLoop.Finished` tells them apart by `finished.loop`. Chat clients send earlier answers as text
-only, so the calls and results behind each answer are kept per thread (`EarlierToolTurns` in `ThreadContext`, keyed by
-the question and how often it was asked, the last five; an answer without tools drops its entry) and put back in front
-of that answer when the loop starts on a later turn; without them a model asked again about an attached file answers
-from its earlier wording instead of reading it. Approval policies: never, every call, once per run, once per
-conversation (remembered per tool and, in the thread context, per user, so a shared thread's members each approve; a
-call let through by a remembered approval records that user as `approved_by`); `approve_every_call` never lets one carry
-over. `gate_step` keeps each request in the run context (`PendingToolApprovals`, by request id) and `approval_step`
-takes it back out, so only the stored request runs, once, never the copy the client returns. A run asks one approval at
-a time (`PendingToolApprovals.queue` / `next_to_ask`, a `set_if_absent` turn key): chat streams end at the first HITL
-request and only see later events, so a second request published beside it was never shown and the run waited forever.
-The rest wait in the run context, oldest first; `approval_step` asks the next after each answer, re-checking its policy
-so a just-remembered approval lets it run unasked and a just-declined tool is declined unasked. `approval_step` also
-requires `responded_by` (stamped by the distributor) to be the run's user, and re-checks `ToolAvailability` (declared,
-not disabled, toggle on), as `gate_step` does. A tool the profile disables is never built
-(`ToolSet.function_tools(context, config)`). `run_command`, `send_process_input`, `write_file` and
-`replace_file_content` default to `EVERY_CALL`; the approval picker labels tools by their non-`never` default. At the
-limits the model answers without tools and a fixed notice says it stopped early. The answering turn streams
-(`EventDisplayer.display_llm_stream(..., tools=...)`); text streamed before a tool call moves into a collapsed thought.
-Results are capped only by `max_result_tokens`. When the conversation and the tool schemas outgrow
-`ConversationFields.input_budget`, `start_step`/`join_step` set `ToolLoopState.needs_condensing`, and `condense_step`
-(precondition `outgrew_the_prompt`; `decide_step` waits on `fits_the_prompt`) runs `ToolLoopCondenser` with the task
-model: earlier results summarised in place (every tool call keeps its answer), then the turns before the request as one
-summary, the oldest results dropped only as a last resort; the request and the latest round are never touched, and
-`ToolLoopCondensedEvent` shows it. The loop also condenses when its serialized state passes `STATE_BYTES` (600,000;
-`ToolLoopCondenser.oversized`), because every iteration's event carries the whole state and NATS refuses an event above
-its payload limit silently; then the oldest results are dropped until it fits. A gathering loop whose blueprint reads
-the calls themselves passes `hands_back_results=False`, so `gathered` stays empty (the Knowledge Extraction Agent).
-Examples: `playground/minimal_workflow/tool_loop_workflow/`, `playground/minimal_workflow/agent_tools_workflow/` and
-`UniversalAgent`. ADR `2026_09_28_capabilities_and_the_conversational_spine`, amendment 2026-09-30.
+dispatcher re-triggers a step for every event of a type it takes as a list. What the user changed about the request
+while a call asked them (a form) is noted per call in the run context (`RequestChanges`), apart from the words the user
+typed (`RequestChange.user_words`), and `join_step` adds it to the end of the user's last message in the state, never as
+a message of its own: `EarlierToolTurns.keep` and the condenser take the last user message as the start of the question.
+Several sets may run one after another in a run; a step consuming `ToolLoop.Finished` tells them apart by
+`finished.loop`. Chat clients send earlier answers as text only, so the calls and results behind each answer are kept
+per thread (`EarlierToolTurns` in `ThreadContext`, keyed by the question and how often it was asked, the last five; an
+answer without tools drops its entry) and put back in front of that answer when the loop starts on a later turn; without
+them a model asked again about an attached file answers from its earlier wording instead of reading it. Approval
+policies: never, every call, once per run, once per conversation (remembered per tool and, in the thread context, per
+user, so a shared thread's members each approve; a call let through by a remembered approval records that user as
+`approved_by`); `approve_every_call` never lets one carry over. `gate_step` keeps each request in the run context
+(`PendingToolApprovals`, by request id) and `approval_step` takes it back out, so only the stored request runs, once,
+never the copy the client returns. A run asks one approval at a time (`PendingToolApprovals.queue` / `next_to_ask`, a
+`set_if_absent` turn key): chat streams end at the first HITL request and only see later events, so a second request
+published beside it was never shown and the run waited forever. The rest wait in the run context, oldest first;
+`approval_step` asks the next after each answer, re-checking its policy so a just-remembered approval lets it run
+unasked and a just-declined tool is declined unasked. `approval_step` also requires `responded_by` (stamped by the
+distributor) to be the run's user, and re-checks `ToolAvailability` (declared, not disabled, toggle on), as `gate_step`
+does. A tool the profile disables is never built (`ToolSet.function_tools(context, config)`). `run_command`,
+`send_process_input`, `write_file` and `replace_file_content` default to `EVERY_CALL`; the approval picker labels tools
+by their non-`never` default. At the limits the model answers without tools and a fixed notice says it stopped early.
+The answering turn streams (`EventDisplayer.display_llm_stream(..., tools=...)`); text streamed before a tool call moves
+into a collapsed thought. Results are capped only by `max_result_tokens`. When the conversation and the tool schemas
+outgrow `ConversationFields.input_budget`, `start_step`/`join_step` set `ToolLoopState.needs_condensing`, and
+`condense_step` (precondition `outgrew_the_prompt`; `decide_step` waits on `fits_the_prompt`) runs `ToolLoopCondenser`
+with the task model: earlier results summarised in place (every tool call keeps its answer), then the turns before the
+request as one summary, the oldest results dropped only as a last resort; the request and the latest round are never
+touched, and `ToolLoopCondensedEvent` shows it. The loop also condenses when its serialized state passes `STATE_BYTES`
+(600,000; `ToolLoopCondenser.oversized`), because every iteration's event carries the whole state and NATS refuses an
+event above its payload limit silently; then the oldest results are dropped until it fits. A gathering loop whose
+blueprint reads the calls themselves passes `hands_back_results=False`, so `gathered` stays empty (the Knowledge
+Extraction Agent). Examples: `playground/minimal_workflow/tool_loop_workflow/`,
+`playground/minimal_workflow/agent_tools_workflow/` and `UniversalAgent`. ADR
+`2026_09_28_capabilities_and_the_conversational_spine`, amendment 2026-09-30.
 
 **Inline citations**: every document an agent hands the model carries a short stable id (`CitationId` in core: `s` + six
 hex digits, from the node's document id: the knowledge document, or the attached file's upload id) on its
@@ -1039,7 +1077,7 @@ unterminated JSON. `ResilientOpenAILike` then retries the identical request, whi
 | **MemoryWriterAgent**                | System agent: async user-memory persistence (issue #1179)    | Non-discoverable; triggered by `MemoryStorageRequestedEvent` from every RAG/ExpertRAG run that stores user memory — the only storage mode since ADR `2026_09_11_async_user_memory_storage_as_the_only_mode`, which is why those blueprints no longer announce `StoreUserMemoryEvent` and why the writer is a hard runtime dependency of theirs. Rebuilds the origin agent's `AgentMemory` and writes off the chat critical path. The origin's extraction model travels on the start event as `origin_memory_llm` (issue #1590) — the writer has no config of its own, so without it every delegated write would silently fall back to the platform default                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **ImapAgent**                        | Non-conversational IMAP mail agent (read/move + draft-reply) | Two independent, programmatically-started chains: **read/move** (`ReadMailStartEvent` → list unread → fetch the oldest message with S3-stored attachments → optionally move to the processed folder, creating that folder if it does not exist) and **draft** (`DraftMailStartEvent` → draft LLM replies for a batch of the oldest not-yet-drafted messages, `APPEND` to drafts, flag the source). Both chains order candidates oldest-sent-first before applying their limit (server `SORT DATE`, else client-side). Read-only IMAP (`BODY.PEEK`, source stays unread), at-least-once (append before flag), never sends. Grouped `ImapClientConfig`/`DraftEmailSettings` config in `packages/core/imap/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | **EmailClassificationAgent** (`ee/`) | Non-conversational mailbox triage (issue #1637)              | Files every unread message into the folder for its category. Categories are a `MailCategory` repeater (name, folder, description) — the description is what the model classifies on. The model returns an *index* into the configured list, never a folder name, which is what contains prompt injection from untrusted mail. One route to the configured fallback folder: the model explicitly answering "none fit" (a self-reported confidence score was measured and removed — see the ADR). Filing is the dedup — every message leaves the inbox, so a re-run is a no-op and a half-failed batch is safe. One looping step (runtime-variable count), connection closed across the LLM calls. Never sends. **Schedulable** (issue #1638): the entry step accepts `ClassifyMailStartEvent \| CronStartEvent`, which is the whole opt-in — the `cron` field the scheduler reads lives on the `AgentConfig` base and is injected by `AgentRunner`, not declared here. Because scheduling makes overlapping runs reachable, a `MailboxRunLease` (`imap/mailbox_run_lease.py`, Redis `SET NX EX`; renew and release are Lua so the holder check and the write are one round trip) lets one run at a time hold a profile's mailbox — filing is only the dedup *between* runs, and mail stays unread until it moves. The work runs under `lease.heartbeat(...)`, which renews for as long as its body does anything, so the TTL bounds crash recovery rather than run length; per-phase renewal was not enough, since the batch fetch and the filing pass have no per-item hook. A lost lease raises `MailboxLeaseLostError` *before* filing — the only phase that mutates the mailbox. Released by whichever step returns the terminal `StopEvent`. **Drafts replies per category** (issue #1639): `MailCategory.draft_reply` opts a category in, and `draft_replies_step` (which replaced `finish_classification_step` — two steps on one event would both fire) appends a threaded draft per opted-in message; `finish_drafting_step` is the other terminal step. It reads each message back from the S3 archive rather than IMAP, because the UID died with the `MOVE` and a body has no business on a persisted event; filing, not a flag, is the dedup. Attachment text is optional (`include_attachments`), read through core's `DocumentExtractor`, which routes via `DocumentLoaderSelector` (PDF/image → MinerU, Office → MarkItDown, `.eml` → `EmlLoader`) and is asked `can_extract` first so an unreadable type costs no S3 fetch, floored at `min_attachment_bytes` so signature logos cost nothing, and a textless image is reported in the prompt's inventory rather than dropped. `DraftPromptBuilder` fits the prompt to `number_of_input_tokens`, sacrificing attachment extracts before trimming the body. **Bounded and isolated per message**: both prompts trim untrusted mail to a token budget (`TokenBudget` in `imap/token_budget.py`, shared by `DraftPromptBuilder` and `MailClassifier`) and cap the subject at `MAX_SUBJECT_CHARACTERS`, which lives in `packages/core/imap/mail_parser.py` beside the parser that enforces it, because the subject sits in the part neither trims. `MailClassifier.classify` and `ReplyDrafting._compose_one` never raise: a message that cannot be classified gets `ClassificationOutcome.FAILED` and is filed into `failure_folder`, and one that cannot be drafted is skipped. Both matter because filing is the only dedup — a raise before filing leaves the message unread, and `list_unread` re-selects it oldest-first on every run forever, blocking every message behind it. `MailTriageValidator.validate` now constructs the `DraftPromptBuilder` up front, so a budget too small to work fails before the batch is classified and filed rather than after. **Grounds drafts in the profile's knowledge agent** (issue #1720): `knowledge_delegation` supplies the agent that can answer from documents — `request_grounded_drafts_step` fans out one `RAGStartEvent` per drafted message via `AgentInTheLoop`, and with no knowledge agent the messages keep the local LLM path. `MailCategory.knowledge_namespaces` is a nullable `KnowledgeCollectionSelector` whose options are the collections the chosen RAG agent is itself configured for (a collection outside that set is dropped by `narrow_retrievers` and answers from nothing, which is why the picker is sourced from the agent and not from the catalogue). Left off (the toggle reads "Select Knowledge Collections", via the element's `toggle_label`/`toggle_help`), that category is answered from every collection the RAG agent retrieves from (an empty `selected_namespaces`); turned on, from the pairs it names and no others, several per database included. The pre-pair shape (`knowledge_databases` plus a per-category `knowledge_namespace` string) is carried over once, at API startup, by `PrePairKnowledgeCollectionMigration`, which also deletes the old keys — read at runtime they narrowed a category an admin had switched to every collection back to its old one (aihub-core-private#299), because the edit form round-trips keys it does not render. A category holding `knowledge_namespaces` at all, `null` included, is the admin's choice and is never carried over. Each delegated run is framed in the message's own language: `MailLanguageDetector` (`imap/mail_language_detector.py`) asks the drafting model for a one-token label, and a detected language both sets the delegated `locale` and leads the drafting prompt with a reply-language directive — the locale alone changed nothing against a one-language drafting prompt, and the directive must sit in the system prompt, since in the user message it leaked into the condensed search query. An undetectable language keeps the prompt as written and the run locale. `KnowledgeCollectionValidator` still fails the run up front on a collection the catalogue no longer holds. Both paths converge on one `MailBatchDraftedEvent` in `collect_and_draft_step` so `finish_drafting_step` stays the single terminal step. The join is the engine's runtime-variable one — a `list[AgentInTheLoop.response \| AgentInTheLoop.exception]` parameter plus a precondition counting *distinct* `request_event_id`s with `>=` (never `==`: at-least-once delivery can overshoot, and `FixedList` needs a compile-time N). Every outcome yields a draft — `RAGFailureStopEvent` gets `no_information_draft`, an AITL exception gets `grounding_failed_draft` — because filing is the only dedup and a message with no draft would sit in neither state. Each delegation has `timeout_seconds` (`grounding_timeout_seconds`), and an `AgentInTheLoop.timeout` gets the failure draft too. `MailboxRunLease.reacquire` takes a lapsed-but-free lease back before appending, because the unbounded delegation window has no step body to heartbeat from and the mail is already filed by then. |
-| **JiraAgent**                        | Answers from the live tickets of its Jira projects (igs#28)  | Chat blueprint on `Conversation` only, with no meta-question gate (`contextualize` without the message). `write_query_step`: the model writes a JQL condition (`JiraQueryWriter`, structured `JqlReading`, `max_query_attempts`), which core validates alone and then combined with the projects and the admin's `mandatory_filter` (`JiraSearchSession.check`); Jira's text goes back to the model, never the chat, and a version or ticket key the user named that does not exist ends the turn (`unknown_value`) instead of being swapped or dropped (a version lying only inside a longer existing one, "1.0" in "1.0.3", is the model's and corrected, `JiraUnknownValue.named_in`; one the projects lack that a clause selects by is sent back even after Jira accepted it, `missing_selected_versions`, and ends the turn as `unknown_value` when the model keeps writing it). The query model reads each project's Jira name and listed issue types (`JiraSearchSession.project_details`); a project word that is a word of a permitted project's name ("aihub-core" for GHC "GitHub aihub-core (import)") is corrected once per clause to its keys, a negated clause keeps its negation, and any other project the user named ends the turn (`JiraUnknownValue`); in a profile with several projects, a request naming some of them must be restricted to them by one top-level `project in (…)` (`JiraUnknownValue.restricts_to`), and a word or restriction the model never fixes ends with `invalid_query`. A rejected issue-type value may be replaced with a listed type, a rejected status, label or component clause only removed. What the corrections did to a value the user named is said in code, not left to the model: `JiraUnknownValue.rejected_values` reads Jira's English "does not exist" sentences (never versions, projects or ticket keys), the writer keeps the values the user named (`JiraRejectedValue.named_in`), and on acceptance each becomes a `JiraQueryNote` on `JiraQueryWrittenEvent.notes` (clause dropped, exclusion dropped, narrowed, replaced, moved to a text search, read as a project, field unknown), plus one per project word read and one for issue types the request does not name (`JiraIssueTypeReading`). Each note is a fixed localized sentence shown as a `query_reading` notice beside the answer, and beside the `no_matches`, `too_many_results` and `selection_too_large` refusals only (`JiraErrorReply.with_notes`), kept on the stop event's `notes` for a calling agent (`JiraNotices`, `JiraAgentReply.answered`), and an English fact in the answer prompt; a JSON-schema caller gets the notices too. The framing carries the counts by type and by status (`JiraTicketBlock.counts`) and still asks the model to disclose what the code cannot see; when the condition selects two or more fix versions the tickets carry (`JiraUnknownValue.named_versions`), the block is grouped by fix version, then type. A request about comments, attachments, change history, reporter or assignee gets a `fields_not_read` notice (`JiraUnreadFields`). `answer_step` reads every matching ticket (`capped_jira()`, `max_tickets`), and puts them all in the leading system message (`JiraTicketBlock`) or refuses the turn (`JiraTicketBudget`: `selection_too_large`, `item_too_large`); the history gives way first (`NewestTurns`). The answer is held to `max_answer_tokens`, and a `length` stop gets an `answer_cut_short` notice; the streamed and stored answer is the model's text alone. With a response schema, a `length` stop with text that does not validate against it is refused as `selection_too_large` instead (`json_cut_short`), its query notes shown as notices like any noted refusal, since the schema correction could close the JSON early and leave tickets out; whole JSON only padded up to the limit is passed on, and a JSON answer gets no `answer_cut_short` notice. Without a schema, a `length` stop with no text (blank space counts as none) is refused as `selection_too_large` (`answer_cut_short_empty`), not handed on blank. Every outcome without an answer is a `RefusalStopEvent` with its `RefusalReason` (`JiraErrorReply`). Templates: Release Notes, Ticket Quality Review, Ticket Questions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| **JiraAgent**                        | Answers from the live tickets of its Jira projects (igs#28)  | Chat blueprint on `Conversation` only, with no meta-question gate (`contextualize` without the message). `write_query_step`: the model writes a JQL condition (`JiraQueryWriter`, structured `JqlReading`, `max_query_attempts`), which core validates alone and then combined with the projects and the admin's `mandatory_filter` (`JiraSearchSession.check`); Jira's text goes back to the model, never the chat, and a version or ticket key the user named that does not exist ends the turn (`unknown_value`) instead of being swapped or dropped (a version lying only inside a longer existing one, "1.0" in "1.0.3", is the model's and corrected, `JiraUnknownValue.named_in`; one the projects lack that a clause selects by is sent back even after Jira accepted it, `missing_selected_versions`, and ends the turn as `unknown_value` when the model keeps writing it). A request that names no version searches the tickets' text for single words in its language, English and German (`prompt.query_rules`); an empty result names those words (`JiraUnknownValue.searched_words`). The query model reads each project's Jira name and listed issue types (`JiraSearchSession.project_details`); a project word that is a word of a permitted project's name ("aihub-core" for GHC "GitHub aihub-core (import)") is corrected once per clause to its keys, a negated clause keeps its negation, and any other project the user named ends the turn (`JiraUnknownValue`); in a profile with several projects, a request naming some of them must be restricted to them by one top-level `project in (…)` (`JiraUnknownValue.restricts_to`), and a word or restriction the model never fixes ends with `invalid_query`. A rejected issue-type value may be replaced with a listed type, a rejected status, label or component clause only removed. What the corrections did to a value the user named is said in code, not left to the model: `JiraUnknownValue.rejected_values` reads Jira's English "does not exist" sentences (never versions, projects or ticket keys), the writer keeps the values the user named (`JiraRejectedValue.named_in`), and on acceptance each becomes a `JiraQueryNote` on `JiraQueryWrittenEvent.notes` (clause dropped, exclusion dropped, narrowed, replaced, moved to a text search, read as a project, field unknown), plus one per project word read and one for issue types the request does not name (`JiraIssueTypeReading`). Each note is a fixed localized sentence shown as a `query_reading` notice beside the answer, and beside the `no_matches`, `too_many_results` and `selection_too_large` refusals only (`JiraErrorReply.with_notes`), kept on the stop event's `notes` for a calling agent (`JiraNotices`, `JiraAgentReply.answered`), and an English fact in the answer prompt; a JSON-schema caller gets the notices too. The framing carries the counts by type and by status (`JiraTicketBlock.counts`) and still asks the model to disclose what the code cannot see; a ticket Jira's status category says is not done (`JiraTicket.done`, never the status name) is marked `done="no"`, and only then one framing sentence (`_NOT_DONE`) forbids presenting it as delivered; when the condition selects two or more fix versions the tickets carry (`JiraUnknownValue.named_versions`), the block is grouped by fix version, then type. A request about comments, attachments, change history, reporter or assignee gets a `fields_not_read` notice (`JiraUnreadFields`). `answer_step` reads every matching ticket (`capped_jira()`, `max_tickets`), and puts them all in the leading system message (`JiraTicketBlock`) or refuses the turn (`JiraTicketBudget`: `selection_too_large`, `item_too_large`); the history gives way first (`NewestTurns`). The answer is held to `max_answer_tokens`, and a `length` stop gets an `answer_cut_short` notice; the streamed and stored answer is the model's text alone. With a response schema, a `length` stop with text that does not validate against it is refused as `selection_too_large` instead (`json_cut_short`), its query notes shown as notices like any noted refusal, since the schema correction could close the JSON early and leave tickets out; whole JSON only padded up to the limit is passed on, and a JSON answer gets no `answer_cut_short` notice. Without a schema, a `length` stop with no text (blank space counts as none) is refused as `selection_too_large` (`answer_cut_short_empty`), not handed on blank. Every outcome without an answer is a `RefusalStopEvent` with its `RefusalReason` (`JiraErrorReply`). Templates: Release Notes, Ticket Quality Review, Ticket Questions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 Each agent has: `agents/{snake_name}/` (implementation), `app/{snake_name}/main.py` (entry point),
 `agents/{snake_name}/tests/` (BDD tests). The agents marked `ee/` are enterprise agents: they live in the `ee/` package

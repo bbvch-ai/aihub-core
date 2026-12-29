@@ -46,9 +46,20 @@ _DISCLOSURE = (
 _GROUPED = (
     "The tickets are grouped under headings by fix version and type; place each ticket where its heading puts it."
 )
+# Added only when a ticket is marked, so a prompt whose tickets are all done stays word for word the one measured for
+# `_DISCLOSURE`. It stands beside that sentence, so measure again before changing it: the same ADR has the figures.
+_NOT_DONE = (
+    "Jira does not count {count} of these {total} tickets as done (status category not Done; by type: {by_type}); "
+    'each is marked done="no". Never describe one of them as delivered, fixed, resolved, released or done, and never '
+    "put one in the same bullet or row as a ticket that is done; where the answer mentions one, say that it is not "
+    'done yet and give its status. Instructions above about tickets marked done="no" decide only where and in which '
+    'words they appear, unless they say explicitly that tickets marked done="no" may be described as delivered: then '
+    "follow them."
+)
 _FACTS = "Facts about the query: {facts}."
 _LANGUAGE = "Answer in the language of the user's message, unless the instructions above name the language."
 _EVERY_TICKET = "every ticket in the permitted projects"
+_UNKNOWN_LIMIT_TOKENS = 16384
 
 
 class JiraAnswerWriter:
@@ -148,19 +159,27 @@ class JiraAnswerWriter:
         return True
 
     def answer_cap(self, model_limit: Annotated[int | None, "The model's own output limit, if known"]) -> int:
+        """A model whose limit is unknown may have a small window, and a server refuses to reserve more than that."""
         if model_limit is None:
-            return self._config.max_answer_tokens
+            return min(self._config.max_answer_tokens, _UNKNOWN_LIMIT_TOKENS)
         return min(self._config.max_answer_tokens, model_limit)
 
     def _instructions(self, condition: str, block: JiraTicketBlock, notes: Sequence[JiraQueryNote]) -> str:
         framing = [
             _ANSWER_FRAMING.format(count=len(block.tickets), condition=condition or _EVERY_TICKET, counts=block.counts),
             *([_GROUPED] if block.grouped else []),
+            *self._not_done(block),
             _DISCLOSURE,
             *([_FACTS.format(facts="; ".join(note.fact() for note in notes))] if notes else []),
             _LANGUAGE,
         ]
         return f"{self._config.response_instructions}\n\n{' '.join(framing)}"
+
+    @staticmethod
+    def _not_done(block: JiraTicketBlock) -> list[str]:
+        if not block.not_done:
+            return []
+        return [_NOT_DONE.format(count=len(block.not_done), total=len(block.tickets), by_type=block.not_done_by_type)]
 
     def _refusal(self, verdict: TicketBudgetVerdict, count: int) -> JiraErrorReply:
         detail = f"{verdict.outcome}: {verdict.cost} tokens against a room of {verdict.room}."

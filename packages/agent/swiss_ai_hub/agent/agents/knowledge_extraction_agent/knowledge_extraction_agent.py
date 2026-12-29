@@ -17,7 +17,6 @@ from swiss_ai_hub.agent.agents.knowledge_extraction_agent.chat_request import Ch
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.discovery_prompt import DiscoveryPrompt
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_answer import ExtractionAnswer
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_notices import ExtractionNotices
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answers import ExtractionRequestAnswers
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form import ExtractionRequestForm
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form_request_event import (
     ExtractionRequestFormRequestEvent,
@@ -38,7 +37,9 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_tool
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_confirmation import ExtractionConfirmation
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import ExtractionForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answers import ExtractionRequestAnswers
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
 from swiss_ai_hub.agent.capabilities.record_extraction.profile_boundary import ProfileBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction import RecordExtraction
 from swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools import RecordSelectionTools
@@ -206,7 +207,9 @@ class KnowledgeExtractionAgent(Agent):
         reading: ExtractionRequestAnswer | None = answers.reading
         listing = await WholeScopeRequest.listing(scope)
         if answers.correction is not None:
-            history = ExtractionRequestForm.answered(ctx.history, response.request_event.question, answers.correction)
+            history = ExtractionRequestReading.with_answer(
+                ctx.history, response.request_event.question, answers.correction
+            )
             reread = await ChatRequest.read(
                 history,
                 scope,

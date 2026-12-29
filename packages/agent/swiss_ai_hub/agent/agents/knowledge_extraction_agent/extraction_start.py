@@ -13,6 +13,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
 from swiss_ai_hub.agent.capabilities.record_extraction.profile_boundary import ProfileBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.type_boundary import TypeBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request import WholeScopeRequest
@@ -55,7 +56,7 @@ class ExtractionStart:
         await displayer.display_thought(parts)
         if searches:
             asked = question or t("agent.record_extraction.request.understood")
-            answered = ExtractionRequestForm.answered(history, asked, parts)
+            answered = ExtractionRequestReading.with_answer(history, asked, parts)
             loop = tools.run(answered, mode=ToolLoopMode.GATHER, knowledge_references=references)
             return loop.model_copy(update={"hands_back_results": False})
         notices = [

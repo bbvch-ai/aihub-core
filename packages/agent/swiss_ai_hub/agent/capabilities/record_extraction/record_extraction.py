@@ -17,14 +17,15 @@ from swiss_ai_hub.core.events.agent import (
 )
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
-    KnowledgeDocumentListing,
-    KnowledgeDocumentReader,
     KnowledgeDocumentSelection,
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.capability import Capability
+from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
+    KnowledgeDocumentRunScope,
+)
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_scope import KnowledgeDocumentScope
 from swiss_ai_hub.agent.capabilities.record_extraction.aggregatable_tables import AggregatableTables
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extracted_event import DocumentExtractedEvent
@@ -33,10 +34,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_extraction_reque
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.document_record_extraction import DocumentRecordExtraction
 from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_request import ExtractRecordsRequest
-from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_tool_arguments import (
-    ExtractRecordsToolArguments,
-)
-from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form import REWRITTEN_KEY, ExtractionCallForm
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form import ExtractionCallForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_request_event import (
     ExtractionCallFormRequestEvent,
 )
@@ -45,16 +43,20 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_resp
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_reading import ExtractionCallReading
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_confirmation import ExtractionConfirmation
-from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import ExtractionForm
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import FORM, ExtractionForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_planner import ExtractionPlanner
-from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answers import ExtractionRequestAnswers
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_table import ExtractionTable
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import RecordsToolResult
+from swiss_ai_hub.agent.capabilities.record_extraction.understood_request import UnderstoodRequest
 from swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request import WholeScopeRequest
+from swiss_ai_hub.agent.capabilities.tool_loop.request_change import RequestChange
+from swiss_ai_hub.agent.capabilities.tool_loop.request_changes import RequestChanges
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
+from swiss_ai_hub.agent.capabilities.tool_loop.user_text import UserText
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
@@ -253,7 +255,7 @@ class RecordExtraction(Capability):
     ) -> ExtractRecordsEvent | ToolResultEvent | ExtractionCallFormRequestEvent:
         """The model chose to extract: its request in words is read like the Knowledge Extraction Agent's message, over
         the collections of this run, and extracted as read. Where the profile asks, a new extraction is asked back in
-        the request form first, unless it is the one the user's typed answer asked for."""
+        the request form first."""
         scope = await asyncio.to_thread(KnowledgeDocumentScope.of, tool, request.knowledge_references, access, t.locale)
         try:
             arguments = ExtractRecordsRequest.model_validate(call.arguments)
@@ -262,29 +264,29 @@ class RecordExtraction(Capability):
                 tool_call_id=call.tool_call_id, name=call.name, content=f"Invalid arguments: {error}", is_error=True
             )
         if arguments.confirm_sample:
-            claimed = await run_context.set_if_absent(_ANSWER_USED_KEY, call.tool_call_id)
-            if not claimed and await run_context.get(_ANSWER_USED_KEY) != call.tool_call_id:
-                return ToolResultEvent(
-                    tool_call_id=call.tool_call_id, name=call.name, content=_ONE_EXTRACTION_PER_ANSWER
-                )
-            event = RecordExtraction.confirm_sample(scope.pairs())
-            return event.model_copy(update={"tool_call_id": call.tool_call_id})
+            return await RecordExtraction._confirmed_sample(call, scope, run_context)
         listing = await WholeScopeRequest.listing(scope)
-        reading = await ExtractionCallReading.read(call, arguments.request, scope, listing, tool, displayer, user, t)
+        user_text = await UserText.in_run(request.history, run_context)
+        reading = await ExtractionCallReading.read(
+            call, arguments.request, scope, listing, tool, displayer, user, t, user_text
+        )
         if isinstance(reading, ToolResultEvent):
             return reading
-        if await run_context.pop(REWRITTEN_KEY) or not await ExtractionConfirmation.asks(tool, run_context):
+        if not await ExtractionConfirmation.asks(tool, run_context):
             return ExtractionCallReading.extraction(call, reading, scope, listing, t)
-        form = ExtractionCallForm(
-            tool_call_id=call.tool_call_id,
-            arguments=ExtractionCallReading.as_arguments(reading),
-            collections=scope.pairs(),
-            restricting_glob=scope.restricting_glob,
-            restricting_types=scope.restricting_types,
-            strict_types=scope.strict_types,
-            reading=reading,
-        )
+        form = ExtractionCallForm(call=call, scope=scope, reading=reading, user_text=user_text)
         return await form.ask(ExtractionForm.places(listing.documents, t), run_context, t)
+
+    @staticmethod
+    async def _confirmed_sample(
+        call: ToolCallApprovedEvent, scope: KnowledgeDocumentRunScope, run_context: RunContext
+    ) -> ExtractRecordsEvent | ToolResultEvent:
+        """The whole selection of the sample, unless another call used up this answer."""
+        claimed = await run_context.set_if_absent(_ANSWER_USED_KEY, call.tool_call_id)
+        if not claimed and await run_context.get(_ANSWER_USED_KEY) != call.tool_call_id:
+            return ExtractionCallReading.result(call, _ONE_EXTRACTION_PER_ANSWER)
+        event = RecordExtraction.confirm_sample(scope.pairs())
+        return event.model_copy(update={"tool_call_id": call.tool_call_id})
 
     @staticmethod
     @step(
@@ -293,52 +295,41 @@ class RecordExtraction(Capability):
         icon="mdi:form-select",
     )
     async def answer_extraction_form_step(
-        agent: Agent, response: ExtractionCallFormResponseEvent, t: LocaleHandler, run_context: RunContext
-    ) -> ExtractRecordsEvent | ToolResultEvent:
-        """Run the extraction the user confirmed or corrected; a decline, or a correction only the model can apply,
-        goes back to the model as the call's result, and the corrected call then runs without a second form."""
-        form = await ExtractionCallForm.pending(response, run_context)
-        listing = await RecordExtraction._listing(form)
-        answered = form.answered(response.response, listing, t)
-        if isinstance(answered, ExtractRecordsToolArguments):
-            return RecordExtraction._called(form.tool_call_id, answered, form.collections, t, form.reading)
-        if not ExtractionForm.is_no(response.response):
-            await run_context.set(REWRITTEN_KEY, True)
-        return ToolResultEvent(tool_call_id=form.tool_call_id, name=EXTRACT_RECORDS_TOOL, content=answered)
-
-    @staticmethod
-    async def _listing(form: ExtractionCallForm) -> KnowledgeDocumentListing:
-        listing = await KnowledgeDocumentReader.list_documents(form.collections)
-        within_glob = listing.matching_glob(form.restricting_glob) if form.restricting_glob else listing
-        return within_glob.of_types(form.restricting_types, form.strict_types)
-
-    @staticmethod
-    def _called(
-        tool_call_id: str,
-        arguments: ExtractRecordsToolArguments,
-        collections: list[BucketNamespacePair],
+        agent: Agent,
+        response: ExtractionCallFormResponseEvent,
+        config: RecordExtractionFields,
+        displayer: EventDisplayer,
         t: LocaleHandler,
-        reading: ExtractionRequestAnswer | None = None,
-    ) -> ExtractRecordsEvent:
-        """The call as the user answered the form, with the period, types and document condition it was read with
-        from its request, each within the profile's condition; the rows are the ones the form was answered with."""
-        selection = arguments.selection
-        rows = arguments.instructions
-        if reading is not None:
-            rows = reading.model_copy(update={"instructions": rows}).bounded_rows(t)
-            selection = selection.model_copy(
-                update={"path_date_range": reading.path_date_range, "metadata_filter": reading.bounded_filter}
-            )
-        event = RecordExtraction.extract(
-            selection,
-            arguments.fields,
-            collections,
-            rows,
-            arguments.row_terms,
-            document_terms=arguments.document_terms,
-            document_condition=reading.bounded_document_condition(t) if reading else None,
+        run_context: RunContext,
+        user: UserIdentity | None = None,
+    ) -> ExtractRecordsEvent | ToolResultEvent:
+        """Run the extraction the user confirmed or corrected, with no second form; a decline, or a reply that is no
+        table request, goes back to the model as the call's result. A changed request is noted for the loop, which
+        adds it to the user's message: the model otherwise goes on with the request as first written. What the user
+        typed is noted on every path, so a folder named there counts as theirs in a later call."""
+        form = await ExtractionCallForm.pending(response, run_context)
+        if ExtractionForm.is_no(response.response):
+            return ExtractionCallReading.result(form.call, t(f"{FORM}.declined"))
+        listing = await WholeScopeRequest.listing(form.scope)
+        reading = await ExtractionCallReading.answered(form, response, listing, config, displayer, user, t)
+        answers = ExtractionRequestAnswers.of(response.response, form.reading, t)
+        if isinstance(reading, ToolResultEvent):
+            if answers.typed:
+                words = RequestChange(user_words=answers.typed)
+                await RequestChanges.note(form.call.tool_call_id, words, run_context)
+            return reading
+        extraction = ExtractionCallReading.extraction(form.call, reading, form.scope, listing, t)
+        if not answers.changes_the_request:
+            return extraction
+        table = ExtractRecordsRequest.model_validate(form.call.arguments).request
+        change = RequestChange(
+            text=UnderstoodRequest.changed(reading, table, answers.typed, t), user_words=answers.typed
         )
-        return event.model_copy(update={"tool_call_id": tool_call_id})
+        await RequestChanges.note(form.call.tool_call_id, change, run_context)
+        if isinstance(extraction, ToolResultEvent):
+            reason = RecordsToolResult.without_table_after_a_change(extraction.content)
+            return extraction.model_copy(update={"content": reason})
+        return extraction
 
     @staticmethod
     @step(
@@ -363,8 +354,10 @@ class RecordExtraction(Capability):
         if extracted.awaiting_confirmation:
             await run_context.set(_ANSWER_USED_KEY, extracted.tool_call_id)
         table_tools = await AggregatableTables.keep(extracted, agent, agent_config, run_context, thread, t.locale)
+        noted = (await RequestChanges.noted(run_context)).get(extracted.tool_call_id)
+        changed = noted is not None and noted.text is not None
         return ToolResultEvent(
             tool_call_id=extracted.tool_call_id or "",
             name=EXTRACT_RECORDS_TOOL,
-            content=RecordsToolResult.content(extracted, table_tools),
+            content=RecordsToolResult.content(extracted, table_tools, changed_in_form=changed),
         )

@@ -58,6 +58,11 @@ def test_each_template_has_instructions_of_its_own():
     assert len({template.response_instructions for template in _TEMPLATES}) == len(_TEMPLATES)
 
 
+def test_every_template_uses_the_model_that_left_out_the_fewest_tickets(template: JiraAgentConfig):
+    """On a real release of 119 tickets, Kimi left out at most one and Gemma 10 or more (ADR 2026_12_17)."""
+    assert template.llm.model_name == "text-generation/Kimi-K2.6"
+
+
 def test_a_long_answer_has_time_to_stream(template: JiraAgentConfig):
     assert template.llm.default_parameter.timeout == 300.0
 
@@ -86,13 +91,36 @@ def test_the_quality_review_selects_tickets_without_judging_them_in_the_query():
     assert "never filter on what the review judges" in review.query_instructions
 
 
+def test_the_quality_review_of_a_version_covers_its_done_tickets():
+    """A request for the tickets of a version, in German or Italian, was read as its open tickets."""
+    [review] = [template for template in _TEMPLATES if template.agent_id == "ticket-quality-review"]
+
+    assert "Add no condition on the status" in review.query_instructions
+
+
+def test_the_quality_review_does_not_take_a_long_description_for_acceptance_criteria():
+    """The review called a ticket with a reproduction log and an analysis fine although it lists no criteria."""
+    [review] = [template for template in _TEMPLATES if template.agent_id == "ticket-quality-review"]
+
+    assert "only when its description lists them as such" in review.response_instructions
+
+
 def test_release_notes_link_every_ticket_a_bullet_covers():
     """The acceptance run checks that merged changes keep the source links of each of their tickets."""
     [release_notes] = [template for template in _TEMPLATES if template.agent_id == "release-notes"]
 
     assert "markdown links to their URLs" in release_notes.response_instructions
     assert "Every ticket is linked in exactly one bullet" in release_notes.response_instructions
+    assert "also one without a visible change" in release_notes.response_instructions
     assert "do not show ticket keys or links" not in release_notes.response_instructions
+
+
+def test_release_notes_keep_tickets_that_are_not_done_in_a_section_of_their_own():
+    [release_notes] = [template for template in _TEMPLATES if template.agent_id == "release-notes"]
+
+    assert 'Tickets marked done="no" go in a last section "Not yet done"' in release_notes.response_instructions
+    assert '"Noch nicht erledigt" in German' in release_notes.response_instructions
+    assert "the bullet and link rules above apply there too" in release_notes.response_instructions
 
 
 def test_the_quality_review_asks_every_ticket_type_for_acceptance_criteria_and_nothing_bug_specific():

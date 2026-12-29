@@ -1,7 +1,7 @@
 from typing import ClassVar
 
-from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from pydantic import ValidationError
+from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.events.agent import (
     ChatFeature,
     SearchWebEvent,
@@ -12,18 +12,19 @@ from swiss_ai_hub.core.events.agent import (
     WebFetchFailure,
     WebSearchedEvent,
 )
-from swiss_ai_hub.core.generative_ai import IngestedNode, combine_nodes_in_order
 from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.capability import Capability
 from swiss_ai_hub.agent.capabilities.requested_features import RequestedFeatures
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.capabilities.web_fetch.fetched_web_page import FetchedWebPage
 from swiss_ai_hub.agent.capabilities.web_fetch.url_extractor import UrlExtractor
 from swiss_ai_hub.agent.capabilities.web_fetch.web_page_fetcher import WebPageFetcher
 from swiss_ai_hub.agent.capabilities.web_search.web_search_arguments import WebSearchArguments
+from swiss_ai_hub.agent.capabilities.web_search.web_search_block import WebSearchBlock
 from swiss_ai_hub.agent.capabilities.web_search.web_search_config import WebSearchConfig
 from swiss_ai_hub.agent.capabilities.web_search.web_search_fields import WebSearchFields
 from swiss_ai_hub.agent.capabilities.web_search.web_search_hit import WebSearchHit
@@ -52,7 +53,7 @@ class WebSearch(Capability):
     and as a tool any agent can offer:
 
     - `search(queries)` is answered with `WebSearchedEvent`: the hits, and one context block with the best hits read
-      whole and the snippets of the rest, empty while the profile has web search off or the user's Web Search toggle
+      whole and excerpts of the rest, empty while the profile has web search off or the user's Web Search toggle
       is. Pass the block to `Conversation.compose(...)`.
     - In a tool set, the model searches when it decides it needs to, offered only while the toggle is on.
 
@@ -105,9 +106,14 @@ class WebSearch(Capability):
         icon="mdi:search-web",
     )
     async def web_search_step(
-        agent: Agent, request: SearchWebEvent, web: WebSearchFields, run_context: RunContext, t: LocaleHandler
+        agent: Agent,
+        request: SearchWebEvent,
+        web: WebSearchFields,
+        agent_config: AgentConfig,
+        run_context: RunContext,
+        t: LocaleHandler,
     ) -> WebSearchedEvent:
-        """Search, read the best hits whole and keep the snippets of the rest, as one block.
+        """Search, read the best hits whole and keep excerpts of the rest, as one block.
 
         Nothing is searched unless the profile searches the web and the user switched on Web Search for this message:
         a search sends words from the conversation outside the platform. Failing to reach SearXNG or the browser
@@ -123,12 +129,13 @@ class WebSearch(Capability):
         read = await WebSearch._read_best(hits[: config.read_top_results], config)
         pages = {page.url: page for page in read if isinstance(page, FetchedWebPage)}
         failures = [failure for failure in read if isinstance(failure, WebFetchFailure)]
-        nodes = [WebSearch._node(hit, pages.get(hit.url), t) for hit in hits]
+        max_tokens = WebSearch._result_tokens(request, agent_config)
+        block = WebSearchBlock.of(found, pages, queries, request.cite_sources, t, max_tokens)
         return WebSearchedEvent(
             queries=queries,
             results=[hit.to_result(read=hit.url in pages) for hit in hits],
-            block=WebSearch._block(queries, nodes, t, request.cite_sources),
-            grounding_nodes=nodes,
+            block=block.messages,
+            grounding_nodes=block.nodes,
             failures=failures,
             unresponsive_engines=found.unresponsive_engines,
             notice=t("agent.web_search.notice.fallback") if found.fell_back else None,
@@ -163,9 +170,11 @@ class WebSearch(Capability):
         agent: Agent, searched: WebSearchedEvent, decided: ToolCallsDecidedEvent
     ) -> ToolResultEvent:
         """Hand the hits back to the loop: their text for the model, their block for a gathered answer."""
-        content = "\n\n".join(message.content for message in searched.block if message.content)
         return ToolResultEvent(
-            tool_call_id=searched.tool_call_id, name=SEARCH_WEB_TOOL, content=content, block=searched.block
+            tool_call_id=searched.tool_call_id,
+            name=SEARCH_WEB_TOOL,
+            content=WebSearchBlock.text_of(searched.block),
+            block=searched.block,
         )
 
     @staticmethod
@@ -179,29 +188,9 @@ class WebSearch(Capability):
         return [*(hit.to_fetched_page(characters) for hit in provided), *fetched]
 
     @staticmethod
-    def _node(hit: WebSearchHit, page: FetchedWebPage | None, t: LocaleHandler) -> IngestedNode:
-        """A hit read whole is its page; any other hit is its snippet, marked as such."""
-        if page is None:
-            return hit.to_ingested_node(t("agent.web_search.prompt.snippet_marker"))
-        node = page.to_ingested_node()
-        if page.truncated:
-            node = node.model_copy(
-                update={"content": f"{node.content}\n\n{t('agent.web_fetch.prompt.truncated_marker')}"}
-            )
-        return node.model_copy(update={"document_title": page.title or hit.title or hit.url})
-
-    @staticmethod
-    def _block(
-        queries: list[str], nodes: list[IngestedNode], t: LocaleHandler, cite_sources: bool
-    ) -> list[ChatMessage]:
-        """The hits as retrieved knowledge is rendered, or a note that the search found nothing."""
-        if not nodes:
-            listing = "\n".join(f"- {query}" for query in queries)
-            return [
-                ChatMessage(role=MessageRole.SYSTEM, content=t("agent.web_search.prompt.no_results", queries=listing))
-            ]
-        source_rule = "lib.prompt.citations.instruction" if cite_sources else "agent.web_search.prompt.name_sources"
-        return [
-            combine_nodes_in_order(nodes, t, AgentLocaleString.from_i18n_path("agent.web_search.prompt.context")),
-            ChatMessage(role=MessageRole.SYSTEM, content=t(source_rule)),
-        ]
+    def _result_tokens(request: SearchWebEvent, agent_config: AgentConfig) -> int | None:
+        """Where the tool loop will cut the answer to its call, so the hits are fitted to it instead of the last ones
+        being cut off; an explicit call's block is not cut."""
+        if request.tool_call_id is None or not isinstance(agent_config, ToolLoopFields):
+            return None
+        return agent_config.tool_loop.max_result_tokens

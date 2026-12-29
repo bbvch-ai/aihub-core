@@ -64,7 +64,11 @@ flowchart LR
 6. **Answer.** The answer shows the first rows of the table (up to 100), followed by the summary, and the whole table as
    a CSV file: attached to the answer in the chat, a download link through the API. A document that could not be read is
    listed under the table with the reason; the other documents' rows are unaffected. Documents that were read but gave
-   no rows are named under "No rows from", so an empty result never looks like a missing clause.
+   no rows are named under "No rows from", so an empty result never looks like a missing clause. The rows are sorted by
+   the first data column that holds a value, in the answer and in the CSV file alike: numbers and dates by value, text
+   alphabetically, rows without a value last. The columns that name the source (collection, path and file) do not count.
+   Contracts with the default columns are therefore sorted by date; to sort them by supplier, put the issuer first under
+   **Columns**.
 
 The chat shows each step as it happens: a line saying how many documents will be read, which columns the table has and
 about how long it takes; a line when a long document starts; one line per document as it is extracted, with its first
@@ -244,7 +248,8 @@ says so.
 Whatever the search chose, the confirmed parts decide: the confirmed **Location** replaces any path the search set, the
 confirmed **Values to extract**, **Document Condition** and **Filter Condition** are what is extracted, and the
 confirmed period is applied to the dates in the paths of the documents the search selected. The search is told not to
-select by a year: the count `select_knowledge_documents` reports is taken before the period is applied.
+select by a year: the count `select_knowledge_documents` reports is taken before the period is applied, unless the
+search passes the period itself.
 
 Without Discovery mode, ranking by meaning only decides which documents are sampled and read first; no document is ever
 left out because of its rank.

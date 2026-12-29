@@ -63,9 +63,12 @@ def _config(enabled: bool = True) -> DocumentToolsConfig:
     )
 
 
-def _tools(config: AgentConfig | None = None) -> KnowledgeDocumentTools:
+def _tools(config: AgentConfig | None = None, user_text: str = "") -> KnowledgeDocumentTools:
     context = ToolContext(
-        agent_config=config or _config(), displayer=MagicMock(spec=EventDisplayer), t=AgentLocaleHandler("en")
+        agent_config=config or _config(),
+        displayer=MagicMock(spec=EventDisplayer),
+        t=AgentLocaleHandler("en"),
+        user_text=user_text,
     )
     return KnowledgeDocumentTools(context)
 
@@ -144,12 +147,12 @@ async def test_a_long_listing_comes_in_pages_that_say_where_to_continue():
     assert len(first) / 4 < 3000
 
 
-async def _list_with(listing: KnowledgeDocumentListing, **arguments: object) -> str:
+async def _list_with(listing: KnowledgeDocumentListing, user_text: str = "", **arguments: object) -> str:
     with (
         patch(SCOPE, AsyncMock(return_value=_scope())),
         patch(f"{TOOLS}.KnowledgeDocumentReader.list_documents", AsyncMock(return_value=listing)),
     ):
-        return await _tools().list_knowledge_documents(**arguments)
+        return await _tools(user_text=user_text).list_knowledge_documents(**arguments)
 
 
 @pytest.mark.asyncio
@@ -184,6 +187,60 @@ async def test_an_unreadable_period_fails_the_call():
 
     with pytest.raises(ValueError, match="names no date"):
         await _list_with(listing, path_glob="**", period_start="last year")
+
+
+YEAR_2025 = {"period_start": "2025-01-01", "period_end": "2025-12-31"}
+YEAR_FOLDERS = ("invoices/2024/a.pdf", "invoices/2025/b.pdf", "invoices/undated.pdf")
+
+
+@pytest.mark.parametrize("regex", [None, ""])
+@pytest.mark.asyncio
+async def test_a_year_folder_that_repeats_the_period_is_widened_and_the_searched_glob_named(regex: str | None):
+    text = await _list_with(
+        _listing(*YEAR_FOLDERS),
+        user_text="list the invoices of 2025",
+        path_glob="invoices/2025/**",
+        path_regex=regex,
+        **YEAR_2025,
+    )
+
+    assert text.startswith("Documents 1-2 of 2.")
+    assert "Searched 'invoices/**', since the date folder only repeats the period." in text.splitlines()[0]
+    assert "invoices/undated.pdf" in text
+    assert "invoices/2024/a.pdf" not in text
+
+
+@pytest.mark.asyncio
+async def test_a_widened_glob_that_still_lists_nothing_names_the_glob_searched():
+    text = await _list_with(_listing("invoices/2024/a.pdf"), path_glob="invoices/2025/**", **YEAR_2025)
+
+    assert text.startswith("No document path matches within the period: 1 matching documents")
+    assert text.endswith("Searched 'invoices/**', since the date folder only repeats the period.")
+
+
+@pytest.mark.asyncio
+async def test_a_year_folder_the_user_wrote_as_a_path_is_listed_as_written():
+    text = await _list_with(
+        _listing(*YEAR_FOLDERS),
+        user_text="list the files in invoices/2025",
+        path_glob="invoices/2025/**",
+        **YEAR_2025,
+    )
+
+    assert text.startswith("Documents 1-1 of 1.")
+    assert "Searched" not in text
+
+
+@pytest.mark.asyncio
+async def test_without_a_period_a_year_folder_is_listed_as_before():
+    text = await _list_with(
+        _listing(*YEAR_FOLDERS), user_text="list the invoices of 2025", path_glob="invoices/2025/**"
+    )
+
+    assert text == (
+        f"Documents 1-1 of 1. {_scope().describe()}\nid | collection | path | pages\n"
+        "invoices-2025-b.pdf | finance/invoices | invoices/2025/b.pdf | -"
+    )
 
 
 def test_the_listing_tool_offers_no_year_glob():

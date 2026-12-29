@@ -1,6 +1,8 @@
 """How agents' searches reach Staan: the AI mode with each page as markdown, and every failure as one error a caller
 can fall back on."""
 
+import asyncio
+from datetime import date
 from typing import Any
 
 import httpx
@@ -10,6 +12,7 @@ from pydantic import SecretStr
 from swiss_ai_hub.core.infrastructure.staan import staan_client
 from swiss_ai_hub.core.infrastructure.staan.staan_client import StaanClient
 from swiss_ai_hub.core.infrastructure.staan.staan_market import StaanMarket
+from swiss_ai_hub.core.infrastructure.staan.staan_result import StaanResult
 from swiss_ai_hub.core.infrastructure.staan.staan_settings import StaanSettings
 from swiss_ai_hub.core.infrastructure.staan.staan_unavailable_error import StaanUnavailableError
 
@@ -27,6 +30,7 @@ HITS = [
     },
     {"title": "No page", "url": "https://b.example", "snippet": "Only a snippet.", "full_content": {"text": ""}},
     {"title": "No link", "url": ""},
+    {"title": "A script", "url": "javascript:alert(1)"},
     {"url": "https://c.example", "title": None, "snippet": None},
 ]
 
@@ -41,13 +45,17 @@ class RecordedCalls:
 def calls(monkeypatch: pytest.MonkeyPatch) -> RecordedCalls:
     recorded = RecordedCalls()
 
-    def respond(request: httpx.Request) -> httpx.Response:
+    async def respond(request: httpx.Request) -> httpx.Response:
         recorded.requests.append(request)
         match request.url.params["q"]:
             case "refused":
                 return httpx.Response(401, json={"code": "INVALID_CREDENTIALS", "message": "Unknown API key"})
             case "overloaded":
                 return httpx.Response(503, text="Service Unavailable")
+            case "trickling":
+                await asyncio.sleep(5)
+            case "corrupt":
+                raise httpx.DecodingError("not gzip", request=request)
             case "slow":
                 raise httpx.ReadTimeout("timed out", request=request)
             case "empty":
@@ -179,13 +187,42 @@ async def test_a_refusal_without_a_code_names_the_status(calls: RecordedCalls) -
 
 
 @pytest.mark.asyncio
-async def test_an_unreachable_staan_is_unavailable(calls: RecordedCalls) -> None:
+@pytest.mark.parametrize(("query", "reason"), [("slow", "ReadTimeout"), ("corrupt", "DecodingError")])
+async def test_an_unreachable_or_garbled_staan_is_unavailable(calls: RecordedCalls, query: str, reason: str) -> None:
     client = _client()
 
     with pytest.raises(StaanUnavailableError) as raised:
-        await client.search("slow")
+        await client.search(query)
 
-    assert raised.value.reason == "unreachable (ReadTimeout)"
+    assert raised.value.reason == f"unreachable ({reason})"
+
+
+@pytest.mark.asyncio
+async def test_the_time_limit_covers_the_whole_request(calls: RecordedCalls) -> None:
+    """No single phase of this request times out in httpx, so only the outer limit can end it."""
+    client = StaanClient(StaanSettings(API_KEY=SecretStr(API_KEY), BASE_URL="https://api.staan.test", TIMEOUT=0.05))
+
+    with pytest.raises(StaanUnavailableError) as raised:
+        await client.search("trickling")
+
+    assert raised.value.reason == "no answer within 0.05 s"
+
+
+@pytest.mark.parametrize(
+    ("published_date", "published_on"),
+    [
+        ("2026-10-28T00:00:00Z", date(2026, 10, 28)),
+        ("2026-10-28", date(2026, 10, 28)),
+        (None, None),
+        ("", None),
+        ("last week", None),
+        (1_761_609_600, None),
+    ],
+)
+def test_a_publication_date_is_kept_only_when_it_reads_as_one(published_date: Any, published_on: date | None) -> None:
+    hit = {"url": "https://a.example", "published_date": published_date}
+
+    assert StaanResult.from_staan(hit).published_on == published_on
 
 
 @pytest.mark.asyncio

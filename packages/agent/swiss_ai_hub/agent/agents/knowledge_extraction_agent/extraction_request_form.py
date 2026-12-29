@@ -1,4 +1,3 @@
-from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.topic_managers import AgentTopicManager
 from swiss_ai_hub.core.topics import PartialAgentTopic
@@ -70,12 +69,3 @@ class ExtractionRequestForm:
     async def confirmed(run_context: RunContext) -> ExtractionRequestAnswer | None:
         stored = await run_context.get(CONFIRMED_KEY)
         return ExtractionRequestAnswer.model_validate(stored) if stored else None
-
-    @staticmethod
-    def answered(history: list[ChatMessage], question: str, reply: str) -> list[ChatMessage]:
-        """The conversation with the form and the user's reply to it, for reading or searching once more."""
-        return [
-            *history,
-            ChatMessage(role=MessageRole.ASSISTANT, content=question),
-            ChatMessage(role=MessageRole.USER, content=reply),
-        ]

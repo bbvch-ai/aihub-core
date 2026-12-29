@@ -22,6 +22,13 @@ class ToolContext(BaseModel):
     t: Annotated[LocaleHandler, Field(description="The run's locale.")]
     user: Annotated[UserIdentity | None, Field(description="The asking user; none on a run without one.")] = None
     access: Annotated[AccessChecker | None, Field(description="The asking user's access rules.")] = None
+    user_text: Annotated[
+        str,
+        Field(
+            description="Everything the user wrote in the conversation, so a tool can tell the user's own words from "
+            "the model's."
+        ),
+    ] = ""
     files: Annotated[list[UserUploadedFile], Field(description="The files attached to the message.")] = []
     knowledge_references: Annotated[
         list[KnowledgeReference], Field(description="The collections the user referenced on the message.")

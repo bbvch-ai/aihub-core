@@ -183,7 +183,7 @@ async def test_the_query_step_writes_the_condition_on_the_profiles_own_connectio
 
     assert isinstance(written, JiraQueryWrittenEvent)
     assert written.condition == 'fixVersion = "2.0"'
-    assert platform["model"].max_tokens == 1024
+    assert platform["model"].max_tokens == 4096
     assert platform["jira"].connections[0].max_tickets == 1000
 
 
@@ -243,6 +243,33 @@ async def test_the_answer_reads_every_ticket_on_the_capped_connection_and_stream
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("schema", [None, {"name": "notes", "json_schema": {"type": "object"}}])
+async def test_the_answer_model_is_told_which_ticket_is_not_done(platform: dict[str, Any], schema: dict | None):
+    """Release notes for 4.0 described ALPHA-231, a bug still in progress, as fixed."""
+    tickets = [
+        TICKETS[0].model_copy(
+            update={"key": key, "fix_versions": ["4.0"], "status": status, "status_category": category}
+        )
+        for key, status, category in (
+            ("ALPHA-230", "Done", "done"),
+            ("ALPHA-231", "In Progress", "indeterminate"),
+            ("ALPHA-236", "Done", "done"),
+        )
+    ]
+    platform["jira"] = _Jira(FakeJiraSession(tickets=tickets))
+    platform["model"] = RecordingAnswerModel(['{"notes": []}'])
+    query = JiraQueryWrittenEvent(condition='fixVersion = "4.0"', source=JqlSource.GENERATED, attempts=1)
+    run_context = MagicMock(get=AsyncMock(return_value=schema), set=AsyncMock())
+
+    await JiraAgent().answer_step(query, _contextualized(), _config(), run_context, _displayer(), T, user=fake_user())
+
+    sent = platform["model"].prompts[0][0].content
+    marked = [line for line in sent.splitlines() if line.startswith("<TICKET") and 'done="no"' in line]
+    assert [line.split('"')[1] for line in marked] == ["ALPHA-231"]
+    assert "Jira does not count 1 of these 3 tickets as done (status category not Done; by type: Bug 1)" in sent
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(("mandatory_filter", "key"), [(FILTER, "no_matches_filtered"), ("", "no_matches")])
 async def test_no_matches_names_the_scope(platform: dict[str, Any], mandatory_filter: str, key: str):
     platform["jira"] = _Jira(FakeJiraSession(tickets=[]))
@@ -251,6 +278,31 @@ async def test_no_matches_names_the_scope(platform: dict[str, Any], mandatory_fi
 
     assert refusal.reason == RefusalReason.NO_MATCHES
     assert refusal.output_messages[0].content == T(f"agent.jira_agent.messages.{key}", projects="ALPHA")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("condition", "key"),
+    [
+        ('text ~ "invoice*"', "no_matches_words"),
+        ('fixVersion = "4.0" AND text ~ "invoice*"', "no_matches_words_restricted"),
+    ],
+)
+async def test_no_matches_after_a_word_search_says_which_words_were_searched(
+    platform: dict[str, Any], condition: str, key: str
+):
+    platform["jira"] = _Jira(FakeJiraSession(tickets=[]))
+    query = JiraQueryWrittenEvent(condition=condition, source=JqlSource.GENERATED, attempts=1)
+    run_context = MagicMock(get=AsyncMock(return_value=None), set=AsyncMock())
+
+    refusal = _refusal(
+        await JiraAgent().answer_step(
+            query, _contextualized(), _config(), run_context, _displayer(), T, user=fake_user()
+        )
+    )
+
+    hint = T(f"agent.jira_agent.messages.{key}", words='"invoice"')
+    assert refusal.output_messages[0].content.endswith(hint)
 
 
 @pytest.mark.asyncio

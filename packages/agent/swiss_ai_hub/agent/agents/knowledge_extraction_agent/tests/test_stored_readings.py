@@ -10,11 +10,11 @@ from openai.resources.chat.completions.completions import _type_to_response_form
 from pydantic import BaseModel
 
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form import ExtractionRequestForm
+from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_plain_answer import (
     ExtractionRequestPlainAnswer,
 )
-from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 
 
 def _stored_reading() -> dict[str, Any]:

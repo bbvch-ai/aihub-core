@@ -192,7 +192,7 @@ class TestReading:
 
         with patch(f"{WHOLE}.WholeScopeRequest.read", read):
             result = await ExtractionCallReading.read(
-                call, "all invoices", _scope(CONTRACTS), LISTING, config, MagicMock(), None, T
+                call, "all invoices", _scope(CONTRACTS), LISTING, config, MagicMock(), None, T, "all invoices"
             )
 
         assert isinstance(result, ToolResultEvent)

@@ -37,7 +37,8 @@ flowchart LR
     C -->|can answer| E[Stream the answer]
 ```
 
-1. **Prepare the conversation.** The agent's built-in instructions on using its tools, then your profile's own
+1. **Prepare the conversation.** The agent's built-in instructions on using its tools, today's date and the
+   [country the deployment serves](../../3_deployment_guide/8_web_search/#date-and-country), then your profile's own
    instructions, are put at the front of the conversation, and the history is trimmed to the input budget.
 2. **Decide and use tools.** The model chooses which tools to call, the platform runs them and hands the results back,
    and the model decides again. It can call several independent tools in one round.
@@ -56,7 +57,7 @@ three lookups gets three.
 | **Code sandbox**          | Runs commands and reads and writes files in the user's own code sandbox, in a folder per conversation that holds the conversation's attached files, and unpacks attached zip and 7z archives there. A file the agent shows the user, such as a chart or a spreadsheet, is attached to the answer and stays downloadable.                                                                                                                                                                | The user switched on **Code Interpreter** in the chat.                                   |
 | **My files**              | Lists and reads the user's own files in [My Files](../../10_chat_ui/14_my_files/): their uploads, chat attachments and files agents made for them. Read-only.                                                                                                                                                                                                                                                                                                                           | The user switched on **My Files** in the chat.                                           |
 | **Read linked web pages** | Reads the web pages the user linked in the message or attached with `#`, and only those: a call naming any other address is refused, so an instruction hidden in a page or file cannot send the conversation elsewhere. See [Linked web pages](../../10_chat_ui/15_linked_web_pages/).                                                                                                                                                                                                  | **Read Linked Web Pages** is on in the profile and the message links a page.             |
-| **Search the web**        | Searches the web through the platform's own SearXNG, reads the best hits whole through the platform's browser and keeps the search engines' snippets of the rest, all cited as sources. The model searches only when it decides the answer needs it. See [Web search](../../10_chat_ui/5_websearch/).                                                                                                                                                                                   | **Web Search** is on in the profile and the user switched on **Web Search** in the chat. |
+| **Search the web**        | Searches the web through [Staan](../../3_deployment_guide/8_web_search/#staan-as-the-agents-search-provider) where the deployment has a key, else through the platform's own SearXNG. Reads the best hits whole and keeps matching passages or the search engine's snippet of the rest, all cited as sources. The model searches only when it decides the answer needs it. See [Web search](../../10_chat_ui/5_websearch/).                                                             | **Web Search** is on in the profile and the user switched on **Web Search** in the chat. |
 | **Knowledge documents**   | Lists the documents of the knowledge collections by path, finds every document whose text contains an exact term or pattern, ranks the documents by meaning to find those written in other words or another language, and reads a whole document a part at a time. Unlike the knowledge search, it finds every match, not the most similar passages. It never leaves the profile's collections or its document path filter.                                                             | **Work on Whole Documents** is on in the profile.                                        |
 | **Extract a table**       | Collects records from many documents into one table, each row naming its file, as the [Knowledge Extraction Agent](../14_knowledge_extraction_agent/) does. The model passes the whole request in words, which is read the same way as the Knowledge Extraction Agent reads a message; the user sees the table directly, with its summary, and the model describes it. With **Confirm the Request Before Reading** on, asks the user to confirm every new extraction in a request form. | **Work on Whole Documents** is on in the profile.                                        |
 
@@ -112,7 +113,7 @@ the instructions are not.
 3. **Write the instructions.** Describe what this assistant is for and how it should answer. They are added after the
    built-in instructions on using tools, so you do not need to explain the tools.
 4. **Choose the knowledge.** Under **Knowledge Tool**, either list the databases and collections it may search, or turn
-   on **Every Collection the User Can Read**.
+   on **Search all collections the user has access to**.
 5. **Choose the model.** Pick a chat model that supports tool calls. The **Task LLM** condenses long conversations and
    writes titles and follow-up questions, so a smaller model is fine there.
 6. **Review the limits and approvals** under **Tools**, then save.
@@ -128,10 +129,10 @@ the instructions are not.
 
 ### Knowledge Tool
 
-| Field                                  | Default | Description                                                                            |
-| -------------------------------------- | ------- | -------------------------------------------------------------------------------------- |
-| **Every Collection the User Can Read** | Off     | Offer every knowledge collection the asking user may read, instead of the listed ones. |
-| **Collections**                        | —       | Databases the model may search, each whole or narrowed to some of its collections.     |
+| Field                                             | Default | Description                                                                                                                                                                                                                                                             |
+| ------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Search all collections the user has access to** | Off     | On: search every collection the user has access to and ignore the list. Off: search only the listed collections the user has access to. Collections the user picks with `#` in the chat are always added, if they have access. Runs without a user always use the list. |
+| **Collections**                                   | —       | Databases the model may search, each whole or narrowed to some of its collections.                                                                                                                                                                                      |
 
 Under **Knowledge Search**, **Documents per Database** and the **Reranking Model** set how the search ranks what it
 finds. Each document contributes at most as many sections as the reranker keeps, so one long document cannot crowd out
@@ -154,6 +155,12 @@ the document itself.
 | --------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------- |
 | **Work on Whole Documents** | Off       | Offer the document tools and table extraction. Profiles saved before these tools existed keep them off.           |
 | **Document Path Filter**    | *(empty)* | Only documents whose path matches this pattern, e.g. `invoices/**`. It limits the document tools, not the search. |
+
+A period in a request (*"list the invoices of 2025"*) is matched against the dates in the documents' paths, not taken as
+a folder. The list leaves out the documents whose path dates them outside the period and says how many, and it keeps the
+ones without a date in their path, which the assistant names apart. To list one folder only, write it as a path, such as
+`invoices/2025`. How dates in paths are read is described under
+[Periods and dates in paths](../14_knowledge_extraction_agent/#periods-and-dates-in-paths).
 
 ### Table Extraction
 
@@ -194,13 +201,19 @@ agent's profile.
 With **Table Extraction > Confirm the Request Before Reading** on, a selection of more than 100 documents first gets a
 sample, and the model asks the user before it extracts them all; an answer that showed a sample extracts nothing more,
 so the user always confirms after seeing it. Before a new extraction runs, the user confirms it in the same
-[request form](../14_knowledge_extraction_agent/#the-request-form) as the Knowledge Extraction Agent's, in three parts
-filled in from the request as read: **Location**, **Filter Condition** and **Values to extract**. The period, document
-types and document condition it was read with are kept as read. In OpenWebUI it is a dialog; every other client shows it
-as a chat message, which the next message answers. A location the user writes is matched against the folders, files and
-years in scope. A *yes* runs the extraction, a *no* tells the model the user declined, and any other reply, or a written
-location that names nothing in scope, goes back to the model, whose corrected extraction then runs without a second
-form. Confirming a sample is not asked again.
+[request form](../14_knowledge_extraction_agent/#the-request-form) as the Knowledge Extraction Agent's, in four parts
+filled in from the request as read: **Location**, **Document Condition** with the period in words, **Filter Condition**
+and **Values to extract**. In OpenWebUI it is a dialog; every other client shows it as a chat message, which the next
+message answers. A *yes* runs the extraction and a *no* tells the model the user declined. Choosing *Every document* as
+the Document Condition, or typing *Document Condition: Every document*, drops the period with it. Anything else the user
+writes, such as *Document Condition: dated 2024*, is read once more and extracted without a second form; a reply that
+does not change the table request goes back to the model. A correction changes only this table: the assistant goes on
+with the corrected table, still answers the rest of the message, and follows any other wish written into the form, such
+as a total per supplier. Confirming a sample is not asked again.
+
+A folder the user writes under Location is read as written. When the Document Condition still names another period, such
+as the folder `invoices/2024` next to a period of 2025, the two exclude each other and nothing is read; change the
+Document Condition as well.
 
 The form replaces the yes/no approval, so **Extract a table** needs no approval by default (*never*); a profile that
 sets one asks for it as well. The **Workplace Assistant** template keeps the document tools off: it is the general
