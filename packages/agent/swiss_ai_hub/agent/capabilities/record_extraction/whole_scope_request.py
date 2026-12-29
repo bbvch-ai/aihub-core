@@ -117,14 +117,15 @@ class WholeScopeRequest:
         if named:
             reading = reading.model_copy(update={"locations": WholeScopeRequest._narrowed(reading, named, listing)})
         message = UserText.turns(history)
+        is_typed_location = written_location is not None
         reading = CollectionBoundary.checked(
             reading,
-            ExtractionRequestReading.last_request(history) if written_location is None else written_location,
-            message if written_location is None else written_location,
-            written_location is not None,
-            named,
-            scope,
-            listing,
+            request=written_location if is_typed_location else ExtractionRequestReading.last_request(history),
+            conversation=written_location if is_typed_location else message,
+            is_typed_location=is_typed_location,
+            named_files=named,
+            scope=scope,
+            listing=listing,
         )
         reading = reading.with_metadata_the_user_named(message).with_a_conflict_the_user_wrote(message)
         if not widens_period_folders:

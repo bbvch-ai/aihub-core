@@ -168,4 +168,4 @@ class CollectionBoundary:
 
     @staticmethod
     def _quoted(names: list[str]) -> str:
-        return ", ".join(f"`{name}`" for name in names)
+        return ", ".join(f"`{name.replace('`', '')}`" for name in names)

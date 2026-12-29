@@ -76,14 +76,17 @@ class WrittenCollection:
         message: str,
         others: list[str],
     ) -> bool:
-        listed = "|".join(WrittenCollection._whole(other) for other in others) or r"(?!)"
-        before = rf"\b{word}{_GAP}+(?:{_NAMING}{_GAP}+)?(?:(?:{listed}){_GAP}*{_AND}{_GAP}*)*{target}"
+        # Longest first and atomic: a name two databases share could otherwise match in as many ways as it is listed,
+        # which a message repeating it multiplies without end.
+        longest_first = sorted(set(others), key=lambda other: (-len(other), other))
+        listed = "|".join(WrittenCollection._whole(other) for other in longest_first) or r"(?!)"
+        before = rf"\b{word}{_GAP}+(?:{_NAMING}{_GAP}+)?(?:(?>{listed}){_GAP}*{_AND}{_GAP}*)*{target}"
         after = rf"{target}{_GAP}+{word}\b"
         return any(re.search(pattern, message, re.IGNORECASE) for pattern in (before, after))
 
     @staticmethod
     def same_as(name: str) -> str:
-        """The spelling two names are compared by: "Adrian Verträge" is adrian-vertraege."""
+        """The spelling two names are compared by: "Adrian Verträge" and adrian-vertraege are the same."""
         segments = unicodedata.normalize("NFC", name).casefold().translate(_UMLAUTS).strip("/ ").split("/")
         return "/".join(re.sub(r"[\W_]+", "", segment) for segment in segments)
 

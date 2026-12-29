@@ -1,5 +1,6 @@
 """A collection the profile does not read is refused when the request clearly names one, and only then."""
 
+from time import perf_counter
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -221,6 +222,53 @@ def test_a_name_in_scope_is_never_outside(name: str):
     assert reading.outside_collections == []
     assert CollectionBoundary.refusal(reading, SCOPE, T) is None
     assert CollectionBoundary.lines(reading, SCOPE, T) == []
+
+
+@pytest.mark.parametrize("name", ["net", "invoice-118382", "invoice-118382.pdf"])
+def test_a_folder_or_file_in_scope_is_never_outside_even_when_called_a_collection(name: str):
+    reading = _checked(_reading(name), f"totals from the collection {name}")
+
+    assert reading.outside_collections == []
+    assert CollectionBoundary.refusal(reading, SCOPE, T) is None
+
+
+def test_two_types_joined_by_a_slash_go_ahead_with_a_line():
+    reading = _checked(_reading("contracts/invoices"), "totals of all contracts/invoices")
+
+    assert CollectionBoundary.refusal(reading, SCOPE, T) is None
+    assert len(CollectionBoundary.lines(reading, SCOPE, T)) == 1
+
+
+def test_a_backtick_in_a_name_does_not_break_the_answer():
+    reading = _checked(_reading("old`contracts"), "dates from the collection old`contracts")
+
+    assert "`oldcontracts`" in (CollectionBoundary.refusal(reading, SCOPE, T) or "")
+
+
+@pytest.mark.asyncio
+async def test_a_year_folder_named_next_to_an_unknown_collection_stays_a_place():
+    year = RequestedLocation(collection=None, path_glob="2025/**", path_regex=None)
+    understood = _reading("contracts", locations=[year]).model_copy(
+        update={"period_start": "2025-01-01", "period_end": "2025-12-31"}
+    )
+
+    reading = await _read(
+        understood, "dates of 2025 from the folder 2025 and the collection contracts", widens_period_folders=True
+    )
+
+    assert reading.locations == [year]
+    assert CollectionBoundary.refusal(reading, SCOPE, T) is None
+
+
+@pytest.mark.parametrize("message", ["collection" + " " * 5_000 + "x", "collections " + "invoices, " * 1_000 + "x"])
+def test_a_long_message_with_many_collections_is_checked_quickly(message: str):
+    listed = [name for number in range(40) for name in (f"db/c{number}", f"c{number}", "invoices")]
+
+    started = perf_counter()
+    WrittenCollection.is_clear("contracts", message, listed)
+    WrittenCollection.is_known_named("contracts", message, listed)
+
+    assert perf_counter() - started < 5
 
 
 def test_a_name_the_message_does_not_hold_is_dropped():

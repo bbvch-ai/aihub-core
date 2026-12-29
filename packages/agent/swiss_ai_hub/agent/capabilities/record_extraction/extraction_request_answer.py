@@ -49,6 +49,13 @@ class ExtractionRequestAnswer(ExtractionRequestPlainAnswer):
         """The request's selection, narrowed by the profile's types and values."""
         return super().selection.model_copy(update={"metadata_filter": self.bounded_filter})
 
+    @override
+    def without_period_folders(self, message: Annotated[str, "What the user wrote, every turn of it"]) -> Self:
+        """Next to a refused collection, a place that would widen to every document stays: the user named it, and
+        without a place the whole request is refused."""
+        widened = super().without_period_folders(message)
+        return self if self.refused_collections and not widened.locations else widened
+
     @property
     def bounded_filter(self) -> DocumentMetadataFilter | None:
         """The request's types and values and the profile's, all of which must hold."""
