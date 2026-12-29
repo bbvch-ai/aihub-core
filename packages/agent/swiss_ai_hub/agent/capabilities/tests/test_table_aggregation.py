@@ -204,6 +204,7 @@ def test_a_bare_year_is_a_date_unless_the_column_holds_other_numbers(column: lis
         (["1.2000", "3.1900"], "2.1950", ["3.1900"]),
         (["1.2025", "1.2035"], "1.2030", ["1.2035"]),
         (["1.2500", "2.7500", "12.5000"], "1000", []),
+        (["1.2000", "3.1950"], "1000", []),
         (["1.9812", "1.2034", "31.01.2026"], "1.5000", ["1.9812"]),
     ],
 )
@@ -1028,3 +1029,19 @@ def test_the_totals_of_many_units_are_written_once_and_every_one_of_them():
         f"| All 40 {unit} · {currency} rows |  |  |  | 40 | 10 |" for currency in currencies for unit in units
     ]
     assert "the lines for all rows, written once under the groups by all columns, count them too." in report
+
+
+def test_the_totals_of_many_units_take_no_room_from_the_groups():
+    rows = [
+        [f"S{i % 2}", f"f{i % 90}", "10", ["pcs", "kg", "m", "box", "l", "h"][i % 6], ["CHF", "EUR", "USD"][i // 6 % 3]]
+        for i in range(720)
+    ]
+    total = TableMeasure(function="sum", column="Price")
+
+    report = TableAggregation.report(
+        ["Supplier", "File", "Price", "Unit", "Currency"], rows, [total], ["Supplier", "File"], []
+    )
+
+    listed = re.search(r"Only (\d+) of 90 groups are listed", report)
+    assert listed is not None
+    assert int(listed[1]) >= 40

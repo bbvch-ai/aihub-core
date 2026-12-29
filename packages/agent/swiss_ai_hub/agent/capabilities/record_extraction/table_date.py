@@ -119,15 +119,14 @@ class TableDate:
 
     @staticmethod
     def _is_month_among(value: str, held: list[str], months: list[re.Match[str]]) -> bool:
-        """The case in which every text reads both ways. Months that share their number ("1.2024", "1.2025") are in the
-        same order as numbers, and a column of exchange rates looks like them."""
+        """The case in which every text reads both ways. Exchange rates around 1.20 then read as months of one January
+        each, whose order is the order of the rates."""
         is_year = _BARE_YEAR.fullmatch(value) is not None
         if not any(TableDate._month_or_decimal(cell) for cell in held):
             return is_year
         if is_year:
             return TableDate._is_year_of_a_document(value)
-        differ = len({int(month[1]) for month in months}) > 1 or any(_BARE_YEAR.fullmatch(cell) for cell in held)
-        return differ and any(int(month[2]) % _ROUND_DECIMALS for month in months)
+        return any(int(month[2]) % _ROUND_DECIMALS for month in months)
 
     @staticmethod
     def _month_or_decimal(text: str) -> re.Match[str] | None:
