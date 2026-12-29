@@ -18,7 +18,8 @@ a Universal Agent, the user was told that the collection holds only invoices.
 ## Decision
 
 - The reading reports the names of collections the scope does not list. Code keeps only names the user wrote and that
-  match no collection, database, folder or file in scope.
+  match no collection or database in scope. The name of a folder or file in scope is kept only when the wording calls it
+  a collection: *from the collection contracts* does not mean the folder contracts.
 - Code refuses such a name only when the message being answered clearly calls it a collection: next to a word for a
   collection in German, English, French or Italian, or written as `database/collection`. Nothing is read, and the answer
   names the collections the agent reads.

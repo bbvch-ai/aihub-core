@@ -4,9 +4,12 @@ from typing import Annotated
 
 from swiss_ai_hub.core.generative_ai import DocumentType, DocumentTypeCatalog
 
+# German compounds count, such as "Wissenssammlung", but a "Generalversammlung" is a meeting.
 _COLLECTION_WORD = (
-    r"(?:collections?|knowledge[ -]?bases?|databases?|sammlung(?:en)?|(?:wissens)?datenbank(?:en)?|wissensbasis"
-    r"|bases? de (?:connaissances|données)|raccolt[ae]|collezion[ei]|bas[ei] di conoscenza|banc(?:a|he) dati)"
+    r"(?:collections?(?: de connaissances?)?|knowledge[ -]?bases?|databases?"
+    r"|\w*(?<!ver)(?<!an)sammlung(?:en)?|\w*datenbank(?:en)?|wissensbas(?:is|en)"
+    r"|bases? de (?:connaissances?|données)"
+    r"|(?:raccolt[ae]|collezion[ei])(?: di conoscenz[ae])?|bas[ei] di conoscenz[ae]|banc(?:a|he) dati)"
 )
 _FOLDER_WORD = r"(?:folders?|director(?:y|ies)|ordner[ns]?|verzeichnis(?:se[ns]?)?|dossiers?|répertoires?|cartell[ae])"
 _NAMING = r"(?:named|called|namens|genannt|mit (?:dem )?namen|nommées?|appelées?|du nom de|chiamat[ae]|di nome)"
@@ -42,6 +45,11 @@ class WrittenCollection:
     ) -> bool:
         if WrittenCollection._is_path(name) and WrittenCollection.in_message(name, message) == name:
             return True
+        return WrittenCollection.is_called_collection(name, message, others)
+
+    @staticmethod
+    def is_called_collection(name: str, message: str, others: list[str]) -> bool:
+        """Whether the name stands next to a word for a collection; a path alone may as well be a folder's."""
         others = [other for other in others if other != name]
         return WrittenCollection._is_beside(_COLLECTION_WORD, WrittenCollection._whole(name), message, others)
 

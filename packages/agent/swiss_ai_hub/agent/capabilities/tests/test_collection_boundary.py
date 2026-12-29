@@ -89,6 +89,15 @@ async def _read(reading: ExtractionRequestAnswer, message: str, **options: objec
         ("adrian-slas", "Reaktionszeiten aus der Sammlung adrian-slas"),
         ("contrats", "les dates de la collection « contrats »"),
         ("contratti", "le date della raccolta contratti"),
+        ("adrian-slas", "Reaktionszeiten aus der Wissenssammlung adrian-slas"),
+        ("adrian-slas", "aus den Wissenssammlungen invoices und adrian-slas"),
+        ("adrian-slas", "aus der Dokumentensammlung adrian-slas"),
+        ("adrian-slas", "aus der adrian-slas-Wissenssammlung"),
+        ("adrian", "aus der Vektordatenbank adrian"),
+        ("contrats", "les dates de la collection de connaissances contrats"),
+        ("contrats", "les dates des collections de connaissances « contrats »"),
+        ("contratti", "le date della raccolta di conoscenza contratti"),
+        ("contratti", "le date delle raccolte di conoscenze contratti"),
         ("Alte Verträge", "aus der Sammlung Alte  Verträge"),
         ("tangdrive/invoices", "number and total from tangdrive/invoices"),
     ],
@@ -104,6 +113,8 @@ def test_wording_that_clearly_names_a_collection(name: str, message: str):
         ("contracts", "the amounts from contracts"),
         ("contracts", "our collection of contracts with Hooli"),
         ("Verträge", "unsere Sammlung der Verträge mit Hooli"),
+        ("Hooli", "Protokolle der Generalversammlung Hooli"),
+        ("Hooli", "die Ansammlung Hooli"),
         ("contrats", "notre collection de contrats"),
         ("contratti", "la nostra raccolta di contratti"),
         ("contracts", "the invoices in this collection and contracts with Hooli"),
@@ -212,8 +223,6 @@ def test_an_unclear_name_goes_ahead_with_a_line_first_in_the_answer():
         "Adrian Archiv",
         "adrian-archiv",
         "Adrian Archiv / Quittungen",
-        "tim",
-        "tim/2025",
     ],
 )
 def test_a_name_in_scope_is_never_outside(name: str):
@@ -224,12 +233,33 @@ def test_a_name_in_scope_is_never_outside(name: str):
     assert CollectionBoundary.lines(reading, SCOPE, T) == []
 
 
-@pytest.mark.parametrize("name", ["net", "invoice-118382", "invoice-118382.pdf"])
-def test_a_folder_or_file_in_scope_is_never_outside_even_when_called_a_collection(name: str):
-    reading = _checked(_reading(name), f"totals from the collection {name}")
+@pytest.mark.parametrize("name", ["tim", "tim/2025", "net", "invoice-118382", "invoice-118382.pdf"])
+def test_a_folder_or_file_in_scope_is_known_while_nothing_calls_it_a_collection(name: str):
+    reading = _checked(_reading(name), f"totals from {name}")
 
     assert reading.outside_collections == []
     assert CollectionBoundary.refusal(reading, SCOPE, T) is None
+
+
+@pytest.mark.parametrize("name", ["tim", "tim/2025", "net", "invoice-118382"])
+def test_a_collection_called_like_a_folder_or_file_in_scope_is_refused(name: str):
+    folder = RequestedLocation(collection=None, path_glob=f"{name}/**", path_regex=None)
+
+    reading = _checked(_reading(name, locations=[folder]), f"totals from the collection {name}")
+
+    assert reading.refused_collections == [name]
+    assert CollectionBoundary.refusal(reading, SCOPE, T) is not None
+
+
+def test_a_folder_an_earlier_message_called_a_collection_is_reported_but_not_refused():
+    conversation = "dates from the collection tim/2025\nthen the totals from tim/2025"
+
+    reading = CollectionBoundary.checked(
+        _reading("tim/2025"), "then the totals from tim/2025", conversation, False, [], SCOPE, LISTING
+    )
+
+    assert CollectionBoundary.refusal(reading, SCOPE, T) is None
+    assert len(CollectionBoundary.lines(reading, SCOPE, T)) == 1
 
 
 def test_two_types_joined_by_a_slash_go_ahead_with_a_line():
@@ -260,7 +290,9 @@ async def test_a_year_folder_named_next_to_an_unknown_collection_stays_a_place()
     assert CollectionBoundary.refusal(reading, SCOPE, T) is None
 
 
-@pytest.mark.parametrize("message", ["collection" + " " * 5_000 + "x", "collections " + "invoices, " * 1_000 + "x"])
+@pytest.mark.parametrize(
+    "message", ["collection" + " " * 5_000 + "x", "a" * 20_000, "collections " + "invoices, " * 1_000 + "x"]
+)
 def test_a_long_message_with_many_collections_is_checked_quickly(message: str):
     listed = [name for number in range(40) for name in (f"db/c{number}", f"c{number}", "invoices")]
 

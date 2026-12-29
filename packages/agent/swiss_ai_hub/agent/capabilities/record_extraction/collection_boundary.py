@@ -45,17 +45,29 @@ class CollectionBoundary:
         """The reading with only the names the user wrote that match nothing in scope. Once one is refused, only the
         collections, folders and files the user named stay: the model puts a collection it knows in place of the unknown
         one. Only the message being answered refuses: a model still reports the collection of an earlier turn after the
-        user moved on from it."""
-        known = CollectionBoundary._known(scope, listing)
-        written = [WrittenCollection.in_message(name, conversation) for name in reading.outside_collections]
-        outside = [name for name in dict.fromkeys(written) if name and WrittenCollection.same_as(name) not in known]
-        listed = [*outside, *(name for entry in scope.collections for name in CollectionBoundary._names(entry))]
+        user moved on from it. A folder or file in scope is no collection: its name counts as known only while the
+        wording does not call it one."""
+        collections = CollectionBoundary._known_collections(scope)
+        paths = CollectionBoundary._known_paths(listing)
+        spellings = [WrittenCollection.in_message(name, conversation) for name in reading.outside_collections]
+        written = [name for name in dict.fromkeys(spellings) if name]
+        listed = [*written, *(name for entry in scope.collections for name in CollectionBoundary._names(entry))]
+
+        def is_outside(name: str) -> bool:
+            if WrittenCollection.same_as(name) in collections:
+                return False
+            return WrittenCollection.same_as(name) not in paths or WrittenCollection.is_called_collection(
+                name, conversation, listed
+            )
 
         def is_named(name: str) -> bool:
             if is_typed_location:
                 return WrittenCollection.in_message(name, request) is not None
+            if WrittenCollection.same_as(name) in paths:
+                return WrittenCollection.is_called_collection(name, request, listed)
             return WrittenCollection.is_clear(name, request, listed)
 
+        outside = [name for name in written if is_outside(name)]
         refused = [name for name in outside if is_named(name)]
         update = {"outside_collections": outside, "refused_collections": refused}
         if refused:
@@ -63,7 +75,7 @@ class CollectionBoundary:
                 location
                 for location in reading.locations
                 if location in named_files
-                or CollectionBoundary._is_named_place(location, request, is_typed_location, listed, scope)
+                or CollectionBoundary._is_named_place(location, request, is_typed_location, listed, refused, scope)
             ]
         return reading.model_copy(update=update)
 
@@ -73,9 +85,11 @@ class CollectionBoundary:
         request: str,
         is_typed_location: bool,
         listed: list[str],
+        refused: list[str],
         scope: KnowledgeDocumentRunScope,
     ) -> bool:
-        """Whether the request names the location's collection or folder, not a type or supplier called the same."""
+        """Whether the request names the location's collection or folder, not a type or supplier called the same, nor
+        the refused collection itself."""
         names = [
             name
             for entry in scope.collections
@@ -83,6 +97,8 @@ class CollectionBoundary:
             for name in CollectionBoundary._names(entry)
         ]
         folder = CollectionBoundary._folder(location)
+        if folder and WrittenCollection.same_as(folder) in {WrittenCollection.same_as(name) for name in refused}:
+            folder = None
         if is_typed_location:
             places = [*names, folder] if folder else names
             return any(WrittenCollection.stands_alone(place, request) for place in places)
@@ -146,11 +162,17 @@ class CollectionBoundary:
         )
 
     @staticmethod
-    def _known(scope: KnowledgeDocumentRunScope, listing: KnowledgeDocumentListing) -> set[str]:
-        """Every name in scope the user may mean instead: collections, databases, folders and files."""
+    def _known_collections(scope: KnowledgeDocumentRunScope) -> set[str]:
+        """The names of the collections and databases in scope."""
         names = {name for entry in scope.collections for name in CollectionBoundary._names(entry)}
         names |= {entry.identifier.split("/", 1)[0] for entry in scope.collections}
         names |= {entry.label.partition(_LABEL_SEPARATOR)[0] for entry in scope.collections}
+        return {WrittenCollection.same_as(name) for name in names} - {""}
+
+    @staticmethod
+    def _known_paths(listing: KnowledgeDocumentListing) -> set[str]:
+        """The names of the folders and files in scope, which the user may mean instead."""
+        names: set[str] = set()
         for path in {document.path for document in listing.documents}:
             segments = path.split("/")
             names.update(segments, ("/".join(segments[: end + 1]) for end in range(len(segments))))
