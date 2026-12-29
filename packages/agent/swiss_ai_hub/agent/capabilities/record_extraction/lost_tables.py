@@ -13,15 +13,15 @@ class LostTables:
 
     The model extracts such a table again on its own and answers from the new one, whose rows can differ. Told of the
     loss only by the failing call, it never mentioned it: the results it writes the answer from came later and said
-    nothing. So every later result of the run repeats it. A table whose copy in the sandbox alone was deleted is named
-    apart: its rows can still be read, so it is neither lost nor to be extracted again."""
+    nothing. So every later result of the run repeats it. A table missing from the sandbox alone is
+    named apart: its rows are still stored, so it is not lost."""
 
     @staticmethod
     async def add(
         run_context: RunContext | None,
         entry: ExtractedTableEntry,
         readable_with: Annotated[
-            list[str] | None, "The tools that still read its rows, when only the sandbox's copy is gone"
+            list[str] | None, "The tools the run has for its rows, when these are still stored"
         ] = None,
     ) -> None:
         if run_context is None:
@@ -31,9 +31,9 @@ class LostTables:
         def with_table(lost: dict[str, str]) -> dict[str, str]:
             return {**lost, entry.extraction_id: named}
 
-        if readable_with:
+        if readable_with is not None:
             await run_context.set(READABLE_WITH_KEY, readable_with)
-        await run_context.update(DELETED_COPIES_KEY if readable_with else LOST_TABLES_KEY, with_table, {})
+        await run_context.update(LOST_TABLES_KEY if readable_with is None else DELETED_COPIES_KEY, with_table, {})
 
     @staticmethod
     async def note(run_context: RunContext | None) -> Annotated[str, "Empty when no table was found gone"]:
@@ -41,6 +41,8 @@ class LostTables:
             return ""
         lost: dict[str, str] = await run_context.get(LOST_TABLES_KEY, {})
         copies: dict[str, str] = await run_context.get(DELETED_COPIES_KEY, {})
+        # Its rows can expire later in the same run.
+        copies = {table: named for table, named in copies.items() if table not in lost}
         notes = []
         if lost:
             notes.append(
@@ -50,11 +52,15 @@ class LostTables:
             )
         if copies:
             tools: list[str] = await run_context.get(READABLE_WITH_KEY, [])
+            worked_on = (
+                f"work on them with {' or '.join(tools)} instead of extracting them again. If they were"
+                if tools
+                else "only extracting them again brings them back to you. If they were"
+            )
             notes.append(
-                f"**The code sandbox's copy of the earlier table {', '.join(copies.values())} was deleted, but its "
-                f"rows are still stored:** work on them with {' or '.join(tools)} instead of extracting them again. "
-                "If they were extracted again, tell the user so in your answer, and that the figures come from the "
-                "new table."
+                f"**The earlier table {', '.join(copies.values())} is not in this conversation's folder in the code "
+                f"sandbox any more, but its rows are still stored:** {worked_on} extracted again, tell the user so in "
+                "your answer, and that the figures come from the new table."
             )
         return "\n\n".join(notes)
 

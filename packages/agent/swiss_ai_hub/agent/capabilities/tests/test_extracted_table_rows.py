@@ -116,8 +116,8 @@ async def test_a_small_table_is_read_whole_with_its_row_numbers_and_said_to_be_c
     result = await _read(await _kept(_entry()), (COLUMNS, ROWS))
 
     assert "Table x1.csv (id x1): rows 1 to 3 of 3." in result
-    assert "row,File,Item,Quantity,Match" in result
-    assert "3,b.xlsx,Tonique,9,yes" in result
+    assert "row,Path,File,Item,Quantity,Match" in result
+    assert "3,orders/b.xlsx,b.xlsx,Tonique,9,yes" in result
     assert "These are the last rows: every row is read." in result
 
 

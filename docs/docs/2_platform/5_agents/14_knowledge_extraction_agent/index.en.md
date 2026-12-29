@@ -343,7 +343,8 @@ ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`.
 A document longer than **Longest Fully Read Document** (500,000 characters by default, a few hundred pages) is read only
 in its relevant parts: its opening, which states what every row shares, and the parts where the wanted lines most likely
 are. Its rows are marked **(partly read)** next to the file name, and the summary lists it under "Partly read (rows may
-be missing)", because a line in a part that was not read is not found. See the ADR
+be missing)", because a line in a part that was not read is not found. When an assistant later gives figures over rows
+of such a document, a notice apart from its answer names it. See the ADR
 `2026_10_21_partial_reads_of_long_documents_in_record_extraction`.
 
 A long document that fails the document condition is read only in its first part: its start decides, and its other parts

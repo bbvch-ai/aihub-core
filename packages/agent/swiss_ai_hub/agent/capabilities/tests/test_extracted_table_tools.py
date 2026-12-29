@@ -20,9 +20,15 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools imp
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import TABLES_KEPT, ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
-from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import T, _config, _Thread
+from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import (
+    LoopTableConfig,
+    T,
+    _config,
+    _Thread,
+)
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
 
 TOOLS = "swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools"
 TOPIC = AgentInstanceTopic(
@@ -35,11 +41,11 @@ TOPIC = AgentInstanceTopic(
     event_name="ToolCallApprovedEvent",
     event_id="e1",
 )
-COLUMNS = ["File", "Item", "Quantity", "Match"]
+COLUMNS = ["Path", "File", "Item", "Quantity", "Match"]
 ROWS = [
-    ["a.xlsx", "Toner 125 ml", "15", "yes"],
-    ["a.xlsx (partly read)", "Toner 400 ml", "18", "unsure, please check"],
-    ["b.xlsx", "Tonique", "9", "yes"],
+    ["orders/a.xlsx", "a.xlsx", "Toner 125 ml", "15", "yes"],
+    ["orders/long.xlsx", "long.xlsx (partly read)", "Toner 400 ml", "18", "unsure, please check"],
+    ["orders/b.xlsx", "b.xlsx", "Tonique", "9", "yes"],
 ]
 
 
@@ -54,8 +60,10 @@ def _entry(extraction_id: str = "x1", sample: bool = False, locale: str = "en") 
     return ExtractedTableEntry(extraction_id=extraction_id, file=file, sample=sample, locale=locale)
 
 
-def _tools(knowledge_documents: bool = True, run_context: _Thread | None = None) -> ExtractedTableTools:
-    config = _config()
+def _tools(
+    knowledge_documents: bool = True, config: AgentConfig | None = None, run_context: _Thread | None = None
+) -> ExtractedTableTools:
+    config = config or _config()
     config.knowledge_documents.enabled = knowledge_documents
     run_context = run_context or _Thread()
     run_context.redis = MagicMock()
@@ -69,12 +77,20 @@ def _tools(knowledge_documents: bool = True, run_context: _Thread | None = None)
     return ExtractedTableTools(context)
 
 
-async def _aggregate(thread: _Thread, stored: Any, run_context: _Thread | None = None, **arguments: Any) -> str:
+async def _aggregate(
+    thread: _Thread,
+    stored: Any,
+    config: AgentConfig | None = None,
+    tools: ExtractedTableTools | None = None,
+    run_context: _Thread | None = None,
+    **arguments: Any,
+) -> str:
     with (
         patch(f"{TOOLS}.ThreadContext.for_topic", return_value=thread),
         patch(f"{TOOLS}.ExtractionFileStore.read_table", AsyncMock(return_value=stored)),
     ):
-        return await _tools(run_context=run_context).aggregate_extracted_table(**arguments)
+        tools = tools or _tools(config=config, run_context=run_context)
+        return await tools.aggregate_extracted_table(**arguments)
 
 
 @pytest.mark.asyncio
@@ -122,6 +138,59 @@ async def test_the_tool_computes_over_the_stored_rows_and_says_what_it_cannot_vo
     assert "only a sample" not in result
 
 
+@pytest.mark.parametrize("group_by", [None, ["Item", "File"]])
+@pytest.mark.asyncio
+async def test_what_the_answer_must_pass_on_stands_before_the_figures_a_long_result_is_cut_from(
+    group_by: list[str] | None,
+):
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry(sample=True))
+
+    result = await _aggregate(
+        thread, (COLUMNS, ROWS), measures=[{"function": "sum", "column": "Quantity"}], group_by=group_by
+    )
+
+    before = result.split("\n| ")[0]
+    assert "only a sample of the selection" in before
+    assert "1 of the counted rows are marked unsure" in before
+    assert "1 of the counted rows come from documents read only in part" in before
+    assert "No conditions were given" in before
+
+
+@pytest.mark.parametrize(
+    ("cap", "least", "most"), [(1_000, 50, 60), (4_000, 61, 100), (16_000, 400, 400)], ids=["low", "default", "high"]
+)
+@pytest.mark.asyncio
+async def test_a_profile_with_a_higher_cap_on_results_lists_more_groups(cap: int, least: int, most: int):
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry())
+    rows = [["orders/a.xlsx", "a.xlsx", f"Toner {number}", "1", "yes"] for number in range(400)]
+    config = LoopTableConfig(**_config().model_dump(), tool_loop=ToolLoopConfig(max_result_tokens=cap))
+
+    result = await _aggregate(
+        thread, (COLUMNS, rows), config=config, measures=[{"function": "count"}], group_by=["Item"]
+    )
+
+    assert least <= result.count("| Toner ") <= most
+    assert len(get_tokenizer()(result)) <= cap
+
+
+@pytest.mark.asyncio
+async def test_a_sample_without_a_row_that_meets_the_conditions_is_still_said_to_be_one():
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry(sample=True))
+
+    result = await _aggregate(
+        thread,
+        (COLUMNS, ROWS),
+        measures=[{"function": "count"}],
+        where=[{"column": "Item", "operator": "equals", "value": "Shampoo"}],
+    )
+
+    assert "only a sample of the selection" in result
+    assert "No row meets the conditions." in result
+
+
 @pytest.mark.parametrize(
     ("measure", "where", "said"),
     [
@@ -159,8 +228,11 @@ async def test_totals_per_group_without_conditions_are_usable_where_the_group_ho
 async def test_a_table_written_in_another_language_is_still_read_for_its_markers():
     thread = _Thread()
     await ExtractedTables.add(thread, "tables", _entry(locale="de"))
-    columns = ["Datei", "Item", "Quantity", "Treffer"]
-    rows = [["a.xlsx (teilweise gelesen)", "Toner", "15", "unsicher, bitte prüfen"], ["b.xlsx", "Toner", "3", "ja"]]
+    columns = ["Pfad", "Datei", "Item", "Quantity", "Treffer"]
+    rows = [
+        ["v/a.xlsx", "a.xlsx (teilweise gelesen)", "Toner", "15", "unsicher, bitte prüfen"],
+        ["v/b.xlsx", "b.xlsx", "Toner", "3", "ja"],
+    ]
 
     result = await _aggregate(thread, (columns, rows), measures=[{"function": "sum", "column": "Quantity"}])
 
@@ -193,11 +265,11 @@ async def test_figures_of_the_table_extracted_in_place_of_an_expired_one_tell_th
     thread, run_context = _Thread(), _Thread()
     await ExtractedTables.add(thread, "tables", _entry("x1"))
     with pytest.raises(LookupError):
-        await _aggregate(thread, None, run_context, measures=[{"function": "count"}])
+        await _aggregate(thread, None, run_context=run_context, measures=[{"function": "count"}])
     await ExtractedTables.add(thread, "tables", _entry("x2"))
 
-    result = await _aggregate(thread, (COLUMNS, ROWS), run_context, measures=[{"function": "count"}])
-    next_answer = await _aggregate(thread, (COLUMNS, ROWS), _Thread(), measures=[{"function": "count"}])
+    result = await _aggregate(thread, (COLUMNS, ROWS), run_context=run_context, measures=[{"function": "count"}])
+    next_answer = await _aggregate(thread, (COLUMNS, ROWS), run_context=_Thread(), measures=[{"function": "count"}])
 
     assert "Tell the user in your answer, in their language: the file of the earlier table x1.csv (1 rows) is" in result
     assert "gone" not in next_answer

@@ -22,6 +22,15 @@ from swiss_ai_hub.agent.capabilities.record_extraction.table_date import TableDa
         ("Q3 2025", (date(2025, 7, 1), date(2025, 9, 30))),
         ("3. Quartal 2025", (date(2025, 7, 1), date(2025, 9, 30))),
         ("terzo trimestre 2025", (date(2025, 7, 1), date(2025, 9, 30))),
+        ("1. Januar 2025 / 1er janvier 2025", (date(2025, 1, 1), date(2025, 1, 1))),
+        ("01.02.2025 (2025-02-01)", (date(2025, 2, 1), date(2025, 2, 1))),
+        ("1.2.2025 - 01.02.2025", (date(2025, 2, 1), date(2025, 2, 1))),
+        ("März 2025 (03.2025)", (date(2025, 3, 1), date(2025, 3, 31))),
+        ("01.01.2025 - 31.03.2025 (Q1 2025)", (date(2025, 1, 1), date(2025, 3, 31))),
+        ("31.12.2025¹", (date(2025, 12, 31), date(2025, 12, 31))),
+        ("31.12.2025 (2)", (date(2025, 12, 31), date(2025, 12, 31))),
+        ("31.12.2025 2)", (date(2025, 12, 31), date(2025, 12, 31))),
+        ("(31.12.2025)", (date(2025, 12, 31), date(2025, 12, 31))),
     ],
 )
 def test_a_cell_holding_only_a_date_or_period_is_read(cell: str, days: tuple[date, date]):
@@ -49,6 +58,15 @@ def test_a_cell_that_is_no_certain_date_is_not_guessed_at(cell: str):
         "2024 - 15.03.2025",
         "Q4 2024 - 15.03.2025",
         "01.01.2025 - 15.02.2025 - Q3 2025",
+        "01.01. - 31.12.2025/2026",
+        "Januar - März 2025, 2026",
+        "1.-15.3.2025 / 1.4.",
+        "3.3., 10.-12.3.2025",
+        "10./11.03.2025",
+        "01.03.2025 / 01.04.2025 / 01.05.2025",
+        "01.03.2025 (2)(3)",
+        "April 2023 / Q4 2023",
+        "04.2023, Q4 2023",
     ],
 )
 def test_a_range_of_which_only_a_part_can_be_read_is_not_taken_for_that_part(cell: str):

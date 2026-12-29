@@ -348,7 +348,8 @@ class TestLostTables:
 
         for content in (result, later):
             assert "is gone" not in content
-            assert "copy of the earlier table invoice_2026.csv (1 rows) was deleted, but its rows are still" in content
+            assert "The earlier table invoice_2026.csv (1 rows) is not in this conversation's folder" in content
+            assert "its rows are still stored" in content
             assert "work on them with aggregate_extracted_table or read_extracted_table_rows instead" in content
 
     @pytest.mark.asyncio
@@ -361,8 +362,20 @@ class TestLostTables:
             unreadable = await self._run("cat invoice_2026_x1.csv", none_left, owned=True)
 
         assert "work on them with aggregate_extracted_table instead" in by_figures
-        assert "invoice_2026.csv (1 rows) is gone" in unreadable
-        assert "still stored" not in unreadable
+        assert "its rows are still stored:** only extracting them again brings them back" in unreadable
+        assert "is gone" not in unreadable
+        assert "aggregate_extracted_table" not in unreadable
+
+    @pytest.mark.asyncio
+    async def test_a_table_whose_rows_expire_after_its_copy_was_deleted_is_only_called_gone(self, sandbox: Any) -> None:
+        context = self._with_table_tools(disabled=[])
+
+        with patch.object(SandboxWorkspace, "prepare", AsyncMock()):
+            await self._run("cat invoice_2026_x1.csv", context, owned=True)
+            result = await self._run("cat invoice_2026_x1.csv", context, owned=None)
+
+        assert "invoice_2026.csv (1 rows) is gone" in result
+        assert "still stored" not in result
 
     @pytest.mark.asyncio
     async def test_a_folder_that_cannot_be_listed_afterwards_keeps_the_output_of_the_command(

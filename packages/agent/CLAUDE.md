@@ -667,14 +667,24 @@ the model:
     other text (the canton FR is no CHF). A sample has no sums. `ExtractedTableTools` (`aggregate_extracted_table`,
     offered with the knowledge documents or the agent tools, `ExtractedTableTools.offered_for`) computes counts, sums,
     minimums, maximums and averages over the stored CSV, filtered by conditions and per group, in code
-    (`TableAggregation`), so a follow-up question needs no new extraction and no figure comes from the model. The tables
-    it reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest
-    five, added in one step with core's `BaseContext.update`, since several extractions of one turn finish side by
-    side), and only where the run may call the tool (`ToolAvailability`: declared, not disabled, toggle on), whose id
-    the result then names. A kept table is marked a sample whenever it is one (`RecordsExtractedEvent.sample`), above
-    the profile's ceiling too, where no one can confirm it. Each kept table records the locale it was written in, so its
-    Match and File columns are found on a later turn in another language. A model's pattern is compiled once, at most
-    500 characters, and matched on the `regex` engine within one `PATTERN_SECONDS` budget per call, in a worker thread.
+    (`TableAggregation`), so a follow-up question needs no new extraction and no figure comes from the model. Grouped by
+    two or three columns, the result also gives the figures and the number of different values per single column, before
+    the groups: given only the groups, a model added up the totals per notice period itself and got them wrong. What the
+    answer must pass on (a sample, documents read only in part, several currencies) stands before the tables, as the
+    loop cuts a long result at its end. The user sees documents read only in part as a notice as well
+    (`PartlyReadDocuments`), whatever the model writes. `AggregationLists` lists every group while the result fits
+    `TableReadingBudget.page_tokens`, which follows the profile's `max_result_tokens`, never a fixed number: a model
+    added up the 50 groups listed as if they were all. Where they do not fit, the totals per single column get their
+    room first and the groups a quarter of the whole at most (`SHARE_OF_A_CUT_LIST`), announced before the list: a model
+    took a list that missed only a few groups for complete. Groups without such totals are listed up to
+    `GROUPS_WITHOUT_TOTALS` where they fit, and a column with almost a value per group gives way to them. The tables it
+    reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest five,
+    added in one step with core's `BaseContext.update`, since several extractions of one turn finish side by side), and
+    only where the run may call the tool (`ToolAvailability`: declared, not disabled, toggle on), whose id the result
+    then names. A kept table is marked a sample whenever it is one (`RecordsExtractedEvent.sample`), above the profile's
+    ceiling too, where no one can confirm it. Each kept table records the locale it was written in, so its Match and
+    File columns are found on a later turn in another language. A model's pattern is compiled once, at most 500
+    characters, and matched on the `regex` engine within one `PATTERN_SECONDS` budget per call, in a worker thread.
     `ToolLoop.run_function_step` passes the run context to spec tools for it. ADR
     `2026_12_14_figures_over_extracted_tables_computed_by_code`. `read_extracted_table_rows`, in the same spec, hands
     the model the rows of a kept table as numbered CSV pages (`TablePage`; only the columns and rows it asks for, row
@@ -682,21 +692,22 @@ the model:
     where the next one starts, plus the starts of up to five following pages that fit the answer's budget, to be read
     side by side in one round. An aggregation result names the conditions it counted (values cut), so counts made one
     call per condition keep their labels. `above`, `at_least`, `below` and `at_most` compare numbers, or dates by day
-    when the value is a date (`TableDate`); both table tools name the rows left out only because their cell holds no
-    certain date (`TableAggregation.filtered`). A page stays under `PAGE_SHARE_OF_RESULT` of the loop's
-    `max_result_tokens`, and one answer reads at most `TURN_SHARE_OF_INPUT` of `ConversationFields.input_budget`
-    (`TableReadingBudget`, counted in the run context in one step, since pages of one round are read side by side); past
-    it the tool names the rows left, because more rows would make the loop condense earlier pages and the answer would
-    no longer know what it covered. `AggregatableTables.keep` returns the tools the run may call on the table, each
-    disabled on its own: the two table tools and the sandbox's `run_command` (Code Interpreter on), and
-    `RecordsToolResult` points the model at exactly those. `SandboxWorkspace.prepare` places every kept table of the
-    conversation in its sandbox folder as the stored CSV, beside the attached files, once each (recorded as
-    `extracted-table:{id}` in `ConversationAttachments`' record); a table that expired is left out. A table the run
-    wanted and found gone (expired) goes into `LostTables` in the run context, as does one whose sandbox file alone was
-    deleted, worded apart while a table tool left on (`ExtractedTableTools.enabled_for`) can still read its rows, and
-    every later table, extraction and `run_command` result repeats that the answer must say so: told only by the failing
-    call, models extracted again and answered from the new table without a word. A new tool that hands out a table's
-    rows or figures passes its result through `LostTables.noted`. ADR
+    when the value is a date (`TableDate`). A value that reads as both (`2025`, `3.2025`) is what most of its column's
+    cells are (`TableDate.is_meant`), so one stray number hides no date and a rate is never a month. Both table tools
+    name the rows left out only because their cell holds no certain date (`TableAggregation.filtered`). A page stays
+    under `PAGE_SHARE_OF_RESULT` of the loop's `max_result_tokens`, and one answer reads at most `TURN_SHARE_OF_INPUT`
+    of `ConversationFields.input_budget` (`TableReadingBudget`, counted in the run context in one step, since pages of
+    one round are read side by side); past it the tool names the rows left, because more rows would make the loop
+    condense earlier pages and the answer would no longer know what it covered. `AggregatableTables.keep` returns the
+    tools the run may call on the table, each disabled on its own: the two table tools and the sandbox's `run_command`
+    (Code Interpreter on), and `RecordsToolResult` points the model at exactly those. `SandboxWorkspace.prepare` places
+    every kept table of the conversation in its sandbox folder as the stored CSV, beside the attached files, once each
+    (recorded as `extracted-table:{id}` in `ConversationAttachments`' record); a table that expired is left out. A table
+    the run wanted and found gone (expired) goes into `LostTables` in the run context, as does one whose sandbox file
+    alone was missing, worded apart and with the table tools the profile leaves on (`ExtractedTableTools.enabled_for`),
+    and every later table, extraction and `run_command` result repeats that the answer must say so: told only by the
+    failing call, models extracted again and answered from the new table without a word. A new tool that hands out a
+    table's rows or figures passes its result through `LostTables.noted`. ADR
     `2026_12_17_table_content_read_in_pages_within_one_answers_budget`. `RecordSelectionTools`
     (`select_knowledge_documents`) previews a selection with its estimate; with `period_start`/`period_end` it counts
     after the period, names the left-out paths and widens repeated date folders like the listing, except with
@@ -773,15 +784,16 @@ steps and overriding two), `LLMWrappingAgent`, `WebFetchAgent` (an `LLMWrappingA
 fetch), `FewShotAgent`, `McpReactAgent` and `UniversalAgent` (which calls its capabilities only as tools).
 
 **Notices** (ADR `2026_12_18_notices_shown_apart_from_the_answer`): what the user must know about how an answer came
-about (knowledge left out for lack of access, an unreadable file or page, anonymisation, a tool loop stopped at its
-limit) goes out as `EventDisplayer.display_notice(...)`, never as a chunk, which every client would show as the answer.
-A step a model may run many times in one answer shows it through `RunNotice.show_once(run_context, ...)`, once per run
-for the same items. The text the model reads still says what was not read, but not "tell the user so". An agent another
-agent may ask keeps the sentences on its stop event (`LLMStopEvent.notes`): clients never show them, and `AgentTools`
-hands them to the calling model after the answer under `agent.agent_tools.result.notes` ("not yet shown to the user"),
-since a tool-called run's cards stay on its own thread. `RAGAgent` names collections left out for lack of access only
-when the sufficiency guard finally rejects what it could read (`remember_skipped` in `retrieve_step`, `note_remembered`
-in `context_sufficient_guard_step`); with the guard off it has no verdict and names them on every answer.
+about (knowledge left out for lack of access, an unreadable file or page, a table's documents read only in part,
+anonymisation, a tool loop stopped at its limit) goes out as `EventDisplayer.display_notice(...)`, never as a chunk,
+which every client would show as the answer. A step a model may run many times in one answer shows it through
+`RunNotice.show_once(run_context, ...)`, once per run for the same items. The text the model reads still says what was
+not read, but not "tell the user so". An agent another agent may ask keeps the sentences on its stop event
+(`LLMStopEvent.notes`): clients never show them, and `AgentTools` hands them to the calling model after the answer under
+`agent.agent_tools.result.notes` ("not yet shown to the user"), since a tool-called run's cards stay on its own thread.
+`RAGAgent` names collections left out for lack of access only when the sufficiency guard finally rejects what it could
+read (`remember_skipped` in `retrieve_step`, `note_remembered` in `context_sufficient_guard_step`); with the guard off
+it has no verdict and names them on every answer.
 
 ## The @step Decorator
 
