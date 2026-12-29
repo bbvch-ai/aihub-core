@@ -13,6 +13,7 @@ from swiss_ai_hub.core.testing.auth_utils import fake_user
 
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.record_extraction.table_page import TablePage
 from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import (
     FALLBACK_PAGE_TOKENS,
@@ -115,8 +116,8 @@ async def test_a_small_table_is_read_whole_with_its_row_numbers_and_said_to_be_c
     result = await _read(await _kept(_entry()), (COLUMNS, ROWS))
 
     assert "Table x1.csv (id x1): rows 1 to 3 of 3." in result
-    assert "row,File,Item,Quantity,Match" in result
-    assert "3,b.xlsx,Tonique,9,yes" in result
+    assert "row,Path,File,Item,Quantity,Match" in result
+    assert "3,orders/b.xlsx,b.xlsx,Tonique,9,yes" in result
     assert "These are the last rows: every row is read." in result
 
 
@@ -230,11 +231,43 @@ async def test_the_notes_the_figures_pass_on_are_passed_on_when_reading():
 
 
 @pytest.mark.asyncio
-async def test_an_expired_table_asks_for_a_new_extraction():
-    thread = await _kept(_entry())
+async def test_rows_read_after_a_table_was_found_expired_tell_the_user_so():
+    thread, run_context = await _kept(_entry()), _Thread()
 
     with pytest.raises(LookupError, match="expired"):
-        await _read(thread, None)
+        await _read(thread, None, run_context)
+
+    assert "the earlier table x1.csv (1 rows) is gone" in await _read(thread, (COLUMNS, ROWS), run_context)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("asked", "said"),
+    [
+        ({"where": [{"column": COLUMNS[0], "operator": "equals", "value": "nobody"}]}, "No row of table"),
+        ({"first_row": 99}, "is past its end"),
+        ({"turn": 1}, "cannot read more rows"),
+    ],
+)
+async def test_a_reading_that_gives_no_rows_still_tells_the_user_a_table_is_gone(asked: dict[str, Any], said: str):
+    thread, run_context = await _kept(_entry()), _Thread()
+    with pytest.raises(LookupError, match="expired"):
+        await _read(thread, None, run_context)
+
+    result = await _read(thread, (COLUMNS, ROWS), run_context, **asked)
+
+    assert said in result
+    assert "is gone" in result
+
+
+@pytest.mark.asyncio
+async def test_a_table_whose_owner_is_no_longer_stored_counts_as_expired():
+    thread, run_context = await _kept(_entry()), _Thread()
+
+    with pytest.raises(LookupError, match="expired"):
+        await _read(thread, (COLUMNS, ROWS), run_context, user=fake_user(), owned=None)
+
+    assert "x1.csv" in await LostTables.note(run_context)
 
 
 @pytest.mark.asyncio
@@ -251,6 +284,20 @@ async def test_no_row_meeting_the_conditions_is_said_so():
     where = [{"column": "Item", "operator": "equals", "value": "Shampoo"}]
 
     assert "No row of table x1.csv" in await _read(await _kept(_entry()), (COLUMNS, ROWS), where=where)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("day", "said"), [("2026-01-01", "matching rows 1 to 1 of 1 rows"), ("2030-01-01", "No row of table x1.csv")]
+)
+async def test_rows_without_a_date_to_compare_are_named_whether_or_not_others_meet_the_conditions(day: str, said: str):
+    rows = [["Alpina", "31.12.2025"], ["Jura", "2026-12-31"], ["Säntis", "open"]]
+    where = [{"column": "End", "operator": "above", "value": day}]
+
+    result = await _read(await _kept(_entry()), (["Supplier", "End"], rows), where=where)
+
+    assert said in result
+    assert "1 row meeting the other conditions is left out: End holds nothing" in result
 
 
 @pytest.mark.asyncio

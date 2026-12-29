@@ -7,6 +7,7 @@ from llama_index.core.base.llms.types import (
     ImageBlock,
     MessageRole,
     TextBlock,
+    ThinkingBlock,
 )
 from llama_index.core.base.llms.types import (
     ContentBlock as LlamaIndexContentBlock,
@@ -62,6 +63,10 @@ class Message(BaseModel):
         ),
     ] = None
     tool_call_id: Annotated[str | None, Field(description="The ID of the tool call, if applicable.")] = None
+    reasoning_content: Annotated[
+        str | None,
+        Field(description="The model's thinking behind its tool calls, sent back to it while the tool loop runs."),
+    ] = None
     contents: Annotated[
         list[ContentBlock] | None,
         Field(
@@ -134,6 +139,7 @@ class Message(BaseModel):
             "function_call_name": function_call.get("name"),
             "function_call_arguments_json": function_call.get("arguments"),
             "tool_call_id": msg.additional_kwargs.get("tool_call_id"),
+            "reasoning_content": cls._thinking_of(msg) if tool_calls else None,
         }
         if not msg.blocks:
             return cls(**{k: v for k, v in message_dict.items() if v is not None})
@@ -180,7 +186,11 @@ class Message(BaseModel):
         )
 
     def to_llama_index(self) -> ChatMessage:
-        """Converts a message to llama index, restoring additional_kwargs for tool call round-tripping."""
+        """Converts a message to llama index, restoring additional_kwargs for tool call round-tripping.
+
+        Some models leave their answer empty unless they get the thinking behind their tool calls back. LlamaIndex skips
+        a `ThinkingBlock` when sending, so it goes as an extra key, which LlamaIndex sends for tool calls only. Blank
+        thinking leaves the key out, as models without thinking (Ministral) reject a request that has it."""
         blocks: list[LlamaIndexContentBlock] = []
         for block in self.contents or []:
             cb = self._process_block_backwards(block)
@@ -190,12 +200,18 @@ class Message(BaseModel):
         additional_kwargs: dict[str, Any] = {}
         if self.tool_calls:
             additional_kwargs["tool_calls"] = self.tool_calls
+            if self.reasoning_content and self.reasoning_content.strip():
+                additional_kwargs["reasoning_content"] = self.reasoning_content
         if self.tool_call_id:
             additional_kwargs["tool_call_id"] = self.tool_call_id
         if self.name:
             additional_kwargs["name"] = self.name
 
         return ChatMessage(role=self.role, blocks=blocks, additional_kwargs=additional_kwargs)
+
+    @staticmethod
+    def _thinking_of(msg: ChatMessage) -> str | None:
+        return "".join(block.content or "" for block in msg.blocks if isinstance(block, ThinkingBlock)) or None
 
     @staticmethod
     def _process_block(block: Any) -> ContentBlock | None:

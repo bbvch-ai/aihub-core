@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from swiss_ai_hub.pipeline.source_pipelines.jira.jira_timestamp import JiraTimestamp
+from swiss_ai_hub.core.jira.jira_timestamp import JiraTimestamp
 
 _ZURICH = ZoneInfo("Europe/Zurich")
 

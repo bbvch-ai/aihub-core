@@ -273,11 +273,12 @@ class TestReferencePicksACollection:
     @pytest.mark.asyncio
     async def test_a_reference_outside_the_profile_cannot_add_its_collection(self):
         hr = KnowledgeReference(database="hr", namespace="policies")
+        legal = KnowledgeReference(database="docs", namespace="legal")
 
         with patch.dict(LIVE, {"hr": ["policies"]}):
-            request, _, _ = await _Run(_config(), DOCUMENTS).ask("every document", _reading(), [hr])
+            request, _, _ = await _Run(_config(), DOCUMENTS).ask("every document", _reading(), [hr, legal])
 
-        assert sorted(request.collections, key=lambda pair: pair.namespace_name) == [FINANCE, LEGAL]
+        assert request.collections == [LEGAL]
 
 
 class TestRepeatableSelection:

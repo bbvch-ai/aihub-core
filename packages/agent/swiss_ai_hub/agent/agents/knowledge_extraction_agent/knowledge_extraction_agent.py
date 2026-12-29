@@ -34,6 +34,7 @@ from swiss_ai_hub.agent.agents.knowledge_extraction_agent.selection_fallback imp
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_scope import KnowledgeDocumentScope
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_tools import KnowledgeDocumentTools
+from swiss_ai_hub.agent.capabilities.record_extraction.collection_boundary import CollectionBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_confirmation import ExtractionConfirmation
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import ExtractionForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
@@ -129,7 +130,7 @@ class KnowledgeExtractionAgent(Agent):
     ):
         """Read the request and, where the profile asks, ask the user to confirm it; elsewhere extract it as read, or
         search for its documents with discovery. A "yes" to a waiting sample extracts it without a form; with no
-        collection the user may read, say so instead of reading the request."""
+        collection the user may read, or only `#` references outside the profile, say so instead."""
         scope = await asyncio.to_thread(
             KnowledgeDocumentScope.of, agent_config, event.knowledge_references, access, t.locale
         )
@@ -139,6 +140,8 @@ class KnowledgeExtractionAgent(Agent):
                 *ExtractionNotices.for_table(scope, False, t),
             ]
             return await ExtractionAnswer.notice("\n\n".join(notices), ctx.query, displayer)
+        if (unread := CollectionBoundary.reference_refusal(event.knowledge_references, scope, t)) is not None:
+            return await ExtractionAnswer.notice(unread, ctx.query, displayer)
         awaiting = await SampleAwaitingConfirmation.load(thread, agent_config.agent_id)
         listing = await WholeScopeRequest.listing(scope)
         understood = await ChatRequest.reading(
@@ -164,13 +167,18 @@ class KnowledgeExtractionAgent(Agent):
                 t,
             )
             return await ExtractionAnswer.notice(started, ctx.query, displayer) if isinstance(started, str) else started
+        if (outside := CollectionBoundary.refusal(understood, scope, t)) is not None:
+            return await ExtractionAnswer.notice(outside, ctx.query, displayer)
         if (refusal := TypeBoundary.refusal(understood, scope, t)) is not None:
             return await ExtractionAnswer.notice(refusal, ctx.query, displayer)
         if (conflict := ProfileBoundary.refusal(understood, t)) is not None:
             return await ExtractionAnswer.notice(conflict, ctx.query, displayer)
         places = ExtractionForm.places(listing.documents, t)
-        unmatched = WholeScopeRequest.unmatched(understood, listing, t)
-        return await ExtractionRequestForm.ask(understood, places, unmatched, searches, run_context, t)
+        notices = [
+            *CollectionBoundary.lines(understood, scope, t),
+            *WholeScopeRequest.unmatched(understood, listing, t),
+        ]
+        return await ExtractionRequestForm.ask(understood, places, notices, searches, run_context, t)
 
     @step(
         name=AgentLocaleString.from_i18n_path("agent.knowledge_extraction_agent.steps.confirm_request.name"),
@@ -221,6 +229,7 @@ class KnowledgeExtractionAgent(Agent):
                 t,
                 event.locale,
                 widens_period_folders=answers.keeps_location,
+                written_location=answers.written_location,
             )
             if isinstance(reread, str):
                 return await ExtractionAnswer.notice(reread, ctx.query, displayer)
@@ -319,6 +328,7 @@ class KnowledgeExtractionAgent(Agent):
             confirmed.bounded_document_condition(t),
             confirmed.path_date_range,
             confirmed.bounded_filter,
+            confirmed.record_kind,
         )
 
     @step(

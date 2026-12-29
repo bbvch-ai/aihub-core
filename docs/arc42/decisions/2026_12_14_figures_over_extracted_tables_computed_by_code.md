@@ -38,10 +38,19 @@ filter and one sum.
    `ExtractionFileStore.read_table` and `ExtractedTableCsv.decode`, which removes the marks added for spreadsheets. It
    returns a small markdown table:
    - **Measures:** `count`, `sum`, `min`, `max` and `average`, at most six.
-   - **Grouping:** up to three `group_by` columns. Groups are sorted by the first measure, with a total row, and at most
-     50 are listed; the total also counts the groups not listed.
+   - **Grouping:** up to three `group_by` columns. Groups are sorted by the first measure, with a total row. Every group
+     is listed while the result fits the profile's limit on a tool result, else a short list of the largest; the total
+     also counts the groups not listed. Grouped by several columns, the result starts with the figures and the number of
+     different values per single column (amendment 2026-12-28).
    - **Conditions:** `where` conditions that all must hold. Text conditions are `contains`, `equals`, `matches` (a
-     regular expression) and their `not_` forms; number conditions are `above`, `at_least`, `below` and `at_most`.
+     regular expression) and their `not_` forms; `above`, `at_least`, `below` and `at_most` compare numbers, or dates
+     when the value is one.
+   - **Dates:** a cell holding only a date or period (`2025-07-01`, `28.01.2025`, `Juli 2025`) is read with core's
+     `PeriodTextParser` and compared by day (`TableDate`). A cell without a date, one that can be read two ways
+     (`03/04/2025`), or a period only partly past the bound is not decided: a row left out only for that is named in the
+     result with what its cell holds, so the answer can say so. A bare year or `3.2025`, which read as a number too, is
+     compared as most cells of the column read, so one stray number among dates hides no date and an exchange rate is
+     never a month.
    - **Matching:** text compares ignoring case, accents and repeated spaces, so the spellings of one product in a
      document land in one group. `equals` compares two numbers by value, since a number field is stored as a float and a
      quantity of 2 reads `2.0`. Computation is `TableAggregation`, plain Python with no model involved.
@@ -109,6 +118,32 @@ filter and one sum.
   reads can all be in CHF, and code it wrote then added both currencies in a comparison of two half-years. A table of
   240 invoices in CHF and EUR was answered with one grand total adding both. The cost: a request for "amount in CHF"
   over documents partly in EUR gets no currency column, and that mix stays invisible to code.
+- Totals per single column come with the groups of several (amendment 2026-12-28). Asked for the notice periods per
+  supplier over 1,200 contracts, a model got every group right, then added up the totals per notice period itself and
+  gave 1,300 contracts, or counted 13 suppliers instead of 12. The figures per value of each group column are therefore
+  computed from the rows as well, so averages, minimums and maximums are right too, split by currency or unit like the
+  groups; a count beside amounts is also given over all currencies. They stand before the groups, since the tool loop
+  cuts a long result at its end, and where not all of them fit, a short list leaves its lines to the longer ones. The
+  cost is a longer result: about 850 tokens instead of 600 for 12 suppliers and 5 notice periods. Totals per two of
+  three columns still need a call of their own, and the result says so. Where groups are left out, the result names the
+  conditions whose calls list them: told only that ten more groups exist, the model filled their cells of a supplier by
+  period table with invented figures. What the answer must pass on (a sample, documents read only in part, several
+  currencies) stands before the tables for the same reason: at the end, a long result lost it to the cut. The number of
+  groups listed was first fixed at 50: with 60 groups, a model took the 50 listed for all of them and gave a supplier
+  146 contracts instead of 152, though the total stood in the result, which had room for all 60. It now follows from
+  `max_result_tokens` of the profile: every group is listed while they all fit, about 200 by two columns with the
+  default limit. Where they do not, the totals per single column come first, the groups take a quarter of the limit at
+  most, and the result says so before the list. Filling the limit instead was tried and dropped: from 198 of 225 groups,
+  a model took the list for all of them and gave 37 of 45 suppliers a wrong total, while a short list made it ask for
+  the others with the conditions the result names. The cost is five more calls for such a question. Two cases differ.
+  Grouped by one column there are no totals to put first, so at least 50 groups are listed where they fit: with long
+  names and five figures, a quarter held 19 of 400 vendors. And a column with almost a value per group, such as the
+  file, gives way to the groups, since its list mostly repeats them: it had left room for 1 of 200 pairs of file and
+  vendor. The conditions named are the values the cells hold, never the shortened name a group is shown by, each once
+  whatever its spellings, and only while they are short. The lines for all rows cannot be left out as groups can, so
+  their number is kept down: more than eight are written once, under the groups, instead of under every table, and rows
+  with a remark in place of the currency share one line, which adds nothing up, once there are more than five different
+  remarks. Three currencies by six units had taken 56 lines, and 150 remarks 10,900 tokens.
 
 **Negative**
 
@@ -121,8 +156,7 @@ filter and one sum.
   year or an id column reads as a figure to a person. Telling additive columns apart would need the schema to mark them.
   That marking is left out until a wrong answer shows it is needed. Until then the extraction result tells the model a
   sum of a year or a number means nothing.
-- Dates are compared as text. "From 2025" works with `contains` or `matches`, and a date range needs a pattern. Date
-  conditions are left out until questions need them.
+- Dates are compared by conditions only. `min` and `max` over a date column still find no number.
 
 **Not done**
 

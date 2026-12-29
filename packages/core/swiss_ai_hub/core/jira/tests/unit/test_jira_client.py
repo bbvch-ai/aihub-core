@@ -127,6 +127,50 @@ class TestSearch:
             await _keys("cloud")
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", ["cloud", "data_center"])
+    async def test_a_ticket_moved_in_the_backlog_while_paging_is_named_as_that(
+        self, monkeypatch: pytest.MonkeyPatch, deployment: str
+    ):
+        jira = _jira(monkeypatch, deployment, issues=5)
+        jira.backlog = [f"AAA-{number}" for number in range(1, 6)]
+
+        async with JiraClient.connect(_connection(deployment)) as client:
+            pages = client.search(_SCOPE, ["status"], ranked=True)
+            assert [hit["key"] for hit in await anext(pages)] == ["AAA-1", "AAA-2"]
+            jira.backlog = ["AAA-5", "AAA-1", "AAA-2", "AAA-3", "AAA-4"]
+
+            with pytest.raises(JiraError, match="backlog changed while it was being read; please ask again"):
+                await anext(pages)
+
+    @pytest.mark.asyncio
+    async def test_an_empty_page_with_a_token_does_not_end_the_search(self, monkeypatch: pytest.MonkeyPatch):
+        _jira(monkeypatch, "cloud", issues=3).empty_first_page = True
+
+        assert len(await _keys("cloud")) == 3
+
+    @pytest.mark.asyncio
+    async def test_more_tickets_without_a_token_fail_the_search(self, monkeypatch: pytest.MonkeyPatch):
+        _jira(monkeypatch, "cloud", issues=3).withheld_page_token = True
+
+        with pytest.raises(JiraError, match="says there are more tickets but not how to read them"):
+            await _keys("cloud")
+
+    @pytest.mark.asyncio
+    async def test_empty_pages_that_go_in_a_circle_fail_the_search(self, monkeypatch: pytest.MonkeyPatch):
+        jira = _jira(monkeypatch, "cloud", issues=3)
+        jira.fail_next(200, {"issues": [], "isLast": False, "nextPageToken": "same"}, times=2)
+
+        with pytest.raises(JiraError, match="same page token twice"):
+            await _keys("cloud")
+
+    @pytest.mark.asyncio
+    async def test_an_answer_without_an_end_marker_and_a_token_is_the_last_page(self, monkeypatch: pytest.MonkeyPatch):
+        jira = _jira(monkeypatch, "cloud", issues=0)
+        jira.fail_next(200, {"issues": [{"id": "1", "key": "AAA-1"}]})
+
+        assert await _keys("cloud") == ["AAA-1"]
+
+    @pytest.mark.asyncio
     async def test_data_center_returning_fewer_issues_than_it_counted_fails(self, monkeypatch: pytest.MonkeyPatch):
         jira = _jira(monkeypatch, "data_center", issues=3)
         jira.overcount = 1

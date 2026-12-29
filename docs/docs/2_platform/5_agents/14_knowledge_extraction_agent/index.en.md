@@ -166,8 +166,8 @@ then picks the right profile, and can name a collection or folder in its request
 place within the profile's boundary.
 
 One profile per purpose, such as one for invoices and one for contracts, each with a description like the one above,
-lets a Universal Agent ask each for its table in one conversation. A place the request names outside the profile's
-collections reads nothing, and the answer says so, so a description that names the wrong collection shows quickly.
+lets a Universal Agent ask each for its table in one conversation. A collection the request names that the profile does
+not read reads nothing, and the answer says so, so a description that names the wrong collection shows quickly.
 
 ### The request form
 
@@ -179,7 +179,7 @@ part shows before any document is read:
 | **Location**           | The folders or files to read. The hint lists the scope's largest folders with their counts.                                                                                                                                                                 | All documents  |
 | **Document Condition** | Which documents count, such as *from Acme* or *signed versions only*, followed by the period that dates them, such as *dated between 2026-01-01 and 2026-03-31*; checked at each document's start. *Every document*, chosen or typed, drops the period too. | Every document |
 | **Filter Condition**   | Which records the table keeps, such as *only hardware items*, or the lines of one supplier on a statement.                                                                                                                                                  | Every row      |
-| **Values to extract**  | The table's columns, which decide what a row is: an invoice number and a total give one row per invoice.                                                                                                                                                    | —              |
+| **Values to extract**  | The table's columns. [What one row stands for](#what-one-row-stands-for) comes from the request; what you write here is read again and can change it.                                                                                                       | —              |
 
 With **Discovery mode** on, two more parts follow: **Exact keyword(s)**, words the wanted documents literally contain (a
 supplier's name, an invoice number), and **Semantic keyword(s)**, what the documents are about (*supplier invoice with
@@ -233,6 +233,13 @@ Above it nothing is read. By default the answer says how many documents match, w
 matching documents break down by folder, year, type and collection, counted over all of them, so the request can be
 narrowed. With **Confirm the Request Before Reading** on, the answer shows a sample instead and lists the folders and
 years of the first 1000 documents by path without counts, since the rest were not looked at.
+
+### What one row stands for
+
+The request decides it, not the columns alone: *"number, date and amount of all invoices"* gives one row per invoice,
+with its final total including tax, and *"all line items of invoice 4711"* gives one row per line item. The answer names
+it under **Request as understood**, as *One row per*. If it is not what you meant, say so in the request, for example
+*"one row per line item"*.
 
 ### Discovery mode
 
@@ -343,7 +350,8 @@ ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`.
 A document longer than **Longest Fully Read Document** (500,000 characters by default, a few hundred pages) is read only
 in its relevant parts: its opening, which states what every row shares, and the parts where the wanted lines most likely
 are. Its rows are marked **(partly read)** next to the file name, and the summary lists it under "Partly read (rows may
-be missing)", because a line in a part that was not read is not found. See the ADR
+be missing)", because a line in a part that was not read is not found. When an assistant later gives figures over rows
+of such a document, a notice apart from its answer names it. See the ADR
 `2026_10_21_partial_reads_of_long_documents_in_record_extraction`.
 
 A long document that fails the document condition is read only in its first part: its start decides, and its other parts
@@ -354,11 +362,16 @@ are not read at all. See the ADR `2026_11_18_document_condition_judged_in_the_fi
 - **It does not compare or reconcile documents.** Matching an invoice line to its contract line, or flagging deviations,
   is a different task.
 - **It does not keep the file forever.** The CSV file is kept for seven days; the copy attached to a chat stays with the
-  chat.
+  chat. When a later question needs a table that is gone, an assistant working on it says so, and says when it extracted
+  the rows again, since the new table can have other rows.
 - **It never reads outside its scope.** Only the profile's collections are used, narrowed to those the asking user may
-  read and to the profile's path filter. A request for other documents, or a `#` reference to a collection the profile
-  does not list, is left out and the answer says so; a file the user names outside the scope is reported as not found,
-  never replaced by a similar one.
+  read and to the profile's path filter. A request that clearly names another collection (*"from the collection
+  contracts"*, *"tangdrive/invoices"*), or that picks only such collections with `#`, reads nothing, and the answer says
+  which collections the agent reads. Named next to a collection or folder it does read (*"from the collections invoices
+  and contracts"*, *"from the folder hooli and the collection contracts"*), the other one is left out and the answer
+  says so. When the wording could as well mean a type of document (*"the amounts from contracts"*), the request goes
+  ahead and a line at the top says where the table comes from; a file the user names outside the scope is reported as
+  not found, never replaced by a similar one.
 
 ## Limits
 

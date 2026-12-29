@@ -6,6 +6,7 @@ import dlt
 from dlt.extract import DltResource, DltSource
 from swiss_ai_hub.core.form import ChipsInput, InputText, Password, Select, Textarea
 from swiss_ai_hub.core.i18n import LocaleString
+from swiss_ai_hub.core.jira import JiraTimestamp
 
 from swiss_ai_hub.pipeline.resources.jira.jira_client import JiraClient
 from swiss_ai_hub.pipeline.source_pipelines.abstract_structured_source_adapter import AbstractStructuredSourceAdapter
@@ -14,7 +15,6 @@ from swiss_ai_hub.pipeline.source_pipelines.jira.jira_issue import JiraIssue
 from swiss_ai_hub.pipeline.source_pipelines.jira.jira_options import JiraOptions
 from swiss_ai_hub.pipeline.source_pipelines.jira.jira_preflight import JiraPreflight
 from swiss_ai_hub.pipeline.source_pipelines.jira.jira_scope import JiraScope
-from swiss_ai_hub.pipeline.source_pipelines.jira.jira_timestamp import JiraTimestamp
 from swiss_ai_hub.pipeline.types.structured_record_file import StructuredRecordFile
 
 _I18N = "lib.source_pipelines.structured.config.jira"

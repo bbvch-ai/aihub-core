@@ -4,19 +4,22 @@ from typing import Annotated
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from pydantic import TypeAdapter
 from swiss_ai_hub.core.agents import AgentConfig
-from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.generative_ai import ExtractionFileStore
 
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
+from swiss_ai_hub.agent.capabilities.record_extraction.partly_read_documents import PartlyReadDocuments
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import Row, TableAggregation
-from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition, TableOperator
+from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
+from swiss_ai_hub.agent.capabilities.record_extraction.table_date import TableDate
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
 from swiss_ai_hub.agent.capabilities.record_extraction.table_page import TablePage
 from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import TableReadingBudget
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
@@ -41,8 +44,8 @@ _NOT_YOURS = (
     "for the table yourself (extract_records) to work on its rows."
 )
 _EXPIRED = (
-    "This table expired from storage; extract the rows again, or ask the agent that handed it back again, to work on "
-    "them."
+    "This table expired from storage, so its rows cannot be read any more. Say so in your answer. To work on them, "
+    "extract the rows again, or ask the agent that handed the table back again; when you do, say that too."
 )
 
 
@@ -66,6 +69,13 @@ class ExtractedTableTools(BaseToolSpec):
         extracts = isinstance(config, RecordExtractionFields) and config.knowledge_documents.enabled is True
         return extracts or isinstance(config, AgentToolFields) and config.agent_tools is not None
 
+    @staticmethod
+    def enabled_for(config: AgentConfig) -> list[str]:
+        """The table tools the profile leaves on, so a result never points the model at one it cannot call."""
+        if not isinstance(config, ToolLoopFields) or not ExtractedTableTools.offered_for(config):
+            return []
+        return [name for name in ExtractedTableTools.spec_functions if not config.tool_loop.is_disabled(name)]
+
     @ToolOptions.of(
         label=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.aggregate.label"),
         approval_summary=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.aggregate.approval"),
@@ -85,7 +95,10 @@ class ExtractedTableTools(BaseToolSpec):
         any count over part of it or per group, instead of extracting again or adding up rows yourself. Without
         conditions the figures cover every row, so leave out the rows the question does not mean with `where`. Add up
         amounts per unit or currency when the table has such a column; where the rows hold several, the result gives
-        every figure per currency or unit, and the answer gives one total for each, never one added up. To count
+        every figure per currency or unit, and the answer gives one total for each, never one added up. Grouped by
+        several columns, the result also gives the figures per value of each single column and how many different
+        values it has: take every total and every number of groups in the answer from those lines, never by adding up
+        or counting groups yourself, and call it again for a figure no line gives. To count
         several conditions (topics, kinds, periods), call it once per condition, all calls side by side in one round,
         and give each count with the condition its result names. Conditions and groups ignore case, accents and
         repeated spaces."""
@@ -95,13 +108,27 @@ class ExtractedTableTools(BaseToolSpec):
         named = [*(group_by or []), *(m.column for m in figures if m.column), *(c.column for c in conditions)]
         ExtractedTableTools._unambiguous(entry, columns, named)
         TableAggregation.resolved(columns, figures, group_by or [])
-        counted = await asyncio.to_thread(TableAggregation.matching, columns, rows, conditions)
-        report = await asyncio.to_thread(
-            TableAggregation.report, columns, rows, figures, group_by or [], conditions, counted
-        )
-        notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted)
+        numbered, undated = await asyncio.to_thread(TableAggregation.filtered, columns, rows, conditions)
+        counted = [row for _, row in numbered]
+        # Before every other note: many groups must not cost the model the rows the figures leave out.
+        left_out = TableDate.left_out(columns, undated)
+        notes = await self._noted(entry, columns, rows, counted)
         whole = [] if conditions else ExtractedTableTools._over_every_row(len(rows), figures, bool(group_by))
-        return "\n".join([f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *whole, *notes])
+        config = self.context.agent_config
+        report = await asyncio.to_thread(
+            TableAggregation.report,
+            columns,
+            rows,
+            figures,
+            group_by or [],
+            conditions,
+            counted,
+            [*left_out, *notes, *whole],
+            TableReadingBudget.page_tokens(config),
+            TableReadingBudget.counter(config),
+        )
+        result = f"Table {entry.file.filename} (id {entry.extraction_id}): {report}"
+        return await LostTables.noted(result, self.context.run_context)
 
     @ToolOptions.of(
         label=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.read_rows.label"),
@@ -137,11 +164,14 @@ class ExtractedTableTools(BaseToolSpec):
         shown = columns or all_columns
         ExtractedTableTools._unambiguous(entry, all_columns, [*shown, *(c.column for c in conditions)])
         indices = [TableAggregation.column_index(all_columns, name) for name in shown]
-        numbered = await asyncio.to_thread(TableAggregation.numbered_matching, all_columns, rows, conditions)
+        numbered, undated = await asyncio.to_thread(TableAggregation.filtered, all_columns, rows, conditions)
+        left_out = TableDate.left_out(all_columns, undated)
         if not numbered:
-            return f"No row of table {entry.file.filename} (id {entry.extraction_id}) meets the conditions."
+            none = f"No row of table {entry.file.filename} (id {entry.extraction_id}) meets the conditions."
+            return await LostTables.noted("\n".join([none, *left_out]), self.context.run_context)
         if first_row > len(numbered):
-            return f"Table {entry.file.filename} has {len(numbered)} rows to read; row {first_row} is past its end."
+            past = f"Table {entry.file.filename} has {len(numbered)} rows to read; row {first_row} is past its end."
+            return await LostTables.noted(past, self.context.run_context)
         projected = [(number, [row[index] for index in indices]) for number, row in numbered]
         header = [all_columns[index] for index in indices]
         config = self.context.agent_config
@@ -152,17 +182,19 @@ class ExtractedTableTools(BaseToolSpec):
         page = await self._granted(header, projected, wanted)
         filtered = len(numbered) < len(rows)
         if page is None:
-            return ExtractedTableTools._out_of_room(wanted, filtered)
-        notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, all_columns, [row for _, row in numbered])
+            return await LostTables.noted(ExtractedTableTools._out_of_room(wanted, filtered), self.context.run_context)
+        notes = await self._noted(entry, all_columns, rows, [row for _, row in numbered])
         ahead = await self._ahead(header, projected, page)
-        return "\n".join(
+        result = "\n".join(
             [
                 ExtractedTableTools._covered(entry, page, projected, len(rows)),
                 *ExtractedTableTools._next(page, len(numbered), filtered, ahead),
+                *left_out,
                 *notes,
                 page.text.rstrip("\n"),
             ]
         )
+        return await LostTables.noted(result, self.context.run_context)
 
     async def _granted(self, header: list[str], rows: list[tuple[int, Row]], wanted: TablePage) -> TablePage | None:
         """The page from `wanted.first` within what this answer may still read; None once it can read no more."""
@@ -247,20 +279,23 @@ class ExtractedTableTools(BaseToolSpec):
 
     async def _stored(self, table: str | None) -> tuple[ExtractedTableEntry, list[str], list[Row]]:
         entry = ExtractedTables.find(await ExtractedTables.load(self._thread(), self._agent_id()), table)
-        await ExtractedTableTools._check_owner(entry, self.context.user)
+        await self._check_owner(entry)
         stored = await ExtractionFileStore.read_table(entry.file)
         if stored is None:
+            await LostTables.add(self.context.run_context, entry)
             raise LookupError(_EXPIRED)
         columns, rows = stored
         return entry, columns, rows
 
-    @staticmethod
-    async def _check_owner(entry: ExtractedTableEntry, user: UserIdentity | None) -> None:
-        """A run without a user has no one to hand rows to the wrong person; its tables are stored without an owner."""
+    async def _check_owner(self, entry: ExtractedTableEntry) -> None:
+        """A run without a user has no one to hand rows to the wrong person; its tables are stored without an owner.
+        No answer to whose it is means the file is gone, since its owner is stored with it."""
+        user = self.context.user
         if user is None:
             return
         owned = await ExtractionFileStore.owned_by(entry.file, user)
         if owned is None:
+            await LostTables.add(self.context.run_context, entry)
             raise LookupError(_EXPIRED)
         if not owned:
             raise PermissionError(_NOT_YOURS.format(name=entry.file.filename))
@@ -309,40 +344,29 @@ class ExtractedTableTools(BaseToolSpec):
             "row replaces, before giving any total."
         ]
 
+    async def _noted(
+        self, entry: ExtractedTableEntry, columns: list[str], rows: list[Row], counted: list[Row]
+    ) -> list[str]:
+        """What the figures cannot vouch for. Documents read only in part are shown to the user as a notice too."""
+        return [
+            *await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted),
+            *await PartlyReadDocuments.noted(self.context, self._run_context(), entry, columns, rows, counted),
+        ]
+
     @staticmethod
     def _notes(entry: ExtractedTableEntry, columns: list[str], rows: list[Row]) -> list[str]:
-        """What the figures cannot vouch for, which the answer must pass on. The Match and File columns are found in
-        the language the table was written in, which a turn in another language would not find."""
+        """What the answer must pass on. The Match column is found in the language the table was written in, which a
+        turn in another language would not find."""
         t = AgentLocaleHandler(entry.locale)
         notes = []
         if entry.sample:
             notes.append("This table holds only a sample of the selection; its figures are not the selection's.")
-        unsure = ExtractedTableTools._rows_with(
-            columns,
-            rows,
-            t("agent.record_extraction.table.match"),
-            "equals",
-            t("agent.record_extraction.table.match_unsure"),
-        )
+        match = t("agent.record_extraction.table.match")
+        marked = TableCondition(column=match, operator="equals", value=t("agent.record_extraction.table.match_unsure"))
+        unsure = len(TableAggregation.matching(columns, rows, [marked])) if match in columns else 0
         if unsure:
             notes.append(f"{unsure} of the counted rows are marked unsure: they may not meet the user's condition.")
-        partly = ExtractedTableTools._rows_with(
-            columns,
-            rows,
-            t("agent.record_extraction.table.filename"),
-            "contains",
-            t("agent.record_extraction.table.partly_read"),
-        )
-        if partly:
-            notes.append(f"{partly} of the counted rows come from documents read only in part: rows may be missing.")
         return notes
-
-    @staticmethod
-    def _rows_with(columns: list[str], rows: list[Row], column: str, operator: TableOperator, value: str) -> int:
-        if column not in columns:
-            return 0
-        condition = TableCondition(column=column, operator=operator, value=value)
-        return len(TableAggregation.matching(columns, rows, [condition]))
 
     def _thread(self) -> ThreadContext:
         run_context, topic = self.context.run_context, self.context.topic

@@ -74,6 +74,10 @@ def test_a_month_quarter_or_year_covers_all_its_days(
     [
         "03/04/2025",
         "31.02.2025",
+        "0000",
+        "01.0000",
+        "März 0000",
+        "Q3 0000",
         "Zahlbar innert 30 Tagen netto",
         "30 Tage netto",
         "sofort",

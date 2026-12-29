@@ -8,6 +8,8 @@ NAMES = {"ALPHA": "Alpha Portal", "BETA": "Beta Mobile"}
 
 
 class FakeJiraSession:
+    account_id = "account-1"
+
     def __init__(
         self,
         projects: Sequence[str] = ("ALPHA",),

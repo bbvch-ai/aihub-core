@@ -172,6 +172,7 @@ class RecordExtractor:
         return {
             "fields": schema.fields,
             "field_names": ", ".join(schema.field_names),
+            "record_kind": schema.record_kind or "",
             "instructions": instructions or "",
             "document_condition": document_condition or "",
             "title": document.summary.title,

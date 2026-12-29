@@ -18,7 +18,11 @@ class JiraInvalidQueryError(JiraError):
             "The first failing clause in the caller's order, at the first stage that failed (the local check, then "
             "Jira); None when only the clauses combined fail",
         ] = None,
+        only_backlog_order: Annotated[
+            bool, "The query itself is valid, and only sorting it by backlog order is refused"
+        ] = False,
     ):
         super().__init__(f"The JQL query is invalid: {'; '.join(problems)}")
         self.problems = problems
         self.clause_index = clause_index
+        self.only_backlog_order = only_backlog_order

@@ -186,7 +186,7 @@ def _stub(
         documents = selections[selection.any_of[0].content_query]
         return KnowledgeDocumentSelectionResult(documents=documents[:limit], truncated=len(documents) > limit)
 
-    async def build(description, llm, t):
+    async def build(description, llm, t, record_kind=None):
         return SCHEMA
 
     async def load(collections, document_id, start=None, end=None):

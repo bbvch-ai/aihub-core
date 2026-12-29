@@ -182,9 +182,9 @@ und kann in seiner Anfrage eine Sammlung oder einen Ordner nennen, den der Leses
 Profils nimmt.
 
 Ein Profil pro Zweck, etwa eines für Rechnungen und eines für Verträge, jedes mit einer Beschreibung wie der obigen,
-erlaubt es einem Universal Agent, jedes in derselben Unterhaltung nach seiner Tabelle zu fragen. Ein Ort, den die
-Anfrage ausserhalb der Sammlungen des Profils nennt, liest nichts, und die Antwort sagt es, sodass eine Beschreibung,
-die die falsche Sammlung nennt, schnell auffällt.
+erlaubt es einem Universal Agent, jedes in derselben Unterhaltung nach seiner Tabelle zu fragen. Nennt die Anfrage eine
+Sammlung, die das Profil nicht liest, wird nichts gelesen, und die Antwort sagt es, sodass eine Beschreibung, die die
+falsche Sammlung nennt, schnell auffällt.
 
 ### Das Anfrageformular
 
@@ -196,7 +196,7 @@ Teilen, sodass sich ein falsch gelesener Teil zeigt, bevor ein Dokument gelesen 
 | **Ablageort**              | Die zu lesenden Ordner oder Dateien. Der Hinweis nennt die grössten Ordner des Bereichs mit ihrer Anzahl.                                                                                                                                                                                                | Alle Dokumente |
 | **Dokumentbedingung**      | Welche Dokumente zählen, etwa *von Acme* oder *nur unterschriebene Fassungen*, gefolgt vom Zeitraum, auf den sie datiert sind, etwa *datiert zwischen dem 2026-01-01 und dem 2026-03-31*; am Anfang jedes Dokuments geprüft. *Jedes Dokument*, gewählt oder geschrieben, lässt auch den Zeitraum fallen. | Jedes Dokument |
 | **Filterbedingung**        | Welche Datensätze die Tabelle behält, etwa *nur Hardware-Positionen* oder die Zeilen eines Lieferanten auf einem Kontoauszug.                                                                                                                                                                            | Jede Zeile     |
-| **Zu extrahierende Werte** | Die Spalten der Tabelle; sie entscheiden, was eine Zeile ist: Rechnungsnummer und Total ergeben eine Zeile pro Rechnung.                                                                                                                                                                                 | —              |
+| **Zu extrahierende Werte** | Die Spalten der Tabelle. [Wofür eine Zeile steht](#wofur-eine-zeile-steht), ergibt sich aus der Anfrage; was Sie hier schreiben, wird neu gelesen und kann es ändern.                                                                                                                                    | —              |
 
 Mit eingeschaltetem **Discovery-Modus** folgen zwei weitere Teile: **Exakte Stichwörter**, Wörter, die die gesuchten
 Dokumente wörtlich enthalten (der Name eines Lieferanten, eine Rechnungsnummer), und **Semantische Stichwörter**, wovon
@@ -256,6 +256,13 @@ passen, wie die Anfrage gelesen wurde und wie sich die passenden Dokumente nach 
 aufteilen, gezählt über alle, sodass sich die Anfrage eingrenzen lässt. Mit eingeschaltetem **Anfrage vor dem Lesen
 bestätigen** zeigt die Antwort stattdessen eine Stichprobe und listet die Ordner und Jahre der ersten 1000 Dokumente
 nach Pfad ohne Anzahlen auf, da der Rest nicht angesehen wurde.
+
+### Wofür eine Zeile steht
+
+Das entscheidet die Anfrage, nicht die Spalten allein: *«Nummer, Datum und Betrag aller Rechnungen»* ergibt eine Zeile
+pro Rechnung mit ihrem Endbetrag inklusive Steuer, und *«alle Positionen der Rechnung 4711»* eine Zeile pro Position.
+Die Antwort nennt es unter **Anfrage, wie verstanden** als *Eine Zeile pro*. Ist etwas anderes gemeint, sagen Sie es in
+der Anfrage, zum Beispiel *«eine Zeile pro Position»*.
 
 ### Discovery-Modus
 
@@ -377,7 +384,8 @@ Ein Dokument, das länger ist als **Längstes vollständig gelesenes Dokument** 
 hundert Seiten), wird nur in seinen relevanten Teilen gelesen: seinem Anfang, der nennt, was allen Zeilen gemeinsam ist,
 und den Teilen, in denen die gesuchten Zeilen am wahrscheinlichsten stehen. Seine Zeilen sind neben dem Dateinamen mit
 **(teilweise gelesen)** markiert, und die Zusammenfassung führt es unter «Teilweise gelesen (Zeilen können fehlen)» auf,
-weil eine Zeile in einem nicht gelesenen Teil nicht gefunden wird. Siehe ADR
+weil eine Zeile in einem nicht gelesenen Teil nicht gefunden wird. Gibt ein Assistent später Zahlen über Zeilen eines
+solchen Dokuments, nennt ein Hinweis getrennt von seiner Antwort das Dokument. Siehe ADR
 `2026_10_21_partial_reads_of_long_documents_in_record_extraction`.
 
 Ein langes Dokument, das die Dokumentbedingung nicht erfüllt, wird nur in seinem ersten Teil gelesen: Sein Anfang
@@ -389,11 +397,16 @@ entscheidet, und seine anderen Teile werden gar nicht gelesen. Siehe ADR
 - **Er vergleicht oder gleicht keine Dokumente ab.** Eine Rechnungsposition ihrer Vertragsposition zuzuordnen oder
   Abweichungen zu markieren ist eine andere Aufgabe.
 - **Er bewahrt die Datei nicht für immer auf.** Die CSV-Datei wird sieben Tage aufbewahrt; die an einen Chat angehängte
-  Kopie bleibt beim Chat.
+  Kopie bleibt beim Chat. Braucht eine spätere Frage eine Tabelle, die es nicht mehr gibt, sagt der Assistent, der damit
+  arbeitet, das, und auch, wenn er die Zeilen neu extrahiert hat, denn die neue Tabelle kann andere Zeilen haben.
 - **Er liest nie ausserhalb seines Bereichs.** Es werden nur die Sammlungen des Profils verwendet, eingegrenzt auf
-  diejenigen, die der anfragende Benutzer lesen darf, und auf den Pfadfilter des Profils. Eine Anfrage nach anderen
-  Dokumenten oder eine `#`-Referenz auf eine Sammlung, die das Profil nicht enthält, wird weggelassen, und die Antwort
-  sagt es; eine Datei, die der Benutzer ausserhalb des Bereichs nennt, wird als nicht gefunden gemeldet und nie durch
+  diejenigen, die der anfragende Benutzer lesen darf, und auf den Pfadfilter des Profils. Eine Anfrage, die klar eine
+  andere Sammlung nennt (*«aus der Sammlung contracts»*, *«tangdrive/invoices»*) oder mit `#` nur solche Sammlungen
+  auswählt, liest nichts, und die Antwort sagt, welche Sammlungen der Agent liest. Steht sie neben einer Sammlung oder
+  einem Ordner, den er liest (*«aus den Sammlungen invoices und contracts»*, *«aus dem Ordner hooli und der Sammlung
+  contracts»*), wird die andere weggelassen, und die Antwort sagt es. Kann die Formulierung ebenso eine Dokumentart
+  meinen (*«die Beträge aus contracts»*), wird die Anfrage ausgeführt, und eine Zeile zuoberst sagt, woher die Tabelle
+  stammt; eine Datei, die der Benutzer ausserhalb des Bereichs nennt, wird als nicht gefunden gemeldet und nie durch
   eine ähnliche ersetzt.
 
 ## Grenzen

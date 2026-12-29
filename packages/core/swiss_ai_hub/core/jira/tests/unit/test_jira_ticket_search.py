@@ -544,8 +544,16 @@ class TestSession:
             details = session.project_details
 
         assert details == [
-            JiraProject(key="AAA", name="GitHub aihub-core (import)", issue_types=["Bug", "Story"]),
-            JiraProject(key="BBB", name="Project BBB", issue_types=["Task"]),
+            JiraProject(
+                id=jira.id_of_project("AAA"),
+                key="AAA",
+                name="GitHub aihub-core (import)",
+                issue_types=["Bug", "Story"],
+                site=jira.site,
+            ),
+            JiraProject(
+                id=jira.id_of_project("BBB"), key="BBB", name="Project BBB", issue_types=["Task"], site=jira.site
+            ),
         ]
         assert len([request for request in jira.requests if "/project/" in request.url.path]) == 2, "no extra request"
 
@@ -614,7 +622,7 @@ _KEYS = [f"AAA-{number}" for number in range(1, 151)]
 
 def _counting_session(missing: set[str], failing: set[str] | None = None) -> tuple[JiraSearchSession, _CountingClient]:
     client = _CountingClient(missing, failing)
-    session = JiraSearchSession(client, _connection(), [JiraProject(key="AAA", name="Project AAA")])  # type: ignore[arg-type]
+    session = JiraSearchSession(client, _connection(), [JiraProject(key="AAA", name="Project AAA")], "UTC")  # type: ignore[arg-type]
     return session, client
 
 

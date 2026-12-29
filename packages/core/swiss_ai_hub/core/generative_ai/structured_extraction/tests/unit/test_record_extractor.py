@@ -391,7 +391,7 @@ async def test_a_record_carrying_only_its_match_mark_is_dropped() -> None:
     assert [record.values for record in result.records] == [{"position": 1, "amount": 5.0, "record_match": "unsure"}]
 
 
-def _rendered_prompt(locale: str, instructions: str, document_condition: str) -> str:
+def _rendered_prompt(locale: str, instructions: str, document_condition: str, record_kind: str = "") -> str:
     """Every message of the extraction prompt, as the fixtures captured from main hold it."""
     t = LocaleHandler(locale)
     schema = _SCHEMA.with_match() if instructions else _SCHEMA
@@ -400,6 +400,7 @@ def _rendered_prompt(locale: str, instructions: str, document_condition: str) ->
         field_names=", ".join(schema.field_names),
         instructions=instructions,
         document_condition=document_condition,
+        record_kind=record_kind,
         title="Acme invoice",
         text="Position 7: hardware item costs 700 CHF.",
         position=2,
@@ -415,6 +416,15 @@ def test_the_prompt_without_a_condition_equals_main(locale: str, variant: str, i
     expected = (_FIXTURES / f"extraction_prompt_{locale}_{variant}.txt").read_text()
 
     assert _rendered_prompt(locale, instructions, document_condition="") == expected
+
+
+@pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+def test_the_prompt_says_what_one_record_stands_for(locale: str) -> None:
+    without = _rendered_prompt(locale, "", document_condition="")
+    rendered = _rendered_prompt(locale, "", document_condition="", record_kind="delivery slip")
+
+    assert "delivery slip" in rendered
+    assert "delivery slip" not in without
 
 
 @pytest.mark.parametrize(("instructions", "number"), [("", 8), ("only hardware", 9)])

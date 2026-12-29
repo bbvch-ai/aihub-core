@@ -117,8 +117,10 @@ def _scope(*, ignored: list[KnowledgeReference] | None = None, empty: bool = Fal
     return KnowledgeDocumentRunScope(collections=collections, restricting_glob="invoices/**", ignored=ignored or [])
 
 
-def _event(*messages: ChatMessage) -> UserMessageEvent:
-    return UserMessageEvent(messages=list(messages), user=fake_user(), locale="en", knowledge_references=[CONTRACTS])
+def _event(*messages: ChatMessage, references: list[KnowledgeReference] | None = None) -> UserMessageEvent:
+    return UserMessageEvent(
+        messages=list(messages), user=fake_user(), locale="en", knowledge_references=references or [CONTRACTS]
+    )
 
 
 def _ctx() -> ConversationContextualizedEvent:
@@ -768,6 +770,7 @@ async def _discover(
     earlier: tuple[ChatMessage, ...] = (),
     asks: bool = True,
     run_context: _Thread | None = None,
+    references: list[KnowledgeReference] | None = None,
 ) -> tuple[Any, AsyncMock, AsyncMock]:
     """The discover step, and, when it asks the request form, the confirm step with the given answer; `asks` is the
     profile's switch."""
@@ -786,7 +789,7 @@ async def _discover(
     ):
         step = await KnowledgeExtractionAgent().discover_step(
             ctx,
-            _event(),
+            _event(references=references),
             agent_config=agent_config,
             displayer=_displayer(),
             t=T,
@@ -798,7 +801,7 @@ async def _discover(
             step = await KnowledgeExtractionAgent().confirm_request_step(
                 response,
                 ctx,
-                _event(),
+                _event(references=references),
                 agent_config=agent_config,
                 displayer=_displayer(),
                 t=T,
@@ -810,7 +813,10 @@ async def _discover(
 class TestWholeScope:
     @pytest.mark.asyncio
     async def test_without_discovery_every_document_in_scope_is_extracted_with_the_requests_reading(self):
-        request, ask, list_documents = await _discover(_reading(), scope=_scope(ignored=[CONTRACTS]))
+        references = [KnowledgeReference(database="finance", namespace="invoices"), CONTRACTS]
+        request, ask, list_documents = await _discover(
+            _reading(), scope=_scope(ignored=[CONTRACTS]), references=references
+        )
 
         assert isinstance(request, ExtractRecordsEvent)
         assert request.selection == KnowledgeDocumentSelection(any_of=[KnowledgeDocumentCriteria()])
@@ -825,6 +831,40 @@ class TestWholeScope:
         assert list_documents.await_args.args[0] == [FINANCE]
         assert ask.await_args.args[4] is False
         assert any(line.startswith("**By folder:**") for line in ask.await_args.args[2])
+
+    @pytest.mark.asyncio
+    async def test_a_reference_outside_the_profile_alone_reads_nothing_and_says_so(self):
+        completed, ask, list_documents = await _discover(
+            _reading(), scope=_scope(ignored=[CONTRACTS]), references=[CONTRACTS]
+        )
+
+        assert isinstance(completed, CompleteConversationEvent)
+        assert "`legal/contracts`" in completed.model_dump_json()
+        ask.assert_not_awaited()
+        list_documents.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("asks", [True, False])
+    async def test_a_collection_outside_the_profile_reads_nothing_and_asks_nothing(self, asks: bool):
+        completed, _, _ = await _discover(
+            _reading().model_copy(update={"outside_collections": ["contracts"]}),
+            message="hardware from the collection contracts",
+            asks=asks,
+        )
+
+        assert isinstance(completed, CompleteConversationEvent)
+        assert "`contracts`" in completed.model_dump_json()
+
+    @pytest.mark.asyncio
+    async def test_the_form_says_that_an_unclear_name_is_not_a_collection_it_reads(self):
+        form, _, _ = await _discover(
+            _reading().model_copy(update={"outside_collections": ["contracts"]}),
+            message="hardware from contracts",
+            answer=None,
+        )
+
+        assert isinstance(form, ExtractionRequestFormRequestEvent)
+        assert "`contracts` is not a collection this agent reads" in form.question
 
     @pytest.mark.asyncio
     async def test_the_document_condition_reaches_the_extraction(self):

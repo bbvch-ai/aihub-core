@@ -35,18 +35,18 @@ class ExtractionRequestForm:
         cls,
         reading: ExtractionRequestAnswer,
         places: list[str],
-        unmatched: list[str],
+        notices: list[str],
         keywords: bool,
         run_context: RunContext,
         t: LocaleHandler,
     ) -> ExtractionRequestFormRequestEvent:
-        """`places`: the collections and largest folders in scope; `unmatched`: the notice that the understood places
-        hold nothing; `keywords`: whether the model searches, so the keywords matter."""
+        """`places`: the collections and largest folders in scope; `notices`: what the user should know about the
+        understood places; `keywords`: whether the model searches, so the keywords matter."""
         await run_context.set(READING_KEY, reading.model_dump(mode="json"))
         parts = ExtractionRequestParts.of(reading, t, keywords).form(reading, places, t)
         notices = [
             *ProfileBoundary.lines(reading, t),
-            *unmatched,
+            *notices,
             *ExtractionNotices.for_calculation(reading.calculation, t),
         ]
         return cls.request(

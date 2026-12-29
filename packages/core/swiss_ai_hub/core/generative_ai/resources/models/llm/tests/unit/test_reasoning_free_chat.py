@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
@@ -64,3 +65,13 @@ async def test_the_question_is_condensed_with_thinking_off():
     await condense_standalone_question(ChatMessage(role=MessageRole.USER, content="And its reach?"), [], t, llm)
 
     assert llm.achat.await_args.kwargs["extra_body"] == THINKING_OFF
+
+
+def test_switching_off_for_every_call_keeps_what_else_is_sent():
+    before = {"extra_body": {"guardrails": ["pii"], "chat_template_kwargs": {"thinking": True}}, "top_p": 0.9}
+    llm = SimpleNamespace(additional_kwargs=before)
+
+    ReasoningFreeChat.switch_off(llm)
+
+    assert llm.additional_kwargs == {"extra_body": {"guardrails": ["pii"], **THINKING_OFF}, "top_p": 0.9}
+    assert before["extra_body"]["chat_template_kwargs"] == {"thinking": True}

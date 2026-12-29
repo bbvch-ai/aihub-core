@@ -3,6 +3,7 @@ answer, failure or silence back as the tool result."""
 
 import json
 import re
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -43,8 +44,10 @@ from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools import (
 )
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools_config import AgentToolsConfig
 from swiss_ai_hub.agent.capabilities.agent_tools.offered_agents import MAX_OFFERED_TOOLS, TOOL_NAME_LIMIT, OfferedAgents
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import _Thread
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_rule import ToolApprovalRule
@@ -81,6 +84,10 @@ class _Context:
 
     async def pop(self, key: str, default: Any = None) -> Any:
         return self.values.pop(key, default)
+
+    async def update(self, key: str, change: Callable[[Any], Any], default: Any = None) -> Any:
+        self.values[key] = change(self.values.get(key, default))
+        return self.values[key]
 
 
 class _Access:
@@ -817,6 +824,17 @@ class TestHandedBackTable:
         assert [(entry.extraction_id, entry.file) for entry in kept] == [("x9", HANDED.file)]
         assert "aggregate_extracted_table with table x9" in result.content
         assert "1234500" not in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_table_handed_back_in_place_of_a_lost_one_is_said_to_be_new(self):
+        run_context, answer = await self._answer()
+        lost = ExtractedTableEntry(extraction_id="old", file=HANDED.file, locale="en")
+        await LostTables.add(run_context, lost)
+
+        with patch(OWNED_BY, AsyncMock(return_value=True)):
+            result = await _answered(answer, run_context, user=fake_user())
+
+        assert f"the earlier table invoices.csv ({HANDED.file.row_count} rows) is gone" in result.content
 
     @pytest.mark.asyncio
     async def test_a_caller_without_the_aggregation_tool_is_not_sent_to_it(self):

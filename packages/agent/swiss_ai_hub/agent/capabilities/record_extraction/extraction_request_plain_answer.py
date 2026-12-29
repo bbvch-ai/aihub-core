@@ -51,6 +51,14 @@ class ExtractionRequestPlainAnswer(BaseModel):
             "calculation over the records."
         ),
     ]
+    record_kind: Annotated[
+        str | None,
+        Field(
+            description="What one row of the table stands for, as a singular noun in the user's words: 'invoice' for "
+            "'number, date and amount of all invoices', 'invoice line item' for 'every position of the invoices'. Null "
+            "when neither the request nor the columns say."
+        ),
+    ] = None
     document_condition: Annotated[
         str | None,
         Field(
@@ -122,6 +130,13 @@ class ExtractionRequestPlainAnswer(BaseModel):
             "also for a request for all documents."
         ),
     ] = None
+    outside_collections: Annotated[
+        list[str],
+        Field(
+            description="Collections the user asks to read from that the scope does not list, each name as the message "
+            "writes it, e.g. 'archive' for 'from the collection archive'; never a type of document or a topic."
+        ),
+    ] = []
 
     @field_validator("document_types", mode="before")
     @classmethod
