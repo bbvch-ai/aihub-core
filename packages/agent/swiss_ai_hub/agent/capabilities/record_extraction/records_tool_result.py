@@ -20,6 +20,17 @@ SUMS_COVER = (
     "here: asked for one, say that it was not computed and point to the file. Give these sums only for a question "
     "about the whole table, and say that they cover all its rows."
 )
+# Kept with the result for later turns, whose conversation holds the user's message as first written.
+CHANGED_IN_FORM = (
+    "The user changed the request in the request form: this result is for the request as understood here, not for the "
+    "one you passed."
+)
+# An empty folder the user had named was reported as "there are no 2025 invoices in the system".
+NO_TABLE_FOR_THE_CHANGE = (
+    "It gave no table: tell the user so, with the reason given here, name the place and the condition it was for, and "
+    "ask how to go on. Nothing outside that place and condition was looked at, so never say that there are no such "
+    "documents."
+)
 
 
 class RecordsToolResult:
@@ -32,6 +43,7 @@ class RecordsToolResult:
         table_tools: Annotated[
             list[str] | None, "The tools the model may call on this table: the table tools and the code sandbox's."
         ] = None,
+        changed_in_form: Annotated[bool, "Whether the user corrected or dropped a part of the call's request."] = False,
     ) -> str:
         tools = table_tools or []
         given = extracted.sums and not RecordsToolResult._computes(extracted, tools)
@@ -43,8 +55,10 @@ class RecordsToolResult:
         if extracted.partly_read:
             summary = f"{summary}\n\n{PartlyReadNote.of_extraction(RUN_COMMAND_TOOL in tools)}"
         if not extracted.table:
-            return f"{summary}{RecordsToolResult._left(extracted)}"
+            answer = RecordsToolResult.without_table_after_a_change(summary) if changed_in_form else summary
+            return f"{answer}{RecordsToolResult._left(extracted)}"
         head = RecordsToolResult._head(extracted.table)
+        changed = f"\n\n{CHANGED_IN_FORM}" if changed_in_form else ""
         return (
             f"{summary}\n\nThe user already sees the table next to your answer, the first "
             f"{extracted.row_count} of its {extracted.total_row_count} rows, and can download all of them"
@@ -53,8 +67,13 @@ class RecordsToolResult:
             "holds and point out anything notable. Never add up or count the first rows below, which are only part "
             f"of the table. {RecordsToolResult._figures(extracted, tools)}"
             f"{RecordsToolResult._sandbox(extracted, tools)} Its first rows:\n"
-            f"{head}{RecordsToolResult._left(extracted)}"
+            f"{head}{changed}{RecordsToolResult._left(extracted)}"
         )
+
+    @staticmethod
+    def without_table_after_a_change(reason: str) -> str:
+        """A changed request that gave no table: the user learns the reason only from the model."""
+        return f"{reason}\n\n{CHANGED_IN_FORM} {NO_TABLE_FOR_THE_CHANGE}"
 
     @staticmethod
     def _computes(extracted: RecordsExtractedEvent, table_tools: list[str]) -> bool:

@@ -64,7 +64,11 @@ flowchart LR
 6. **Answer.** The answer shows the first rows of the table (up to 100), followed by the summary, and the whole table as
    a CSV file: attached to the answer in the chat, a download link through the API. A document that could not be read is
    listed under the table with the reason; the other documents' rows are unaffected. Documents that were read but gave
-   no rows are named under "No rows from", so an empty result never looks like a missing clause.
+   no rows are named under "No rows from", so an empty result never looks like a missing clause. The rows are sorted by
+   the first data column that holds a value, in the answer and in the CSV file alike: numbers and dates by value, text
+   alphabetically, rows without a value last. The columns that name the source (collection, path and file) do not count.
+   Contracts with the default columns are therefore sorted by date; to sort them by supplier, put the issuer first under
+   **Columns**.
 
 The chat shows each step as it happens: a line saying how many documents will be read, which columns the table has and
 about how long it takes; a line when a long document starts; one line per document as it is extracted, with its first
@@ -81,10 +85,11 @@ agent asks, whatever the switch says, since nobody could answer a question there
 [Universal Agent](../13_universal_agent/) and for runs nobody watches.
 
 Since nobody confirms the reading, the answer starts with the **request as understood**: the collections, the location,
-the document condition with its period, the filter condition and the columns. The summary under the table then says how
-many documents were read, left out by their period or type, skipped by the document condition, or judged unknown. A
-misread part shows there, and a follow-up message corrects it, such as *"only invoices/2025"*. With
-[Discovery mode](#discovery-mode) on, the answer also says that the documents were searched for, so some may be missing.
+the condition from the profile's instructions, if any, the document condition with its period, the filter condition and
+the columns. The summary under the table then says how many documents were read, left out by their period or type,
+skipped by the document condition, or judged unknown. A misread part shows there, and a follow-up message corrects it,
+such as *"only invoices/2025"*. With [Discovery mode](#discovery-mode) on, the answer also says that the documents were
+searched for, so some may be missing.
 
 Write the request so it names what matters: the place (a collection or folder), the kind of document, the period, any
 condition on whole documents and on rows, and the columns, for example *"Collection Finance: invoices from Hooli dated
@@ -98,7 +103,11 @@ fields:
 - **Instruction Prompt**: added after the agent's own instructions for every request of the profile, pre-filled with a
   default that tells the model to copy values exactly as printed and never to guess one. Add how documents are named,
   which folders hold what, or how to read a value. A condition written here, such as *only the contracts with Hooli*,
-  applies to every request of the profile as if the user had written it, together with any condition the request adds.
+  applies to every request of the profile, together with any condition the request adds, and the answer names it as
+  *Condition from the profile*. It is read apart from the request, so a request can narrow it but never replace it: when
+  a request asks for something else (*"contracts with Initech"*), nothing is read, and the answer names both. It is
+  still a model that reads the sentence, so use the collections, the path filter and the document type, which code
+  enforces, for what a profile must never read.
 - **Document Type**: the one type the profile reads. The list shows only the types ingestion classified in the profile's
   collections, with how many documents each holds, and how many documents have no type. Pick exactly one.
 - **Columns**: the columns every table of the profile holds, in their order, picked from a list. Picking a type picks
@@ -239,7 +248,8 @@ says so.
 Whatever the search chose, the confirmed parts decide: the confirmed **Location** replaces any path the search set, the
 confirmed **Values to extract**, **Document Condition** and **Filter Condition** are what is extracted, and the
 confirmed period is applied to the dates in the paths of the documents the search selected. The search is told not to
-select by a year: the count `select_knowledge_documents` reports is taken before the period is applied.
+select by a year: the count `select_knowledge_documents` reports is taken before the period is applied, unless the
+search passes the period itself.
 
 Without Discovery mode, ranking by meaning only decides which documents are sampled and read first; no document is ever
 left out because of its rank.
@@ -333,7 +343,8 @@ ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`.
 A document longer than **Longest Fully Read Document** (500,000 characters by default, a few hundred pages) is read only
 in its relevant parts: its opening, which states what every row shares, and the parts where the wanted lines most likely
 are. Its rows are marked **(partly read)** next to the file name, and the summary lists it under "Partly read (rows may
-be missing)", because a line in a part that was not read is not found. See the ADR
+be missing)", because a line in a part that was not read is not found. When an assistant later gives figures over rows
+of such a document, a notice apart from its answer names it. See the ADR
 `2026_10_21_partial_reads_of_long_documents_in_record_extraction`.
 
 Figures, averages and charts over such a table cover only the rows that were read, and an agent that computes them is
@@ -392,18 +403,18 @@ so; ask again to extract from what is available.
 
 ## Configuration reference
 
-| Field                                                     | Default     | Description                                                                                                                           |
-| --------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| **Instruction**                                           | on          | Off: each request chooses its types and columns, as described in [The Instruction section](#the-instruction-section).                 |
-| **Instruction > Instruction Prompt**                      | a default   | Added to the agent's instructions, e.g. how to read a value, or a condition every request shares; not the period.                     |
-| **Instruction > Document Type**                           | —           | The one type the profile reads, among those classified in its collections. Strict: no related type, no unclassified document.         |
-| **Instruction > Columns**                                 | type's set  | Columns every table holds first; a request adds columns after them, never drops one.                                                  |
-| **Knowledge Tool > Collections**                          | —           | The databases and collections the agent works on.                                                                                     |
-| **Knowledge Documents > Document Path Filter**            | *(empty)*   | Only documents whose path matches this pattern, e.g. `invoices/2025/**`.                                                              |
-| **Knowledge Documents > Discovery mode**                  | off         | Let the model search for the documents and read only those it selects; the form then also asks for keywords.                          |
-| **Table Extraction > Confirm the Request Before Reading** | off         | Ask the user to confirm the request in a form, and a sample above 100 documents, before reading. Never asked when another agent asks. |
-| **Table Extraction > Extraction Model**                   | main model  | The model that reads each document and extracts its rows.                                                                             |
-| **Table Extraction > Most Documents per Table**           | `1000`      | Above it nothing is read, and the answer says how to narrow the request.                                                              |
-| **Table Extraction > Longest Fully Read Document**        | `500000`    | Longer documents (in characters) are read in their relevant parts.                                                                    |
-| **Table Extraction > Model Calls at Once**                | `12`        | Extraction calls one agent instance makes at the same time.                                                                           |
-| **Tools > Maximum Decisions / Maximum Tool Calls**        | `15` / `30` | How long the model may search, with **Discovery mode**.                                                                               |
+| Field                                                     | Default     | Description                                                                                                                            |
+| --------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Instruction**                                           | on          | Off: each request chooses its types and columns, as described in [The Instruction section](#the-instruction-section).                  |
+| **Instruction > Instruction Prompt**                      | a default   | Added to the agent's instructions, e.g. how to read a value, or a condition every request shares and none can replace; not the period. |
+| **Instruction > Document Type**                           | —           | The one type the profile reads, among those classified in its collections. Strict: no related type, no unclassified document.          |
+| **Instruction > Columns**                                 | type's set  | Columns every table holds first; a request adds columns after them, never drops one.                                                   |
+| **Knowledge Tool > Collections**                          | —           | The databases and collections the agent works on.                                                                                      |
+| **Knowledge Documents > Document Path Filter**            | *(empty)*   | Only documents whose path matches this pattern, e.g. `invoices/2025/**`.                                                               |
+| **Knowledge Documents > Discovery mode**                  | off         | Let the model search for the documents and read only those it selects; the form then also asks for keywords.                           |
+| **Table Extraction > Confirm the Request Before Reading** | off         | Ask the user to confirm the request in a form, and a sample above 100 documents, before reading. Never asked when another agent asks.  |
+| **Table Extraction > Extraction Model**                   | main model  | The model that reads each document and extracts its rows.                                                                              |
+| **Table Extraction > Most Documents per Table**           | `1000`      | Above it nothing is read, and the answer says how to narrow the request.                                                               |
+| **Table Extraction > Longest Fully Read Document**        | `500000`    | Longer documents (in characters) are read in their relevant parts.                                                                     |
+| **Table Extraction > Model Calls at Once**                | `12`        | Extraction calls one agent instance makes at the same time.                                                                            |
+| **Tools > Maximum Decisions / Maximum Tool Calls**        | `15` / `30` | How long the model may search, with **Discovery mode**.                                                                                |

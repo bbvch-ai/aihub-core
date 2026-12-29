@@ -16,10 +16,11 @@ class ExtractRecordsRequest(BaseModel):
         str,
         Field(
             description="The whole table request in words, complete on its own: the collection or folder if the user "
-            "named one, the kind of document, the period, the condition on whole documents (e.g. a supplier or party), "
-            "the condition on rows, and the columns. E.g. 'Collection Finance: invoices from Hooli dated 2025, only "
-            "hardware lines; columns: invoice number, date, item, amount'. Write out anything an earlier message "
-            "said instead of referring to it. Required for a new extraction."
+            "named one, the kind of document, the period in words (never as a year folder the user did not write), "
+            "the condition on whole documents (e.g. a supplier or party), the condition on rows, and the columns. "
+            "E.g. 'Collection Finance: invoices from Hooli dated 2025, only hardware lines; columns: invoice number, "
+            "date, item, amount'. Write out anything an earlier message said instead of referring to it. Required "
+            "for a new extraction."
         ),
     ] = ""
     confirm_sample: Annotated[

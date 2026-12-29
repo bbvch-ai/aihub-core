@@ -1,3 +1,4 @@
+import asyncio
 from typing import Annotated
 
 from llama_index.core.base.llms.types import ChatMessage
@@ -19,11 +20,17 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
     KnowledgeDocumentRunScope,
 )
+from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
-from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
+from swiss_ai_hub.agent.capabilities.record_extraction.profile_condition import ProfileCondition
+from swiss_ai_hub.agent.capabilities.record_extraction.profile_instruction_reading import ProfileInstructionReading
 from swiss_ai_hub.agent.capabilities.record_extraction.selection_facets import SelectionFacets
 from swiss_ai_hub.agent.capabilities.record_extraction.type_boundary import TypeBoundary
+from swiss_ai_hub.agent.capabilities.record_extraction.unreadable_profile_instructions_error import (
+    UnreadableProfileInstructionsError,
+)
+from swiss_ai_hub.agent.capabilities.tool_loop.user_text import UserText
 
 _MESSAGES = "agent.record_extraction.request"
 _PLACE_FIELDS = ("collection", "path_glob", "path_regex")
@@ -58,44 +65,72 @@ class WholeScopeRequest:
             bool, "Whether date folders that only repeat the period leave the locations; false for a typed Location"
         ] = False,
         profile_columns: Annotated[str | None, "The columns the profile's table always holds; None for none"] = None,
+        user_text: Annotated[
+            str | None, "What the user wrote, when the history's words are a model's; None: the history's user turns"
+        ] = None,
     ) -> ExtractionRequestAnswer | None:
         """The conversation's last message read as a table request, with the collections, folders and years in scope
         to name, and the files that message names in place of the places the model made of them. With
         `widens_period_folders` (the request itself, or a form answer that kept the Location as shown) the reading then
         loses the date folders the model made of the period (ADR 2026_11_21), last, so a named file never makes a
-        widened place drop out; a Location the user typed into the form is read as written. The profile's columns lead
-        the columns read, so the reading only adds the ones the request names besides them."""
+        widened place drop out; a Location the user typed into the form is read as written. Only a folder the user
+        wrote as a path stays, which `user_text` tells apart from one a model wrote into the request. The profile's
+        columns lead the columns read, so the reading only adds the ones the request names besides them. The condition
+        in the profile's instructions is read apart, at the same time; when it cannot be read,
+        `UnreadableProfileInstructionsError` stops the request."""
         facets = SelectionFacets.lines(listing.documents, t)
-        reading = await ExtractionRequestReading.ask(
-            history,
-            scope,
-            facets,
-            instructions,
-            awaiting_sample,
-            llm,
-            displayer,
-            user,
-            t,
-            document_types="\n".join(
-                lines
-                for lines in (SelectionFacets.document_types(listing.documents), TypeBoundary.outside_lines(scope))
-                if lines
-            ),
-            profile_columns=profile_columns,
+        document_types = "\n".join(
+            lines
+            for lines in (SelectionFacets.document_types(listing.documents), TypeBoundary.outside_lines(scope))
+            if lines
         )
+        reading, profile_condition = await asyncio.gather(
+            ExtractionRequestReading.ask(
+                history,
+                scope,
+                facets,
+                instructions,
+                awaiting_sample,
+                llm,
+                displayer,
+                user,
+                t,
+                document_types=document_types,
+                profile_columns=profile_columns,
+            ),
+            WholeScopeRequest._profile_condition(instructions, document_types, llm, displayer, user, t),
+        )
+        if profile_condition is None:
+            raise UnreadableProfileInstructionsError
         if reading is None:
             return None
-        reading = reading.with_profile_columns(profile_columns)
+        reading = reading.with_profile_columns(profile_columns).model_copy(
+            update={"profile_condition": profile_condition}
+        )
         if kind := WholeScopeRequest._profile_kind(scope):
             reading = reading.model_copy(update={"document_kind": kind})
         named = WholeScopeRequest._named_files(ExtractionRequestReading.last_request(history), listing)
         if named:
             reading = reading.model_copy(update={"locations": WholeScopeRequest._narrowed(reading, named, listing)})
-        message = ExtractionRequestReading.user_turns(history)
-        reading = reading.with_metadata_the_user_named("\n".join([message, instructions or ""]))
+        message = UserText.turns(history)
+        reading = reading.with_metadata_the_user_named(message).with_a_conflict_the_user_wrote(message)
         if not widens_period_folders:
             return reading
-        return reading.without_period_folders(message)
+        return reading.without_period_folders(message if user_text is None else user_text)
+
+    @staticmethod
+    async def _profile_condition(
+        instructions: str | None,
+        document_types: str,
+        llm: LLMConfig,
+        displayer: EventDisplayer,
+        user: UserIdentity | None,
+        t: LocaleHandler,
+    ) -> ProfileCondition | None:
+        """An empty condition without instructions; None when they could not be read."""
+        if not instructions:
+            return ProfileCondition()
+        return await ProfileInstructionReading.ask(instructions, document_types, llm, displayer, user, t)
 
     @staticmethod
     def _profile_kind(scope: KnowledgeDocumentRunScope) -> str | None:
@@ -132,10 +167,10 @@ class WholeScopeRequest:
         return ExtractRecordsEvent(
             selection=reading.selection,
             fields=reading.fields,
-            instructions=reading.instructions,
+            instructions=reading.bounded_rows(t),
             row_terms=reading.row_terms,
             document_terms=reading.document_terms,
-            document_condition=reading.document_condition,
+            document_condition=reading.bounded_document_condition(t),
             collections=scope.pairs(),
             notices=list(notices or []),
         )

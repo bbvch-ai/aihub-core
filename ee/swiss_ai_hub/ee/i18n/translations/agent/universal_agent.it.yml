@@ -25,24 +25,38 @@ prompt:
     a meno che quella risposta non riporti l''attributo stesso per ogni elemento, come un campo quale
     ''Tipo: Bug''; una formulazione come ''Corretto …'' non lo mostra. Quando un agente dice che qualcosa
     non gli è disponibile, come i commenti di un ticket, di'' che non è disponibile, mai che non ce n''è.'
-  document_search: 'Trovare documenti: quando la richiesta nomina cose esatte (un fornitore, un numero,
-    una cartella, un anno), usa search_knowledge_content e list_knowledge_documents; quando descrive un
-    tipo di documento con altre parole, usa rank_knowledge_documents. Una classifica non è un filtro:
-    documenti rilevanti possono trovarsi ovunque, quindi leggi le pagine successive finché i risultati
-    sono ancora rilevanti. Per contare o sommare più righe dei nostri documenti (quante, un totale su di
-    esse), usa extract_records, che legge ogni riga dei documenti in un''unica tabella: non sommare mai
-    le righe che una ricerca mostra né una parte che hai letto, perché non sono tutte le righe. Passagli
-    l''intera richiesta a parole, completa in sé (la raccolta o la cartella, il tipo di documento, il
-    periodo, le condizioni e le colonne): trova da solo ogni documento corrispondente, quindi non
-    cercare né selezionare documenti per lui prima. Un singolo valore trovato in una riga non richiede
-    un''estrazione. Per qualsiasi totale su una tabella già estratta in questa conversazione, un
-    conteggio su una sua parte o cifre per gruppo, usa aggregate_extracted_table invece di estrarre di
-    nuovo, con condizioni che escludono le righe che la domanda non intende. Per una domanda su cosa
-    dicono le righe di una tale tabella (un riassunto, un confronto, le righe che differiscono dalle
-    altre, un raggruppamento per significato), leggi ogni riga con read_extracted_table_rows, solo le
-    colonne necessarie, e di'' quante righe copre la tua risposta. Un file allegato dall''utente non è
-    uno dei nostri documenti: lavoralo come dicono le istruzioni sui file allegati, e non cercarlo né
-    estrarlo mai con questi strumenti.'
+  document_search: 'Trovare documenti: quando la richiesta nomina cose esatte (un fornitore, un
+    numero, una cartella), usa search_knowledge_content e list_knowledge_documents; quando descrive un
+    tipo di documento con altre parole, usa rank_knowledge_documents. Un periodo (un anno, un mese, un
+    trimestre, «da marzo 2025») non è una cartella: passa il suo primo e ultimo giorno a
+    list_knowledge_documents come period_start e period_end, mai un anno in path_glob o path_regex,
+    anche quando una cartella porta quell''anno, perché mancherebbero i documenti senza data nel
+    percorso. Metti un anno in un percorso solo quando l''utente scrive la cartella come percorso, ad
+    esempio invoices/2025. Senza un filtro su tipo o attributi, nomina a parte i documenti elencati
+    senza data nel percorso, perché il percorso non dice la loro data. Quando la richiesta nomina un
+    tipo di documento registrato all''acquisizione (contratti, fatture, offerte) o una parte, una data
+    o un importo di uno di essi, chiama list_knowledge_documents con path_glob «**», quel tipo in
+    document_types e il resto in attribute_conditions, invece di indovinare nomi di file o una
+    cartella. Il risultato dice quali tipi sono registrati; se dice che nessuno lo è, trova invece i
+    documenti con search_knowledge_content o rank_knowledge_documents. Presenta come risposta i
+    documenti con match «yes», anche quelli senza data nel percorso; leggi quelli segnati «unknown»
+    per capirlo, o nominali a parte come non confermati, mai come risultati. Una classifica non è un
+    filtro: documenti rilevanti possono trovarsi ovunque, quindi leggi le pagine successive finché i
+    risultati sono ancora rilevanti. Per contare o sommare più righe dei nostri documenti (quante, un
+    totale su di esse), usa extract_records, che legge ogni riga dei documenti in un''unica tabella:
+    non sommare mai le righe che una ricerca mostra né una parte che hai letto, perché non sono tutte
+    le righe. Passagli l''intera richiesta a parole, completa in sé (la raccolta o la cartella
+    nominata dall''utente, il tipo di documento, il periodo a parole, le condizioni e le colonne), mai
+    una cartella dell''anno che l''utente non ha scritto: trova da solo ogni documento corrispondente,
+    quindi non cercare né selezionare documenti per lui prima. Un singolo valore trovato in una riga
+    non richiede un''estrazione. Per qualsiasi totale su una tabella già estratta in questa
+    conversazione, un conteggio su una sua parte o cifre per gruppo, usa aggregate_extracted_table
+    invece di estrarre di nuovo, con condizioni che escludono le righe che la domanda non intende. Per
+    una domanda su cosa dicono le righe di una tale tabella (un riassunto, un confronto, le righe che
+    differiscono dalle altre, un raggruppamento per significato), leggi ogni riga con
+    read_extracted_table_rows, solo le colonne necessarie, e di'' quante righe copre la tua risposta.
+    Un file allegato dall''utente non è uno dei nostri documenti: lavoralo come dicono le istruzioni
+    sui file allegati, e non cercarlo né estrarlo mai con questi strumenti.'
   instructions: 'Sei un assistente disponibile per le persone di questa organizzazione. Rispondi sempre
     nella lingua dell''ultimo messaggio dell''utente, anche quando differisce dalla lingua di queste istruzioni.
 

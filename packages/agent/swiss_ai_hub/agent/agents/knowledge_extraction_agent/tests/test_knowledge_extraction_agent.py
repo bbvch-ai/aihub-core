@@ -67,6 +67,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_conf
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
     KnowledgeDocumentRunScope,
 )
+from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_arguments import ExtractRecordsArguments
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import FORM, ExtractionForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
@@ -75,8 +76,8 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_plain_
     ExtractionRequestPlainAnswer,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
+from swiss_ai_hub.agent.capabilities.record_extraction.profile_condition import ProfileCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_config import RecordExtractionConfig
-from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.sample_awaiting_confirmation import SampleAwaitingConfirmation
 from swiss_ai_hub.agent.capabilities.record_extraction.selection_facets import SelectionFacets
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
@@ -313,7 +314,8 @@ class TestUnasked:
 
         assert isinstance(request, ExtractRecordsEvent)
         assert (request.fields, request.instructions) == ("item, amount", "only Hooli hardware")
-        assert await ExtractionRequestForm.confirmed(run_context) == _reading()
+        as_read = _reading().model_copy(update={"profile_condition": ProfileCondition()})
+        assert await ExtractionRequestForm.confirmed(run_context) == as_read
         ask.assert_awaited_once()
 
     @pytest.mark.asyncio
@@ -1676,48 +1678,6 @@ class TestRequestForm:
         assert answer.stop.output_messages[-1].content == T("agent.knowledge_extraction_agent.messages.no_request")
 
 
-@pytest.mark.parametrize(
-    ("message", "globs"),
-    [
-        ("List the requirements in alpha/specs/requirements.md.", ["**/alpha/specs/requirements.md"]),
-        ("Rows of /invoices/x.pdf and (q1/c.pdf), twice: q1/c.pdf", ["**/invoices/x.pdf", "**/q1/c.pdf"]),
-        ("See https://example.com/docs/a.pdf for the format", []),
-        ("and/or the 2025 invoices from v1.2/notes", []),
-        ("x/.pdf and a/b.verylongext", []),
-        ("Columns from [the spec](docs/spec.md) and path=a/b.pdf", ["**/docs/spec.md", "**/a/b.pdf"]),
-    ],
-    ids=["sentence-end", "punctuation-and-duplicates", "url", "no-extension", "no-stem-or-long-extension", "glued"],
-)
-def test_the_paths_a_message_spells_out_are_read_word_by_word(message: str, globs: list[str]):
-    assert [location.path_glob for location in RequestedLocation.written_in(message)] == globs
-
-
-@pytest.mark.parametrize(
-    ("message", "paths", "globs"),
-    [
-        ("Rows of report-2024.pdf", ["a/report-2024.pdf", "a/report-2024.docx"], ["**/report-2024.pdf"]),
-        ("Rows of inv-12.pdf", ["a/inv-1.pdf"], []),
-        ("Rows of a/inv-1.pdf", ["a/inv-1.pdf"], []),
-        ("Rows of report [draft].pdf", ["a/report [draft].pdf"], ["**/report [[]draft].pdf"]),
-        ("Rows of Rechnung", ["a/Rechnung.pdf"], []),
-    ],
-    ids=["other-extension", "longer-name", "written-path", "glob-characters", "plain-word"],
-)
-def test_the_names_a_message_holds_are_the_names_of_documents_in_scope(
-    message: str, paths: list[str], globs: list[str]
-):
-    named = RequestedLocation.named_in(message, paths)
-
-    assert [location.path_glob for location in named] == globs
-    assert all(_listing(*paths).matching_glob(glob).documents for glob in globs)
-
-
-def test_a_message_built_to_make_a_pattern_backtrack_is_read_at_once():
-    message = "a/" * 20_000 + "b" * 20_000 + "!"
-
-    assert RequestedLocation.written_in(message) == []
-
-
 class TestDiscovery:
     @pytest.mark.asyncio
     async def test_with_discovery_a_yes_while_a_sample_awaits_still_confirms_it(self):
@@ -2089,8 +2049,10 @@ class TestRequestReading:
     def test_the_prompt_names_every_field_of_the_answer(self, locale: str):
         prompt = AgentLocaleHandler(locale)("agent.record_extraction.prompt.read_request")
 
-        assert "calculation" in ExtractionRequestAnswer.model_fields
-        for field in ExtractionRequestAnswer.model_fields:
+        fields = ExtractionRequestAnswer.model_json_schema()["properties"]
+        assert "calculation" in fields
+        assert "profile_condition" not in fields
+        for field in fields:
             assert field in prompt
         for field in RequestedLocation.model_fields:
             assert field in prompt
@@ -2354,6 +2316,17 @@ class TestConfirmedRequestInDiscovery:
 
         assert request.selection.path_date_range is None
 
+    @pytest.mark.parametrize("confirmed", [True, False], ids=["confirmed", "none-confirmed"])
+    @pytest.mark.asyncio
+    async def test_a_period_the_search_passes_never_replaces_the_confirmed_one(self, confirmed: bool):
+        call = _selecting([{"path_glob": "invoices/2024/**"}])
+        call.arguments.update(period_start="2024-01-01", period_end="2024-12-31")
+
+        request, _ = await _plan(_dated_reading() if confirmed else _reading(), [call])
+
+        assert request.selection.any_of == [KnowledgeDocumentCriteria(path_glob="invoices/2024/**")]
+        assert request.selection.path_date_range == (YEAR_2025 if confirmed else None)
+
     @pytest.mark.parametrize("locale", LOCALES)
     def test_the_discovery_prompt_says_the_period_is_applied_to_the_paths_and_select_counts_before_it(
         self, locale: str
@@ -2419,3 +2392,80 @@ class TestMetadataFilter:
         request, _, _ = await _discover(_reading())
 
         assert request.selection.metadata_filter is None
+
+
+class TestProfileCondition:
+    """A condition in the profile's instructions holds in every path of the agent (aihub-core-private#609)."""
+
+    HOOLI = ProfileCondition(document_condition="contracts with Hooli")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("asks", [True, False])
+    @pytest.mark.parametrize("discovery", [True, False])
+    async def test_a_contradicting_request_is_answered_without_a_form_a_search_or_an_extraction(
+        self, profile_reading: AsyncMock, asks: bool, discovery: bool
+    ):
+        profile_reading.return_value = self.HOOLI
+        reading = _reading().model_copy(update={"profile_conflict": "Initech"})
+
+        answer, _, _ = await _discover(reading, message="Contracts with Initech", asks=asks, discovery=discovery)
+
+        assert isinstance(answer, CompleteConversationEvent)
+        content = answer.stop.output_messages[-1].content
+        assert "contracts with Hooli" in content
+        assert "Initech" in content
+
+    @pytest.mark.asyncio
+    async def test_the_form_shows_the_condition_and_dropping_the_document_condition_keeps_it(
+        self, profile_reading: AsyncMock
+    ):
+        profile_reading.return_value = self.HOOLI
+        form, _, _ = await _discover(_reading(document_condition="only signed versions"), answer=None)
+        assert "**Condition from the profile:** contracts with Hooli" in form.question
+
+        dropped = json.dumps({"documents": {"type": "option", "option_index": 1}})
+        request, _, _ = await _discover(_reading(document_condition="only signed versions"), answer=dropped)
+
+        assert isinstance(request, ExtractRecordsEvent)
+        assert request.document_condition == "contracts with Hooli"
+
+    @pytest.mark.asyncio
+    async def test_the_discovery_loop_is_told_the_condition(self, profile_reading: AsyncMock):
+        profile_reading.return_value = self.HOOLI
+
+        loop, _, _ = await _discover(_reading(), discovery=True, asks=False)
+
+        assert "**Condition from the profile:** contracts with Hooli" in loop.model_dump_json()
+
+    @pytest.mark.asyncio
+    async def test_the_searchs_selection_is_extracted_with_the_condition(self):
+        confirmed = _reading(document_condition="only signed versions").model_copy(
+            update={"profile_condition": self.HOOLI}
+        )
+
+        request, _ = await _plan(confirmed, [_selecting([{"content_query": "Hooli"}])])
+
+        assert "contracts with Hooli" in (request.document_condition or "")
+        assert "only signed versions" in (request.document_condition or "")
+
+    @pytest.mark.asyncio
+    async def test_unreadable_instructions_are_named_instead_of_asking_for_another_request(
+        self, profile_reading: AsyncMock
+    ):
+        profile_reading.return_value = None
+
+        answer, _, _ = await _discover(_reading())
+
+        assert isinstance(answer, CompleteConversationEvent)
+        content = answer.stop.output_messages[-1].content
+        assert content == T("agent.knowledge_extraction_agent.messages.unreadable_instructions")
+
+    @pytest.mark.asyncio
+    async def test_instructions_unreadable_after_a_form_correction_are_named_too(self, profile_reading: AsyncMock):
+        profile_reading.side_effect = [ProfileCondition(), None]
+
+        answer, _, _ = await _discover(_reading(), answer="Document Condition: only signed versions", reread=_reading())
+
+        assert isinstance(answer, CompleteConversationEvent)
+        content = answer.stop.output_messages[-1].content
+        assert content == T("agent.knowledge_extraction_agent.messages.unreadable_instructions")

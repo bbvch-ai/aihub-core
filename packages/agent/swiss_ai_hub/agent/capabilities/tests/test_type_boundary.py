@@ -6,6 +6,7 @@ import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.events.agent import ExtractRecordsEvent, ToolCallApprovedEvent, ToolResultEvent
 from swiss_ai_hub.core.generative_ai import (
+    DocumentMetadataFilter,
     DocumentType,
     KnowledgeDocument,
     KnowledgeDocumentListing,
@@ -26,6 +27,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_scop
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_reading import ExtractionCallReading
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_planner import ExtractionPlanner
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.profile_condition import ProfileCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.type_boundary import TypeBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.understood_request import UnderstoodRequest
 from swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request import WholeScopeRequest
@@ -151,10 +153,14 @@ class TestRefusal:
 class TestReading:
     @pytest.mark.asyncio
     async def test_the_reading_sees_outside_types_and_keeps_a_type_the_profile_instructions_name(self):
-        ask = AsyncMock(return_value=_reading(DocumentType.CONTRACT))
+        ask = AsyncMock(return_value=_reading())
+        profile = AsyncMock(return_value=ProfileCondition(document_types=CONTRACTS))
         history = [ChatMessage(role=MessageRole.USER, content="notice periods with Hooli")]
 
-        with patch(f"{WHOLE}.ExtractionRequestReading.ask", ask):
+        with (
+            patch(f"{WHOLE}.ExtractionRequestReading.ask", ask),
+            patch(f"{WHOLE}.ProfileInstructionReading.ask", profile),
+        ):
             reading = await WholeScopeRequest.read(
                 history,
                 _scope(CONTRACTS),
@@ -167,7 +173,8 @@ class TestReading:
                 T,
             )
 
-        assert reading.document_types == CONTRACTS
+        assert reading is not None
+        assert reading.selection.metadata_filter == DocumentMetadataFilter(types=CONTRACTS)
         types_shown = ask.await_args.kwargs["document_types"]
         assert "- contract (1)" in types_shown
         assert "- invoice (none in scope" in types_shown
@@ -185,7 +192,7 @@ class TestReading:
 
         with patch(f"{WHOLE}.WholeScopeRequest.read", read):
             result = await ExtractionCallReading.read(
-                call, "all invoices", _scope(CONTRACTS), LISTING, config, MagicMock(), None, T
+                call, "all invoices", _scope(CONTRACTS), LISTING, config, MagicMock(), None, T, "all invoices"
             )
 
         assert isinstance(result, ToolResultEvent)

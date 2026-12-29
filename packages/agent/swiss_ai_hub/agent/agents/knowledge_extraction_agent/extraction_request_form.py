@@ -1,4 +1,3 @@
-from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.topic_managers import AgentTopicManager
 from swiss_ai_hub.core.topics import PartialAgentTopic
@@ -13,6 +12,7 @@ from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_for
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import ExtractionForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
+from swiss_ai_hub.agent.capabilities.record_extraction.profile_boundary import ProfileBoundary
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 
 READING_KEY = "knowledge_extraction:request_form:reading"
@@ -44,7 +44,11 @@ class ExtractionRequestForm:
         hold nothing; `keywords`: whether the model searches, so the keywords matter."""
         await run_context.set(READING_KEY, reading.model_dump(mode="json"))
         parts = ExtractionRequestParts.of(reading, t, keywords).form(reading, places, t)
-        notices = [*unmatched, *ExtractionNotices.for_calculation(reading.calculation, t)]
+        notices = [
+            *ProfileBoundary.lines(reading, t),
+            *unmatched,
+            *ExtractionNotices.for_calculation(reading.calculation, t),
+        ]
         return cls.request(
             question=ExtractionForm.text(parts, notices, t),
             questions=ExtractionForm.questions(parts, notices, t),
@@ -65,12 +69,3 @@ class ExtractionRequestForm:
     async def confirmed(run_context: RunContext) -> ExtractionRequestAnswer | None:
         stored = await run_context.get(CONFIRMED_KEY)
         return ExtractionRequestAnswer.model_validate(stored) if stored else None
-
-    @staticmethod
-    def answered(history: list[ChatMessage], question: str, reply: str) -> list[ChatMessage]:
-        """The conversation with the form and the user's reply to it, for reading or searching once more."""
-        return [
-            *history,
-            ChatMessage(role=MessageRole.ASSISTANT, content=question),
-            ChatMessage(role=MessageRole.USER, content=reply),
-        ]

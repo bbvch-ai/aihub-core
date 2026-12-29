@@ -27,7 +27,7 @@ config:
   instruction:
     prompt:
       label: 'Anweisungs-Prompt'
-      help: 'Wird bei jeder Anfrage dieses Profils nach den eigenen Anweisungen des Agenten angefügt: wie Dokumente benannt sind, welche Ordner was enthalten, wie ein Wert zu lesen ist. Zeitraum, Dokumentbedingung und Filterbedingung kommen aus jeder Anfrage.'
+      help: 'Wird bei jeder Anfrage dieses Profils nach den eigenen Anweisungen des Agenten angefügt: wie Dokumente benannt sind, welche Ordner was enthalten, wie ein Wert zu lesen ist. Eine Bedingung hier, etwa nur ein Lieferant, gilt für jede Anfrage: Eine Anfrage kann sie einengen, nie ersetzen. Der Zeitraum kommt aus jeder Anfrage.'
       default: 'Übernimm jeden Wert genau so, wie er im Dokument steht: Beträge mit ihrer Währung, Daten wie gedruckt. Lass einen Wert leer, wenn das Dokument ihn nicht nennt; rate oder berechne nie einen.'
     document_type:
       label: 'Dokumenttyp'
@@ -109,6 +109,7 @@ messages:
     2025: Rechnungsnummer, Position, Betrag".'
   declined: Da Sie die Anfrage abgelehnt haben, habe ich keine Dokumente gelesen.
     Senden Sie eine neue Anfrage, wenn Sie eine Tabelle möchten.
+  unreadable_instructions: 'Ich konnte die Anweisungen dieses Agenten nicht lesen und habe deshalb keine Dokumente gelesen: Sie können einschränken, was er liest. Bitte versuchen Sie es erneut. Geschieht es wieder, bitten Sie einen Administrator, den Anweisungs-Prompt im Profil des Agenten zu prüfen.'
   no_request: Ich konnte nicht erkennen, welche Tabelle Sie möchten. Bitte nennen
     Sie die gesuchten Datensätze und die Spalten der Tabelle.
 form:

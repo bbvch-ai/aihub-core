@@ -70,6 +70,8 @@ Rejected:
 - A document whose start passes but whose later pages contradict the condition is read whole; a later contradiction
   cannot stop it. Evidence-augmented or progressive judging is a follow-up, to be decided once the traces show how often
   window 0 is unsure.
-- The Universal Agent's `extract_records` tool keeps document conditions in its row condition for now (follow-up issue).
+- The Universal Agent's `extract_records` tool gets its document condition from the words of its request and shows it as
+  its own part of its request form (amended 2026-12-27, private#520; at first the condition went into the row
+  condition).
 - The request form has a fourth question; with discovery it has six, so `HumanInTheLoopQuestionsRequestEvent` allows up
   to six questions.

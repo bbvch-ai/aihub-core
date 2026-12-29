@@ -36,10 +36,11 @@ class TypeBoundary:
             return None
         return t(
             "agent.record_extraction.request.outside_types",
-            requested=", ".join(TypeBoundary._name(kind) for kind in reading.document_types),
-            allowed=", ".join(TypeBoundary._name(kind) for kind in scope.restricting_types),
+            requested=TypeBoundary.names(reading.document_types),
+            allowed=TypeBoundary.names(scope.restricting_types),
         )
 
     @staticmethod
-    def _name(kind: DocumentType) -> str:
-        return kind.value.replace("_", " ")
+    def names(kinds: list[DocumentType]) -> str:
+        """The types as a message names them, e.g. "invoice, credit note"."""
+        return ", ".join(kind.value.replace("_", " ") for kind in kinds)

@@ -61,7 +61,9 @@ request that had been answered already.
    from its arguments (no keywords, as the model has searched already). The form replaces the yes/no approval, whose
    default for `extract_records` becomes *never*. A written location is matched against the folders, files and years in
    scope; *no* returns "the user declined" to the model; any other reply, or a location naming nothing in scope, goes
-   back to the model, whose next call in the run then runs unasked.
+   back to the model, whose next call in the run then runs unasked. (Superseded for the Universal Agent by ADR
+   `2026_12_17_extract_records_reads_the_request_in_words`: its form asks the agent's four parts, and a correction is
+   read once more.)
 4. **Calculations are named, not done.** The reading separates a requested sum, average, count, maximum or comparison
    from the columns, which stay the value of each record. The KEA's form and the table say *"I don't calculate …"*, and
    the agent never answers with a number in text. The extraction model reads one document at a time, so a total is only

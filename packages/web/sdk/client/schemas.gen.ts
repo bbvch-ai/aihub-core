@@ -23942,6 +23942,7 @@ export const NoticeKindSchema = {
     "answer_cut_short",
     "fields_not_read",
     "no_accessible_knowledge",
+    "partly_read_documents",
     "query_reading",
     "skipped_knowledge",
     "stopped_early",

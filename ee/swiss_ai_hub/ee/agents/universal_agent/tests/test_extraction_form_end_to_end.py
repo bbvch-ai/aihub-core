@@ -3,13 +3,15 @@ The Universal Agent's request form on `extract_records` through the real dispatc
 loop, answered the way the API answers it, with the documents, object storage and every model call stubbed.
 
 What the step-level tests cannot show: the form pauses the loop in the middle of a round, the chat client's generic
-answer is read back as the capability's own `ExtractionCallFormResponseEvent`, and both a confirmation and a decline
+answer is read back as the capability's own `ExtractionCallFormResponseEvent`, a typed correction is read once more with
+the step's injected config and extracted without a second form, and a confirmation, a correction and a decline all
 answer the call, so the loop's join completes and the model answers. Marked self_hosted: needs the dev stack's NATS and
 Valkey, nothing else.
 """
 
 import json
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -29,12 +31,13 @@ from swiss_ai_hub.agent.capabilities import (
     ToolLoop,
     UserMemoryConfig,
 )
+from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
-from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_end_to_end import FINANCE, _document, _stub
 from swiss_ai_hub.core.events.agent import (
     CompleteConversationEvent,
+    ExtractRecordsEvent,
     HumanInTheLoopChatResponseEvent,
     HumanInTheLoopResponseEvent,
     LLMEvent,
@@ -46,7 +49,12 @@ from swiss_ai_hub.core.events.agent import (
     ToolResultEvent,
     UserMessageEvent,
 )
-from swiss_ai_hub.core.generative_ai import KnowledgeDocumentListing, KnowledgeDocumentReader, LLMConfig
+from swiss_ai_hub.core.generative_ai import (
+    KnowledgeDocumentListing,
+    KnowledgeDocumentReader,
+    LLMConfig,
+    PathDateRange,
+)
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.testing import async_test
 from swiss_ai_hub.core.testing.auth_utils import fake_user
@@ -71,6 +79,7 @@ READING = ExtractionRequestAnswer(
     row_terms=None,
     document_terms=None,
 )
+CORRECTED = READING.model_copy(update={"locations": [], "period_start": "2024-01-01", "period_end": "2024-12-31"})
 REPLY = "Here is what the extraction returned."
 
 
@@ -125,7 +134,7 @@ def _stub_agent(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
         staticmethod(AsyncMock(return_value=KnowledgeDocumentListing.from_summaries(DOCUMENTS))),
     )
     monkeypatch.setattr(ToolLoop, "_turn", staticmethod(turn))
-    monkeypatch.setattr(ExtractionRequestReading, "ask", staticmethod(AsyncMock(return_value=READING)))
+    monkeypatch.setattr(ExtractionRequestReading, "ask", staticmethod(AsyncMock(side_effect=[READING, CORRECTED])))
     return turn
 
 
@@ -187,13 +196,28 @@ async def test_a_confirmed_form_extracts_and_the_loop_answers(monkeypatch):
     turn = _stub_agent(monkeypatch)
 
     runner = await _run_with_answer(
-        json.dumps({key: {"type": "option", "option_index": 0} for key in ("where", "rows", "columns")})
+        json.dumps({key: {"type": "option", "option_index": 0} for key in ("where", "documents", "rows", "columns")})
     )
 
     result = _answers_the_call_and_completes(runner, turn)
     tables = _control(runner, RecordsExtractedEvent)
     assert len(tables) == 1
     assert tables[0].file_count == 1
+    assert not result.is_error
+
+
+@async_test
+async def test_a_typed_correction_is_read_once_more_and_extracted_without_a_second_form(monkeypatch):
+    turn = _stub_agent(monkeypatch)
+
+    runner = await _run_with_answer("Document Condition: dated 2024")
+
+    result = _answers_the_call_and_completes(runner, turn)
+    assert len(_control(runner, ExtractionCallFormRequestEvent)) == 1
+    requests = _control(runner, ExtractRecordsEvent)
+    assert len(requests) == 1
+    assert requests[0].selection.path_date_range == PathDateRange(start=date(2024, 1, 1), end=date(2024, 12, 31))
+    assert len(_control(runner, RecordsExtractedEvent)) == 1
     assert not result.is_error
 
 

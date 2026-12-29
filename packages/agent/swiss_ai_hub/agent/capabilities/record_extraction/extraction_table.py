@@ -17,6 +17,7 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extracted_event import DocumentExtractedEvent
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_column_sums import ExtractionColumnSums
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_row_order import ExtractionRowOrder
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_run import ExtractionRun
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
 
@@ -77,6 +78,7 @@ class ExtractionTable:
             for row in document_rows
         ]
         empty = ExtractionTable._empty_columns(found)
+        found = ExtractionTable._sorted(run, found, empty, t)
         table, shown = ExtractionTable.preview(*ExtractionTable._without(columns, found, empty))
         failed = [result for result in ordered if result.failure_reason is not None]
         skipped = [result for result in ordered if result.skipped_reason is not None]
@@ -143,6 +145,17 @@ class ExtractionTable:
         }
 
     @staticmethod
+    def _sorted(
+        run: ExtractionRun, rows: list[list[RecordValue]], empty: set[int], t: LocaleHandler
+    ) -> list[list[RecordValue]]:
+        """The rows by their first data column with a value. The columns naming the source come first in the table but
+        do not decide, as sorting by path spreads equal values over the table; rows that tie stay in source order."""
+        first_field = len(ExtractionTable._source_columns(run, t))
+        fields = range(first_field, first_field + len(run.field_names))
+        first = next((index for index in fields if index not in empty), None)
+        return rows if first is None else ExtractionRowOrder.by_column(rows, first)
+
+    @staticmethod
     def _without(
         columns: list[str], rows: list[list[RecordValue]], left_out: set[int]
     ) -> tuple[list[str], list[list[RecordValue]]]:
@@ -191,10 +204,16 @@ class ExtractionTable:
         return ExtractedTableMarkup.wrap("\n".join([*header, *lines]), len(lines)), len(lines)
 
     @staticmethod
-    def _columns(run: ExtractionRun, t: LocaleHandler, with_match: bool) -> list[str]:
+    def _source_columns(run: ExtractionRun, t: LocaleHandler) -> list[str]:
+        """The columns naming each row's document, before the fields; `_values` fills them in the same order."""
         source = [t("agent.record_extraction.table.path"), t("agent.record_extraction.table.filename")]
         if run.show_collection:
             source.insert(0, t("agent.record_extraction.table.collection"))
+        return source
+
+    @staticmethod
+    def _columns(run: ExtractionRun, t: LocaleHandler, with_match: bool) -> list[str]:
+        source = ExtractionTable._source_columns(run, t)
         match = [t("agent.record_extraction.table.match")] if with_match else []
         taken = {TableAggregation.folded(column) for column in [*source, *match]}
         fields = [ExtractionTable._apart(name.replace("_", " ").capitalize(), taken) for name in run.field_names]
