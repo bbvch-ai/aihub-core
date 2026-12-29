@@ -61,7 +61,8 @@ flowchart LR
    Eine Kategorie, die nur ein Vertrag oder eine Regel unterscheidet, etwa *Abonnement oder Auftrag*, wird nur gefüllt,
    wo das Dokument sie nennt, und bleibt sonst leer: Jedes Dokument wird für sich gelesen, und eine Vermutung fiele von
    Dokument zu Dokument anders aus. Damit sie gefüllt wird, sagen Sie, was unter jeden Wert fällt: *«Typ (Abonnement:
-   jeden Monat verrechnet, Auftrag: der Rest)»*.
+   jeden Monat verrechnet, Auftrag: der Rest)»*. Ein Datensatz, der zu keinem der erklärten Werte passt, bleibt leer,
+   ausser einer davon nimmt wie hier den Rest auf.
 5. **Extrahieren.** Jedes Dokument wird gelesen und seine passenden Datensätze werden extrahiert, viele Dokumente
    gleichzeitig. Dokumente werden in überlappenden Teilen gelesen, sodass eine Zeile auf der letzten Seite gefunden und
    eine Zeile an der Grenze zwischen zwei Teilen nicht doppelt gezählt wird. Eine Zeile, die die Bedingung vielleicht
