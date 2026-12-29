@@ -18,6 +18,8 @@ from swiss_ai_hub.agent.capabilities.record_extraction.table_unit_columns import
 
 MAX_GROUP_COLUMNS = 3
 MAX_MEASURES = 6
+# So many different remarks in a currency or unit column get a line for all their rows each; more share one.
+MAX_REMARKS_TOTALLED = 5
 # When no row meets the conditions, this many of the condition column's values show how the table spells them.
 VALUES_SHOWN = 15
 # A pattern comes from the model, whose arguments a document's text can steer: one that backtracks without end is
@@ -408,15 +410,29 @@ class TableAggregation:
     @staticmethod
     def _totals(rows: list[Row], keys: list[int], figures: list[Figure], units: list[int]) -> list[str]:
         """The figures over all rows: one line, or one per currency or unit, since a total adding CHF to EUR is no
-        figure at all."""
+        figure at all. Rows with a remark in place of a currency or unit are counted together where there are many
+        different ones: a line for each of 40 remarks left room for 1 of 160 groups."""
         padding = [""] * (len(keys) - 1)
         if not units:
             return [GroupTable.line([f"All {len(rows)} rows", *padding, *TableAggregation._written(rows, figures)])]
         lines = []
-        for names, members in TableAggregation._groups(rows, units, set(units)):
+        groups = TableAggregation._groups(rows, units, set(units))
+        remarks = [members for _, members in groups if TableAggregation._holds_a_remark(members[0], units)]
+        if len(remarks) > MAX_REMARKS_TOTALLED:
+            groups = [group for group in groups if not TableAggregation._holds_a_remark(group[1][0], units)]
+        for names, members in groups:
             label = f"All {len(members)} {' · '.join(names)} rows"
             lines.append(GroupTable.line([label, *padding, *TableAggregation._written(members, figures)]))
+        if len(remarks) > MAX_REMARKS_TOTALLED:
+            count = sum(len(members) for members in remarks)
+            label = f"All {count} rows with a remark in place of the currency or unit"
+            written = [str(count) if index is None else "not added up" for _, index in figures]
+            lines.append(GroupTable.line([label, *padding, *written]))
         return lines
+
+    @staticmethod
+    def _holds_a_remark(row: Row, units: list[int]) -> bool:
+        return any(TableUnitColumns.is_remark(row[index]) for index in units)
 
     @staticmethod
     def _groups(rows: list[Row], keys: list[int], units: set[int]) -> list[tuple[list[str], list[Row]]]:

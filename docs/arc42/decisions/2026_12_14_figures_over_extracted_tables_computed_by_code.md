@@ -140,7 +140,10 @@ filter and one sum.
   names and five figures, a quarter held 19 of 400 vendors. And a column with almost a value per group, such as the
   file, gives way to the groups, since its list mostly repeats them: it had left room for 1 of 200 pairs of file and
   vendor. The conditions named are the values the cells hold, never the shortened name a group is shown by, each once
-  whatever its spellings, and only while they are short.
+  whatever its spellings, and only while they are short. The lines for all rows cannot be left out as groups can, so
+  their number is kept down: more than eight are written once, under the groups, instead of under every table, and rows
+  with a remark in place of the currency share one line, which adds nothing up, once there are more than five different
+  remarks. Three currencies by six units had taken 56 lines, and 150 remarks 10,900 tokens.
 
 **Negative**
 

@@ -9,6 +9,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import 
 from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
 from swiss_ai_hub.agent.capabilities.record_extraction.table_number import TableNumber
+from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import FALLBACK_PAGE_TOKENS
 
 COLUMNS = ["File", "Item name", "Size", "Quantity"]
 ROWS = [
@@ -980,3 +981,50 @@ def test_groups_whose_names_come_out_identical_are_still_listed():
 
     assert "of 400 groups are listed here" in report
     assert "To list them, call again with conditions." in report
+
+
+def test_many_remarks_in_a_currency_column_share_one_line_that_adds_nothing_up():
+    columns = ["Vendor", "File", "Amount", "Currency"]
+    paid = [[f"V{i % 8}", f"f{i % 30}", "100", "CHF" if i % 5 else "EUR"] for i in range(200)]
+    remarks = [[f"V{i % 8}", f"f{i % 30}", "50", f"see the remark on page {i}"] for i in range(150)]
+    total = TableMeasure(function="sum", column="Amount")
+
+    report = TableAggregation.report(columns, [*paid, *remarks], [COUNT, total], ["Vendor", "File"], [])
+
+    assert len(get_tokenizer()(report)) <= FALLBACK_PAGE_TOKENS
+    assert "| All 160 CHF rows |  | 160 | 16000 |" in report
+    assert "| All 150 rows with a remark in place of the currency or unit |  | 150 | not added up |" in report
+    assert "| All 1 (see the remark" not in report
+    assert all(f"| V{vendor} | CHF | 20 | 2000 |" in report for vendor in range(8))
+
+
+def test_a_few_remarks_in_a_currency_column_keep_a_line_each():
+    rows = [["CHF", "10"], ["EUR", "20"], *([f"page {number}", "1"] for number in range(5))] + [["CHF", "10"]] * 9
+
+    report = TableAggregation.report(
+        ["Vendor", "Currency", "Amount"],
+        [["Toner AG", *row] for row in rows],
+        [TableMeasure(function="sum", column="Amount")],
+        ["Vendor"],
+        [],
+    )
+
+    assert all(f"| All 1 (page {number}) rows |  | 1 |" in report for number in range(5))
+    assert "in place of" not in report
+
+
+def test_the_totals_of_many_units_are_written_once_and_every_one_of_them():
+    units = ["pcs", "kg", "m", "box", "l", "h"]
+    currencies = ["CHF", "EUR", "USD"]
+    rows = [[f"S{i % 8}", f"f{i % 30}", "10", units[i % 6], currencies[i // 6 % 3]] for i in range(720)]
+    average = TableMeasure(function="average", column="Price")
+
+    report = TableAggregation.report(
+        ["Supplier", "File", "Price", "Unit", "Currency"], rows, [COUNT, average], ["Supplier", "File"], []
+    )
+
+    lines = [line for line in report.splitlines() if line.startswith("| All 40 ")]
+    assert lines == [
+        f"| All 40 {unit} · {currency} rows |  |  |  | 40 | 10 |" for currency in currencies for unit in units
+    ]
+    assert "the lines for all rows, written once under the groups by all columns, count them too." in report

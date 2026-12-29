@@ -676,7 +676,8 @@ the model:
     `TableReadingBudget.page_tokens`, which follows the profile's `max_result_tokens`, never a fixed number: a model
     added up the 50 groups listed as if they were all. Where they do not fit, the totals per single column get their
     room first and the groups a quarter of the whole at most (`SHARE_OF_A_CUT_LIST`), announced before the list: a model
-    took a list that missed only a few groups for complete. Groups without such totals are listed up to
+    took a list that missed only a few groups for complete. Lines for all rows cannot be left out as groups can, so more
+    than `MAX_TOTALS_REPEATED` are written once, under the groups. Groups without such totals are listed up to
     `GROUPS_WITHOUT_TOTALS` where they fit, and a column with almost a value per group gives way to them. The tables it
     reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest five,
     added in one step with core's `BaseContext.update`, since several extractions of one turn finish side by side), and

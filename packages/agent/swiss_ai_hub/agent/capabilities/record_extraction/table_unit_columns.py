@@ -308,10 +308,16 @@ class TableUnitColumns:
         written = text.strip()
         if not written:
             return EMPTY
-        if TableUnitColumns._unit_shaped(written):
+        if not TableUnitColumns.is_remark(written):
             return TableUnitColumns.shown(written)
         cut = written if len(written) <= MAX_UNIT_CHARACTERS else f"{written[: MAX_UNIT_CHARACTERS - 1]}…"
         return f"({cut})"
+
+    @staticmethod
+    def is_remark(text: str) -> bool:
+        """Whether a cell of a unit column holds something else than a currency or unit, such as "see page 4"."""
+        written = text.strip()
+        return bool(written) and not TableUnitColumns._unit_shaped(written)
 
     @staticmethod
     def shown(text: str) -> str:

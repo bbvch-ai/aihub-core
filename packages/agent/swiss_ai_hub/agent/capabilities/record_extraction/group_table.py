@@ -9,6 +9,9 @@ from swiss_ai_hub.agent.capabilities.record_extraction.table_unit_columns import
 MAX_CALLS_NAMED = 6
 # Values longer than this together are not named: three clauses of 3,400 characters took the room of the groups.
 MAX_CHARACTERS_NAMED = 400
+# More lines for all rows than this are written once in a result, not under every table: three currencies by six units
+# took 56 lines, and 1 of 360 groups was listed.
+MAX_TOTALS_REPEATED = 8
 
 
 class GroupTable(BaseModel):
@@ -31,11 +34,21 @@ class GroupTable(BaseModel):
     def complete(self) -> bool:
         return len(self.written) == len(self.groups)
 
+    @property
+    def has_many_totals(self) -> bool:
+        return len(self.totals) > MAX_TOTALS_REPEATED
+
+    @property
+    def _totals_stand_below(self) -> bool:
+        """The groups by all columns follow the single columns, over the same rows and so with the same totals."""
+        return self.alone is not None and self.has_many_totals
+
     def lines(self, limit: Annotated[int, "How many groups are listed"]) -> list[str]:
         """That groups are left out stands before the table: at its end, a model overlooked it, filled the cells of the
         27 groups missing from a list of 225 with 0 or a guess and gave 37 of 45 suppliers a wrong total."""
         listed = self.written[:limit]
-        table = [GroupTable.line(self.header), GroupTable.line(["---"] * len(self.header)), *listed, *self.totals]
+        totals = [] if self._totals_stand_below else self.totals
+        table = [GroupTable.line(self.header), GroupTable.line(["---"] * len(self.header)), *listed, *totals]
         left_out = len(self.groups) - len(listed)
         if not left_out:
             return table
@@ -53,6 +66,8 @@ class GroupTable(BaseModel):
     def _counted(self) -> str:
         if not self.totals:
             return "no line counts them, since the groups are the currencies or units themselves."
+        if self._totals_stand_below:
+            return "the lines for all rows, written once under the groups by all columns, count them too."
         return (
             "the lines for all rows count them too."
             if len(self.totals) > 1
