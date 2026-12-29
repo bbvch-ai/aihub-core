@@ -183,6 +183,8 @@ messages:
   not_looked_up: Je n'ai pas pu faire cette recherche comme demandé.
   nobody_named: Je ne trouve personne du nom de « %{name} » dans la recherche de personnes
     de Jira. Elle ne montre que les comptes actifs.
+  name_too_common: Plus de %{limit} personnes dans Jira correspondent à « %{name}
+    ». Veuillez indiquer le nom complet.
   nobody_changed_by: Parmi les tickets consultés, personne dont le nom correspond
     à « %{name} » n'a fait ce changement.
   sprint_by_id: Le sprint avec l'ID %{id} s'appelle "%{sprint}".

@@ -172,6 +172,8 @@ messages:
   not_looked_up: I could not look this up as asked.
   nobody_named: I find nobody named "%{name}" in Jira's people search. It shows only
     active accounts.
+  name_too_common: More than %{limit} people in Jira match "%{name}". Please give
+    the full name.
   nobody_changed_by: Among the tickets looked at, nobody whose name matches "%{name}"
     made this change.
   sprint_by_id: The sprint with the id %{id} is "%{sprint}".

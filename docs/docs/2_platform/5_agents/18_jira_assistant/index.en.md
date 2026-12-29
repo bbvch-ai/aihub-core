@@ -102,7 +102,8 @@ matters.
   a status, and only that one counts: *"with the status Done"* leaves out a ticket that is *Closed*.
 - **People are found by name.** The first or the last name is enough. Whole names count: *"Jan"* does not find *"Jana"*.
   Two people with matching names are shown apart. As assignee or reporter, people with a deactivated account are not
-  found by name. Ask for the numbers per assignee or reporter instead: they include them.
+  found by name. Ask for the numbers per assignee or reporter instead: they include them. When more than 50 people
+  match, the assistant asks for the full name.
 - **Changes.** You can ask who changed the status, type, priority, resolution, assignee, reporter, versions, components,
   labels, due date, title or description, and when. Tickets are counted, not changes: one that was closed and reopened
   counts as closed once, and the look-up says how many of the tickets are done today. Ask for the change alone: *"which

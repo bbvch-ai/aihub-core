@@ -46,6 +46,7 @@ class JiraTicketSelection:
     this class to every search, so nothing a model or a user writes can reach beyond them."""
 
     MOST_TICKETS: ClassVar[int] = 2_000
+    MOST_PEOPLE: ClassVar[int] = 50
     FILTERED: ClassVar[str] = (
         "This assistant only sees tickets that match: `{jql}`. Others are not counted, so 0 or 100 % can "
         "come from this filter alone. If a question is about tickets outside it, tell the user that it cannot be "
@@ -222,13 +223,20 @@ class JiraTicketSelection:
         return {field: name for field, name in named.items() if name}
 
     async def _person_clause(self, field: JiraTicketField, name: str) -> str:
-        """By their ids: Jira answers a condition on a name it does not know with no ticket and no error."""
+        """By their ids: Jira answers a condition on a name it does not know with no ticket and no error. The ids go
+        into the address of the search, which Jira refuses when it is too long: seen with 160 ids, and a question can
+        name an assignee and a reporter."""
         people, cut_off = await self._session.people_named(name)
         more = " Jira's list was cut off, so people can be missing: ask for the full name." if cut_off else ""
         if not people:
             sentence = self._call.t("agent.jira_agent.messages.nobody_named", name=name)
             raise JiraCallRefusedError(
                 f"Nothing was selected. Tell the user: {sentence}{more}", RefusalReason.UNKNOWN_VALUE, sentence
+            )
+        if len(people) > self.MOST_PEOPLE:
+            sentence = self._call.t("agent.jira_agent.messages.name_too_common", limit=self.MOST_PEOPLE, name=name)
+            raise JiraCallRefusedError(
+                f"Nothing was selected. Tell the user: {sentence}", RefusalReason.INVALID_QUERY, sentence
             )
         if more:
             self._people_found.append(f"{field} {name}:{more}")

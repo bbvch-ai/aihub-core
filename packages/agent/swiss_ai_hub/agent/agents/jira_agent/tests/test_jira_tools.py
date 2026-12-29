@@ -263,6 +263,27 @@ class TestPeople:
         [record] = await bench.records()
         assert (record.failure, record.sentence) == (RefusalReason.UNKNOWN_VALUE, sentence)
 
+    async def test_fifty_people_of_one_name_are_searched(self, bench: JiraToolBench):
+        bench.jira.people = [{"accountId": f"l-{n}", "displayName": f"Lee Test{n}"} for n in range(50)]
+        await bench.ask("Tickets of Lee?")
+
+        await bench.call("count_tickets", assignee="Lee")
+
+        assert bench.jira.sent_jql()[-1].count('"l-') == 50
+
+    async def test_a_name_more_people_have_is_refused_before_the_search(self, bench: JiraToolBench):
+        """Their ids all stand in the address of the search, and Jira refuses one that is too long."""
+        bench.jira.people = [{"accountId": f"l-{n}", "displayName": f"Lee Test{n}"} for n in range(51)]
+        await bench.ask("Tickets of Lee?")
+
+        text = await bench.call("count_tickets", assignee="Lee")
+
+        sentence = 'More than 50 people in Jira match "Lee". Please give the full name.'
+        assert text == f"Nothing was selected. Tell the user: {sentence}"
+        assert bench.jira.sent_jql() == []
+        [record] = await bench.records()
+        assert (record.failure, record.sentence) == (RefusalReason.INVALID_QUERY, sentence)
+
     async def test_someone_without_such_a_ticket_is_not_named(self, bench: JiraToolBench):
         """Jira's search also knows the people of projects this profile must not show."""
         bench.jira.people = [{"accountId": "z-1", "displayName": "Zoe Secret"}]

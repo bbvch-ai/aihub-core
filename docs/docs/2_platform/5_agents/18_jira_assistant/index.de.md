@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 4a423b90ea378be866d50d51b54ab0c7d5d3b361b3f7fb824b6134d7cbbddba2
+source_sha: ee047fb5edf4ab2a273ce8a2b0463408b652e543e164963383aa146fafc8389b
 ---
 
 # Jira-Assistent
@@ -110,7 +110,8 @@ Jira aus, wenn eine Zahl wichtig ist.
 - **Personen findet er über den Namen.** Der Vor- oder der Nachname genügt. Es zählen ganze Namen: *„Jan"* findet
   *„Jana"* nicht. Zwei Personen mit passendem Namen werden getrennt gezeigt. Als Bearbeiter oder Autor werden Personen
   mit einem deaktivierten Konto nicht über den Namen gefunden. Fragen Sie stattdessen nach den Zahlen pro Bearbeiter
-  oder Autor: Dort sind sie enthalten.
+  oder Autor: Dort sind sie enthalten. Passen mehr als 50 Personen zum Namen, bittet der Assistent um den vollständigen
+  Namen.
 - **Änderungen.** Sie können fragen, wer Status, Typ, Priorität, Lösung, Bearbeiter, Autor, Versionen, Komponenten,
   Labels, Fälligkeitsdatum, Titel oder Beschreibung geändert hat, und wann. Gezählt werden Tickets, nicht Änderungen:
   Eines, das geschlossen und wieder geöffnet wurde, zählt einmal als geschlossen, und die Abfrage sagt, wie viele der
