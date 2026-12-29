@@ -347,7 +347,7 @@ async def test_the_user_is_told_once_where_new_copies_lie(sandbox: FakeSandbox, 
     call = tools.context.displayer.display_notice.await_args
     assert call.args[0] == NoticeKind.KNOWLEDGE_COPIED
     assert sorted(call.kwargs["items"]) == [f"finance/reports/{SALES}", f"finance/reports/{CONTRACT}"]
-    assert COPIES in call.kwargs["hint"]
+    assert "this chat's folder under copies/knowledge" in call.kwargs["hint"]
 
 
 @pytest.mark.asyncio

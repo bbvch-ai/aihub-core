@@ -30,7 +30,7 @@ tools:
     approval: Copiare documenti di conoscenza nella sandbox del codice
 notice:
   copied: "Questi documenti di conoscenza sono stati copiati in I miei file:"
-  copied_hint: "Li trovi in I miei file, nella cartella %{folder}. Le copie non vengono salvate nel backup."
+  copied_hint: "Li trovi in I miei file, nella cartella di questa chat, in %{folder}. Le copie non vengono salvate nel backup."
 document_types:
   invoice: 'Fattura'
   credit_note: 'Nota di credito'

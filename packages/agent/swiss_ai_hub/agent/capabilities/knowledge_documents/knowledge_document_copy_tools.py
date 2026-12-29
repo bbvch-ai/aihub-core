@@ -95,7 +95,7 @@ class KnowledgeDocumentCopyTools(BaseToolSpec):
         found = {document.id for document in selected.documents}
         if not selected.truncated:
             report.unresolved_ids = [document_id for document_id in document_ids or [] if document_id not in found]
-        await self._tell_user(report, copies.folder)
+        await self._tell_user(report)
         return report.describe()
 
     @staticmethod
@@ -121,8 +121,9 @@ class KnowledgeDocumentCopyTools(BaseToolSpec):
             )
         return selected
 
-    async def _tell_user(self, report: KnowledgeDocumentCopyReport, folder: str) -> None:
-        """The copies stay in the user's files, so they are told where, but not again for copies already there."""
+    async def _tell_user(self, report: KnowledgeDocumentCopyReport) -> None:
+        """The copies stay in the user's files, so they are told where, but not again for copies already there. My Files
+        lists a conversation's folder under the chat's title, so the hint does not give its id."""
         paths = report.new_paths
         if not paths:
             return
@@ -132,5 +133,5 @@ class KnowledgeDocumentCopyTools(BaseToolSpec):
             NoticeKind.KNOWLEDGE_COPIED,
             t("agent.knowledge_documents.notice.copied"),
             items=[path.removeprefix(prefix) for path in paths],
-            hint=t("agent.knowledge_documents.notice.copied_hint", folder=f"{folder}/{KNOWLEDGE_FOLDER}"),
+            hint=t("agent.knowledge_documents.notice.copied_hint", folder=f"{SandboxCopies.FOLDER}/{KNOWLEDGE_FOLDER}"),
         )
