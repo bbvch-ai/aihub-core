@@ -1,10 +1,12 @@
 """Copies of stored files follow their source until someone edits them, and never leave their own folder."""
 
+import asyncio
 import json
 import posixpath
 from typing import Any
 
 import pytest
+from redis.exceptions import LockNotOwnedError
 
 from swiss_ai_hub.core.infrastructure.open_terminal.open_terminal_error import OpenTerminalError
 from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_copies import SandboxCopies
@@ -55,11 +57,45 @@ class FakeSandbox:
         return {"entries": entries}
 
 
+class FakeLock:
+    """One caller's hold on a lock others may be waiting for; `expired` is a hold that ran out meanwhile."""
+
+    def __init__(self, held: asyncio.Lock) -> None:
+        self._held = held
+        self.expired = False
+
+    async def acquire(self, blocking_timeout: float) -> bool:
+        try:
+            return await asyncio.wait_for(self._held.acquire(), min(blocking_timeout, 1))
+        except TimeoutError:
+            return False
+
+    async def reacquire(self) -> bool:
+        if self.expired:
+            raise LockNotOwnedError("expired")
+        return True
+
+    async def release(self) -> None:
+        if self.expired:
+            raise LockNotOwnedError("expired")
+        self._held.release()
+
+
+class FakeRedis:
+    def __init__(self) -> None:
+        self.held: dict[str, asyncio.Lock] = {}
+        self.locks: list[FakeLock] = []
+
+    def lock(self, name: str, timeout: float) -> FakeLock:
+        self.locks.append(FakeLock(self.held.setdefault(name, asyncio.Lock())))
+        return self.locks[-1]
+
+
 async def _place(sandbox: FakeSandbox, content: bytes, version: str, path: str = SALES) -> SandboxCopyOutcome:
     async def read() -> bytes:
         return content
 
-    async with SandboxCopies(sandbox, THREAD) as copies:
+    async with SandboxCopies(sandbox, THREAD, FakeRedis()) as copies:
         return await copies.place(path, version, read)
 
 
@@ -140,7 +176,7 @@ async def test_copies_made_before_a_failure_are_recorded() -> None:
         raise ConnectionError("storage is down")
 
     with pytest.raises(ConnectionError):
-        async with SandboxCopies(sandbox, THREAD) as copies:
+        async with SandboxCopies(sandbox, THREAD, FakeRedis()) as copies:
             await copies.place(SALES, "v1", read)
             await copies.place("knowledge/finance/reports/other.xlsx", "v1", fail)
 
@@ -156,3 +192,73 @@ async def test_a_path_out_of_the_folder_or_to_a_hidden_file_is_refused(path: str
         await _place(sandbox, b"rows", "v1", path)
 
     assert sandbox.files == {}
+
+
+async def _rows() -> bytes:
+    await asyncio.sleep(0)
+    return b"rows"
+
+
+@pytest.mark.asyncio
+async def test_calls_running_side_by_side_keep_each_others_records() -> None:
+    sandbox, redis = FakeSandbox(), FakeRedis()
+
+    async def copy(path: str) -> None:
+        async with SandboxCopies(sandbox, THREAD, redis) as copies:
+            await copies.place(path, "v1", _rows)
+
+    await asyncio.gather(copy(SALES), copy("knowledge/finance/reports/other.xlsx"))
+
+    assert set(json.loads(sandbox.files[f"{FOLDER}/.copies.json"][0])) == {
+        SALES,
+        "knowledge/finance/reports/other.xlsx",
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_call_that_waited_too_long_is_told_to_try_again() -> None:
+    sandbox, redis = FakeSandbox(), FakeRedis()
+
+    async with SandboxCopies(sandbox, THREAD, redis):
+        with pytest.raises(OpenTerminalError, match="still being copied"):
+            await SandboxCopies(sandbox, THREAD, redis).__aenter__()
+
+
+@pytest.mark.asyncio
+async def test_a_call_that_lost_its_lock_does_not_overwrite_the_record() -> None:
+    sandbox, redis = FakeSandbox(), FakeRedis()
+    copies = SandboxCopies(sandbox, THREAD, redis)
+    await copies.__aenter__()
+    await copies.place(SALES, "v1", _rows)
+    redis.locks[0].expired = True
+
+    with pytest.raises(LockNotOwnedError):
+        await copies.__aexit__()
+
+    assert f"{FOLDER}/.copies.json" not in sandbox.files
+
+
+@pytest.mark.asyncio
+async def test_the_lock_is_free_again_after_a_record_that_could_not_be_loaded() -> None:
+    sandbox, redis = FakeSandbox(), FakeRedis()
+
+    async def fail(_: str) -> tuple[bytes, str]:
+        raise OpenTerminalError("down", 502)
+
+    sandbox.view = fail
+    with pytest.raises(OpenTerminalError, match="down"):
+        await SandboxCopies(sandbox, THREAD, redis).__aenter__()
+
+    assert not any(held.locked() for held in redis.held.values())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("damaged", [b'{"a":', b"[]", b""])
+async def test_a_damaged_record_keeps_the_copies_and_does_not_end_copying(damaged: bytes) -> None:
+    sandbox = FakeSandbox()
+    await _place(sandbox, b"rows", "v1")
+    sandbox.put(f"{FOLDER}/.copies.json", damaged)
+
+    assert await _place(sandbox, b"rows", "v1", "knowledge/new.xlsx") == SandboxCopyOutcome.COPIED
+    assert await _place(sandbox, b"new rows", "v2") == SandboxCopyOutcome.KEPT
+    assert await _place(sandbox, b"rows", "v1", "knowledge/new.xlsx") == SandboxCopyOutcome.UNCHANGED

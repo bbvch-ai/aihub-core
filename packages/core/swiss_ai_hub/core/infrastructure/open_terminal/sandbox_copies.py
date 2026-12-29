@@ -1,9 +1,12 @@
+import logging
 import posixpath
 from collections.abc import Awaitable, Callable
 from http import HTTPStatus
 from typing import Annotated, Self
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
+from redis.asyncio import Redis
+from redis.exceptions import LockNotOwnedError
 
 from swiss_ai_hub.core.infrastructure.open_terminal.conversation_attachments import ConversationAttachments
 from swiss_ai_hub.core.infrastructure.open_terminal.open_terminal_client import OpenTerminalClient
@@ -12,7 +15,13 @@ from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_copy_outcome import 
 from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_copy_record import SandboxCopyRecord
 from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_home_path import SandboxHomePath
 
+logger = logging.getLogger(__name__)
+
 _RECORDS = TypeAdapter(dict[str, SandboxCopyRecord])
+
+# Renewed before every copy, so it only has to outlast one, and bounds how long a crashed call blocks the next.
+_LOCK_SECONDS = 180
+_LOCK_WAIT_SECONDS = 300
 
 type _Stamp = tuple[int, float]
 
@@ -27,27 +36,40 @@ class SandboxCopies:
     The sandbox mirror skips the subfolder. The record of what was placed lies inside it for that reason: restored
     from the mirror without the copies, it would name files that are gone.
 
-    Use it as a context manager, which loads the record and saves it once at the end, also when a copy failed.
+    Use it as a context manager, which loads the record and saves it once at the end, also when a copy failed. It holds
+    a lock on the folder meanwhile: a model may ask for several copies at once, whose calls run side by side, even in
+    different processes. Each would save the record without the others' copies, which then look edited for good.
     """
 
     FOLDER = "copies"
     RECORD = ".copies.json"
 
-    def __init__(self, client: OpenTerminalClient, thread_id: str) -> None:
+    def __init__(self, client: OpenTerminalClient, thread_id: str, redis: Redis) -> None:
         self._client = client
         self._root = posixpath.join(ConversationAttachments(client, thread_id).folder, self.FOLDER)
         self._records: dict[str, SandboxCopyRecord] = {}
         self._stamps: dict[str, dict[str, _Stamp]] = {}
         self._changed = False
+        self._lock = redis.lock(f"sandbox-copies:{thread_id}", timeout=_LOCK_SECONDS)
 
     async def __aenter__(self) -> Self:
-        self._records = await self._load()
+        if not await self._lock.acquire(blocking_timeout=_LOCK_WAIT_SECONDS):
+            raise OpenTerminalError("Other files are still being copied in this conversation. Try again in a moment.")
+        try:
+            self._records = await self._load()
+        except BaseException:
+            await self._release()
+            raise
         return self
 
     async def __aexit__(self, *_: object) -> None:
-        if self._changed:
-            content = _RECORDS.dump_json(self._records).decode()
-            await self._client.write_file(posixpath.join(self._root, self.RECORD), content)
+        try:
+            if self._changed:
+                await self._lock.reacquire()
+                content = _RECORDS.dump_json(self._records).decode()
+                await self._client.write_file(posixpath.join(self._root, self.RECORD), content)
+        finally:
+            await self._release()
 
     async def place(
         self,
@@ -56,6 +78,7 @@ class SandboxCopies:
         read: Annotated[Callable[[], Awaitable[bytes]], "Fetches the content, only called when it is needed"],
     ) -> SandboxCopyOutcome:
         target = self._target(path)
+        await self._lock.reacquire()
         stamp = await self._stamp(target)
         record = self._records.get(path)
         if stamp is not None:
@@ -70,6 +93,12 @@ class SandboxCopies:
         self._records[path] = SandboxCopyRecord(version=version, size=size, modified=modified)
         self._changed = True
         return SandboxCopyOutcome.COPIED if stamp is None else SandboxCopyOutcome.UPDATED
+
+    async def _release(self) -> None:
+        try:
+            await self._lock.release()
+        except LockNotOwnedError:
+            logger.warning("The lock on %s expired while files were copied there", self._root)
 
     def _target(self, path: str) -> str:
         """The path relative to the home. A source's path is not ours to trust: one with `..` would leave the folder
@@ -107,4 +136,10 @@ class SandboxCopies:
             if error.status_code == HTTPStatus.NOT_FOUND:
                 return {}
             raise
-        return _RECORDS.validate_json(content)
+        try:
+            return _RECORDS.validate_json(content)
+        except ValidationError:
+            # Code in the sandbox can damage the file. Without a record the copies are kept as if edited, which loses
+            # nothing, while failing would end copying in this conversation for good.
+            logger.warning("The record of copies in %s cannot be read, so it is started again", self._root)
+            return {}

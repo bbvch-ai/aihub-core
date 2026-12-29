@@ -111,6 +111,8 @@ def _summary(path: str) -> KnowledgeDocumentSummary:
 def _tools(enabled: bool = True) -> KnowledgeDocumentCopyTools:
     displayer = MagicMock(spec=EventDisplayer)
     displayer.display_notice = AsyncMock()
+    redis = MagicMock()
+    redis.lock.return_value = AsyncMock(acquire=AsyncMock(return_value=True))
     return KnowledgeDocumentCopyTools(
         ToolContext(
             agent_config=CopyToolsConfig(
@@ -132,6 +134,7 @@ def _tools(enabled: bool = True) -> KnowledgeDocumentCopyTools:
                 event_name="ToolCallApprovedEvent",
                 event_id="65f1c0ffee00000000000004",
             ),
+            run_context=MagicMock(redis=redis),
         )
     )
 
@@ -361,3 +364,14 @@ async def test_a_copy_the_user_edited_is_kept_and_said_to_differ(sandbox: FakeSa
 
     assert "Kept as it is" in result
     assert sandbox.files[f"{COPIES}/knowledge/finance/reports/{SALES}"][0] == b"edited!!"
+
+
+@pytest.mark.asyncio
+async def test_a_text_never_replaces_the_original_that_has_its_path(sandbox: FakeSandbox, knowledge: MagicMock) -> None:
+    knowledge.paths = ["a.pdf", "a.pdf.md"]
+    knowledge.originals = {"a.pdf": b"%PDF", "a.pdf.md": b"someone's notes"}
+
+    result = await _tools().copy_knowledge_documents(path_glob="**", content="both")
+
+    assert "Not copied, since another document's copy in this call has that path; copy it alone:" in result
+    assert sandbox.files[f"{COPIES}/knowledge/finance/reports/a.pdf.md"][0] == b"Text of a.pdf"

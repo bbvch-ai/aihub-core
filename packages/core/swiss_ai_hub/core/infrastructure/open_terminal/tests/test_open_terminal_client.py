@@ -115,3 +115,25 @@ async def test_an_unreachable_sandbox_is_a_failure_not_a_refusal(sandbox: _Sandb
         await operation("unreachable")
 
     assert failed.value.status_code == 502
+
+
+@pytest.mark.asyncio
+async def test_an_uploaded_file_keeps_the_quotes_in_its_name(sandbox: _Sandbox) -> None:
+    await _client().upload("conversations/t1", 'Büro "final" a\\b.csv', b"1;2\r\n")
+
+    request = sandbox.requests[0]
+    boundary = request.headers["content-type"].split("boundary=")[1]
+    assert request.url.params["directory"] == "conversations/t1"
+    assert int(request.headers["content-length"]) == len(request.content)
+    assert request.content.decode() == (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="Büro \\"final\\" a\\\\b.csv"\r\n\r\n'
+        f"1;2\r\n\r\n--{boundary}--\r\n"
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_name_that_would_break_the_upload_form_is_refused(sandbox: _Sandbox) -> None:
+    with pytest.raises(OpenTerminalError, match="must not contain"):
+        await _client().upload("conversations/t1", "a\r\nX: y.csv", b"")
+
+    assert sandbox.requests == []

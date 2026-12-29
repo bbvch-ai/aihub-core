@@ -57,8 +57,8 @@ class KnowledgeDocumentCopyReport(BaseModel):
             SandboxCopyOutcome.COPIED: "Copied:",
             SandboxCopyOutcome.UPDATED: "Copied again, since the document changed:",
             SandboxCopyOutcome.UNCHANGED: "Already there and up to date:",
-            SandboxCopyOutcome.KEPT: "Kept as it is, since the file was changed in the sandbox and may differ from "
-            "the document; delete it and copy again for the document's own content:",
+            SandboxCopyOutcome.KEPT: "Kept as it is, since the file seems to have been changed in the sandbox and may "
+            "differ from the document; delete it and copy again for the document's own content:",
         }
         lines.extend(self._group(headings[outcome], paths) for outcome, paths in self.placed.items())
         return "\n".join(lines)

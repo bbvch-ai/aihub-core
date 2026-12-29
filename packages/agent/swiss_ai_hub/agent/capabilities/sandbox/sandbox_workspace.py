@@ -3,6 +3,7 @@ import posixpath
 import uuid
 from typing import Self
 
+from redis.asyncio import Redis
 from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.events.agent import SandboxFileDisplayedEvent, UserUploadedFile
 from swiss_ai_hub.core.generative_ai import ExtractionFileStore
@@ -89,9 +90,9 @@ class SandboxWorkspace:
         files = {file.file_id: file.filename for file in self._files}
         await attachments.place(files | await self._stored_tables(attachments), self._read)
 
-    def copies(self) -> SandboxCopies:
+    def copies(self, redis: Redis) -> SandboxCopies:
         """Copies of files stored elsewhere, in a subfolder of this conversation's folder; use as a context manager."""
-        return SandboxCopies(self.client, self._topic.thread_id)
+        return SandboxCopies(self.client, self._topic.thread_id, redis)
 
     async def _stored_tables(self, attachments: ConversationAttachments) -> dict[str, str]:
         if not self._tables:

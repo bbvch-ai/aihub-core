@@ -49,6 +49,7 @@ class KnowledgeDocumentCopier:
         self._scope = scope
         self._max_file_bytes = OpenTerminalSettings().MAX_FILE_BYTES
         self._fetched_bytes = 0
+        self._paths: set[str] = set()
         self.report = KnowledgeDocumentCopyReport()
 
     async def copy(self, document: KnowledgeDocumentSummary, content: KnowledgeCopyContent) -> None:
@@ -85,6 +86,10 @@ class KnowledgeDocumentCopier:
         await self._place(path, hashlib.sha256(text).hexdigest(), len(text), read)
 
     async def _place(self, path: str, version: str, size: int, read: Callable[[], Awaitable[bytes]]) -> None:
+        if path in self._paths:
+            self.report.add_skipped("since another document's copy in this call has that path; copy it alone", path)
+            return
+        self._paths.add(path)
         if size > self._max_file_bytes:
             self.report.add_skipped(f"since a file may hold at most {self._megabytes(self._max_file_bytes)} MB", path)
             return

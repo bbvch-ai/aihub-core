@@ -1,3 +1,5 @@
+import uuid
+from collections.abc import AsyncIterator
 from http import HTTPStatus
 from typing import Annotated, Any
 
@@ -85,8 +87,26 @@ class OpenTerminalClient:
         return await self._json("GET", "/files/glob", params=params)
 
     async def upload(self, directory: str, filename: str, content: bytes) -> dict[str, Any]:
-        files = {"file": (filename, content)}
-        return await self._json("POST", "/files/upload", params={"directory": directory}, files=files)
+        """Saves a file under exactly this name. The form is written here because httpx sends a quote in a name as
+        `%22`, which the sandbox does not undo, so the file would get another name."""
+        if any(character < " " for character in filename):
+            raise OpenTerminalError(f"{filename!r} has characters a file name must not contain.")
+        boundary = uuid.uuid4().hex
+        quoted = filename.replace("\\", "\\\\").replace('"', '\\"')
+        head = f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{quoted}"\r\n\r\n'.encode()
+        tail = f"\r\n--{boundary}--\r\n".encode()
+
+        async def form() -> AsyncIterator[bytes]:
+            for part in (head, content, tail):
+                yield part
+
+        headers = {
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "Content-Length": str(len(head) + len(content) + len(tail)),
+        }
+        return await self._json(
+            "POST", "/files/upload", params={"directory": directory}, content=form(), headers=headers
+        )
 
     async def mkdir(self, path: str) -> dict[str, Any]:
         return await self._json("POST", "/files/mkdir", json={"path": path})

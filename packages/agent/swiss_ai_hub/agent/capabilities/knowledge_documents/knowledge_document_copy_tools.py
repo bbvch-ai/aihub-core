@@ -86,7 +86,7 @@ class KnowledgeDocumentCopyTools(BaseToolSpec):
         scope = await KnowledgeDocumentScope.for_tool(self.context)
         selected = await self._select(scope, document_ids or [], path_glob or None, collection or None)
         workspace = SandboxWorkspace.of(self.context)
-        async with workspace.copies() as copies:
+        async with workspace.copies(self.context.run_context.redis) as copies:
             copier = KnowledgeDocumentCopier(copies, scope)
             for document in selected.documents:
                 await copier.copy(document, content)
