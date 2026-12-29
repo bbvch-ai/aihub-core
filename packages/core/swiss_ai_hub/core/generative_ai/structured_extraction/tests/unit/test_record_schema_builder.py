@@ -55,7 +55,7 @@ async def test_passes_the_description_and_field_limit_to_the_prompt() -> None:
 
     call = deterministic_copy.astructured_predict.await_args
     assert call.args[0] is RecordSchema
-    assert call.kwargs == {"description": "supplier", "max_fields": 7}
+    assert call.kwargs == {"description": "supplier", "max_fields": 7, "record_kind": ""}
 
 
 @pytest.mark.asyncio
@@ -75,3 +75,18 @@ async def test_malformed_model_output_propagates() -> None:
 
     with pytest.raises(ValueError):
         await RecordSchemaBuilder.build("supplier", caller_llm, t)
+
+
+@pytest.mark.asyncio
+async def test_what_a_record_stands_for_reaches_the_prompt_and_stays_on_the_schema() -> None:
+    caller_llm, deterministic_copy = _llm(_proposal("amount"))
+
+    schema = await RecordSchemaBuilder.build("amount", caller_llm, LocaleHandler("en"), record_kind="invoice")
+
+    assert deterministic_copy.astructured_predict.await_args.kwargs["record_kind"] == "invoice"
+    assert schema.record_kind == "invoice"
+    assert schema.with_match().record_kind == "invoice"
+
+
+def test_the_model_designing_the_schema_cannot_say_what_a_record_stands_for() -> None:
+    assert "record_kind" not in str(RecordSchema.model_json_schema())

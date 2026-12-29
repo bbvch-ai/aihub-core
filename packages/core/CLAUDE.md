@@ -843,9 +843,11 @@ are walked with `next_offset` until it is None. Each `KnowledgeContentMatch` car
 `2026_10_02_runtime_record_schemas_for_structured_extraction`). Both entry points take their model as an argument and
 read no agent configuration:
 
-- **`RecordSchemaBuilder.build(description, llm, t)`** returns a validated `RecordSchema`: primitive fields only, at
-  most `DEFAULT_MAX_FIELDS`, names normalised to snake_case. It calls a copy of `llm` at temperature zero and raises
-  `InvalidRecordSchemaError` (a `ValueError`) rather than degrading, since without a schema there is nothing to extract.
+- **`RecordSchemaBuilder.build(description, llm, t, record_kind=None)`** returns a validated `RecordSchema`: primitive
+  fields only, at most `DEFAULT_MAX_FIELDS`, names normalised to snake_case. `record_kind` says what one record stands
+  for ("invoice"); it is kept on the schema and worded into both prompts, which without it are unchanged. It calls a
+  copy of `llm` at temperature zero and raises `InvalidRecordSchemaError` (a `ValueError`) rather than degrading, since
+  without a schema there is nothing to extract.
 - **`RecordExtractor.extract(schema, document, llm, llm_config, t, instructions=None, *, limiter=None, max_windows=None, row_terms=None, document_condition=None)`**
   returns a `DocumentExtractionResult` whose records carry `RecordProvenance`. `instructions` is the filter ("only
   hardware"); filters never become fields. The document must be loaded whole. Windows run side by side under the

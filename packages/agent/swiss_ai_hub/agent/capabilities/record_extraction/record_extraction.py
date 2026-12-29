@@ -162,10 +162,12 @@ class RecordExtraction(Capability):
         cut_short: bool = False,
         document_terms: str | None = None,
         document_condition: str | None = None,
+        record_kind: str | None = None,
     ) -> ExtractRecordsEvent:
         return ExtractRecordsEvent(
             selection=selection,
             fields=fields,
+            record_kind=record_kind,
             instructions=instructions,
             row_terms=row_terms,
             document_terms=document_terms,

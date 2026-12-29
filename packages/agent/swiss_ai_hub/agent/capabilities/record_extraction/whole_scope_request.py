@@ -167,6 +167,7 @@ class WholeScopeRequest:
         return ExtractRecordsEvent(
             selection=reading.selection,
             fields=reading.fields,
+            record_kind=reading.record_kind,
             instructions=reading.bounded_rows(t),
             row_terms=reading.row_terms,
             document_terms=reading.document_terms,

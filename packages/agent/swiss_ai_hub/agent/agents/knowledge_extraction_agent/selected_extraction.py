@@ -25,6 +25,7 @@ class SelectedExtraction:
         document_condition: str | None = None,
         path_date_range: PathDateRange | None = None,
         metadata_filter: DocumentMetadataFilter | None = None,
+        record_kind: str | None = None,
     ) -> ExtractRecordsEvent:
         """The confirmed period and types and values are set on the selection, whatever the model's own selection
         says."""
@@ -43,4 +44,5 @@ class SelectedExtraction:
             cut_short=finished.stopped_early and not by_location,
             document_terms=selection.document_terms,
             document_condition=document_condition,
+            record_kind=record_kind,
         )

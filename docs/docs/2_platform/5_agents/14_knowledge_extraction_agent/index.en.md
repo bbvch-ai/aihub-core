@@ -179,7 +179,7 @@ part shows before any document is read:
 | **Location**           | The folders or files to read. The hint lists the scope's largest folders with their counts.                                                                                                                                                                 | All documents  |
 | **Document Condition** | Which documents count, such as *from Acme* or *signed versions only*, followed by the period that dates them, such as *dated between 2026-01-01 and 2026-03-31*; checked at each document's start. *Every document*, chosen or typed, drops the period too. | Every document |
 | **Filter Condition**   | Which records the table keeps, such as *only hardware items*, or the lines of one supplier on a statement.                                                                                                                                                  | Every row      |
-| **Values to extract**  | The table's columns, which decide what a row is: an invoice number and a total give one row per invoice.                                                                                                                                                    | —              |
+| **Values to extract**  | The table's columns. [What one row stands for](#what-one-row-stands-for) comes from the request; an edit here does not change it.                                                                                                                           | —              |
 
 With **Discovery mode** on, two more parts follow: **Exact keyword(s)**, words the wanted documents literally contain (a
 supplier's name, an invoice number), and **Semantic keyword(s)**, what the documents are about (*supplier invoice with
@@ -233,6 +233,13 @@ Above it nothing is read. By default the answer says how many documents match, w
 matching documents break down by folder, year, type and collection, counted over all of them, so the request can be
 narrowed. With **Confirm the Request Before Reading** on, the answer shows a sample instead and lists the folders and
 years of the first 1000 documents by path without counts, since the rest were not looked at.
+
+### What one row stands for
+
+The request decides it, not the columns alone: *"number, date and amount of all invoices"* gives one row per invoice,
+with its final total including tax, and *"all line items of invoice 4711"* gives one row per line item. The answer names
+it under **Request as understood**, as *One row per*. If it is not what you meant, say so in the request, for example
+*"one row per line item"*.
 
 ### Discovery mode
 
