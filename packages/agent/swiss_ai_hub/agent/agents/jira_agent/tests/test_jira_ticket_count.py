@@ -252,7 +252,8 @@ class TestTwoGroups:
         lines = _lines(tickets, group_by=["label", "component"])
         table = [line for line in lines if " | " in line]
         assert (len(table), {line.count(" | ") for line in table}) == (102, {41})
-        assert table[-1].startswith("all | 4 | 4") and table[-1].endswith("| 150")
+        assert table[-1].startswith("all | 4 | 4")
+        assert table[-1].endswith("| 150")
         assert lines[-2:] == ["5 more columns are not shown.", "50 more values are not shown."]
 
     def test_types_without_tickets_are_a_column_of_zeros(self):
@@ -328,11 +329,12 @@ class TestShares:
     )
     def test_a_share_of_a_part_is_refused_before_the_search(self, condition: str, share_of: str, field: str):
         request = JiraCountRequest.from_arguments(share_of=share_of)
+        tickets = _mixed(issue_type="Bug")
 
         with pytest.raises(JiraCallRefusedError, match=f"the condition itself selects by {field}, so"):
             request.refuse_share_of_a_part(condition)
         with pytest.raises(JiraCallRefusedError, match="No share is given"):
-            _lines(_mixed(issue_type="Bug"), condition, share_of=share_of)
+            _lines(tickets, condition, share_of=share_of)
 
     def test_one_status_within_the_open_tickets_is_labelled(self):
         tickets = [*T.tickets(3, status=T.TO_DO), *T.tickets(1, first=4, status=T.IN_PROGRESS)]

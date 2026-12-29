@@ -295,7 +295,8 @@ async def test_the_thinking_behind_a_tool_call_is_kept_on_it_and_not_shown(displ
     assert turn.tool_calls[0]["id"] == "call-1"
     assert result.input_messages[0].reasoning_content is None
     published = [call.args[0].model_dump_json() for call in publisher.publish_event.call_args_list]
-    assert published and not any("I must" in event for event in published)
+    assert published
+    assert not any("I must" in event for event in published)
 
 
 @pytest.mark.asyncio

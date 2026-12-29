@@ -108,8 +108,10 @@ class TestOverviews:
             [ticket] = await session.overviews([], [JiraTicketField.CREATED, JiraTicketField.UPDATED], limit=10)
 
             assert session.time_zone == ZoneInfo("Europe/Zurich")
-        assert ticket.created is not None and ticket.created.hour == 10
-        assert ticket.updated is not None and ticket.updated.hour == 11
+        assert ticket.created is not None
+        assert ticket.created.hour == 10
+        assert ticket.updated is not None
+        assert ticket.updated.hour == 11
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -305,7 +307,8 @@ class TestParent:
         async with _session(cloud) as session:
             child, orphan = await session.overviews([], [JiraTicketField.PARENT], limit=10)
 
-        assert child.parent is not None and orphan.parent is None
+        assert child.parent is not None
+        assert orphan.parent is None
         assert (child.parent.key, child.parent.summary, child.parent.level) == ("BBB-1", "Outside", 1)
         assert child.parent.in_permitted_project is False
         assert [params["fields"] for params in _searches(cloud)] == ["parent"]

@@ -168,7 +168,9 @@ class JiraTicketDetailsBlock(BaseModel):
         if part is JiraTicketPart.HISTORY and self.latest_change_above:
             return "all" if kept == total or total <= 1 else "some"
         complete = kept == total and (part is not JiraTicketPart.COMMENTS or total >= self.ticket.comment_count)
-        return "all" if complete else "some" if kept else "nothing"
+        if complete:
+            return "all"
+        return "some" if kept else "nothing"
 
     @property
     def _not_loaded(self) -> list[str]:
@@ -176,17 +178,27 @@ class JiraTicketDetailsBlock(BaseModel):
         ticket = self.ticket
         missing = []
         if ticket.comments is None and ticket.comment_count:
-            missing.append(f"{ticket.comment_count} {'comment' if ticket.comment_count == 1 else 'comments'}")
+            missing.append(self._counted(ticket.comment_count, "comment", "comments"))
         if ticket.related is None:
-            for number, one, several in (
-                (ticket.link_count, "linked ticket", "linked tickets"),
-                (ticket.subtask_count, "sub-task", "sub-tasks"),
-            ):
-                missing += [f"{number} {one if number == 1 else several}"] if number else []
-            missing += ["parent"] if ticket.has_parent else []
-            missing += ["tickets of this epic"] if ticket.is_epic else []
+            missing += self._related_there_are
         listed = [text for text in (", ".join(missing), "history" if ticket.history is None else "") if text]
         return [f"Not loaded: {'; '.join(listed)}. Call read_tickets with include to load them."] if listed else []
+
+    @property
+    def _related_there_are(self) -> list[str]:
+        ticket = self.ticket
+        there_are = []
+        if ticket.link_count:
+            there_are.append(self._counted(ticket.link_count, "linked ticket", "linked tickets"))
+        if ticket.subtask_count:
+            there_are.append(self._counted(ticket.subtask_count, "sub-task", "sub-tasks"))
+        there_are += ["parent"] if ticket.has_parent else []
+        there_are += ["tickets of this epic"] if ticket.is_epic else []
+        return there_are
+
+    @staticmethod
+    def _counted(number: int, one: str, several: str) -> str:
+        return f"{number} {one if number == 1 else several}"
 
     def _cut(self, room: int) -> list[str]:
         text = "\n".join(self._fixed)

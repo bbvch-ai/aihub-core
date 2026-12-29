@@ -280,12 +280,16 @@ class JiraClient:
                 return
             token = self._next_token(page, tokens)
             if token is None:
-                if page.get("isLast") is False:
-                    raise JiraError(
-                        "Jira says there are more tickets but not how to read them; the search stops so that no ticket "
-                        "is silently missing."
-                    )
+                self._require_no_more(page)
                 return
+
+    @staticmethod
+    def _require_no_more(page: dict[str, Any]) -> None:
+        if page.get("isLast") is False:
+            raise JiraError(
+                "Jira says there are more tickets but not how to read them; the search stops so that no ticket "
+                "is silently missing."
+            )
 
     @staticmethod
     def _next_token(page: dict[str, Any], tokens: set[str]) -> str | None:

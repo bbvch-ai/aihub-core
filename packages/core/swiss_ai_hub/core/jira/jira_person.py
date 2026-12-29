@@ -1,10 +1,7 @@
-import re
 import unicodedata
 from typing import Annotated, Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field
-
-_EDGES = re.compile(r"^\W+|\W+$")
 
 
 class JiraPerson(BaseModel):
@@ -34,4 +31,9 @@ class JiraPerson(BaseModel):
         """Punctuation around a word is dropped, so "Meier, Anna" is found by "Anna Meier"; a hyphen inside stays."""
         decomposed = unicodedata.normalize("NFD", text)
         plain = "".join(character for character in decomposed if not unicodedata.combining(character)).casefold()
-        return {word for part in plain.split() if (word := _EDGES.sub("", part))}
+        return {word for part in plain.split() if (word := JiraPerson._without_edges(part))}
+
+    @staticmethod
+    def _without_edges(part: str) -> str:
+        edges = {character for character in part if not (character.isalnum() or character == "_")}
+        return part.strip("".join(edges))

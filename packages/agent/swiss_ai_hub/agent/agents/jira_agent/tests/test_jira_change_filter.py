@@ -288,8 +288,9 @@ def test_a_day_that_is_none_is_refused(days: dict[str, str], message: str):
 )
 def test_a_value_nobody_knows_gets_no_number(change: str, message: str):
     tickets = [*_tickets(), T.ticket("ENG-8", [T.entry("2026-08-01T10:00", T.JAN, T.moved(T.TO_DO, DELETED))])]
+    change_filter = JiraChangeFilter.from_arguments(change)
     with pytest.raises(JiraCallRefusedError, match=re.escape(message)) as refused:
-        JiraChangeFilter.from_arguments(change).applied_to(tickets, KNOWN)
+        change_filter.applied_to(tickets, KNOWN)
     assert refused.value.reason is RefusalReason.UNKNOWN_VALUE
 
 
@@ -315,8 +316,9 @@ PERIOD = {"change_since": "2026-08-01"}
 @pytest.mark.parametrize("days", [{}, PERIOD])
 def test_a_misspelt_value_is_refused_also_without_a_ticket_to_look_at(days: dict[str, str]):
     for change in ("status=Dnoe", "type=Bgu", "fix_version=9.9"):
+        change_filter = JiraChangeFilter.from_arguments(change, **days)
         with pytest.raises(JiraCallRefusedError, match="No number is given: no .* is known. The values there are: "):
-            JiraChangeFilter.from_arguments(change, **days).applied_to([], KNOWN)
+            change_filter.applied_to([], KNOWN)
 
 
 def test_a_name_gets_the_same_text_without_a_ticket_to_look_at():

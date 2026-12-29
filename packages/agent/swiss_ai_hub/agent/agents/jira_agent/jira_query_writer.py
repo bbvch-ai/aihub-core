@@ -218,6 +218,12 @@ class JiraQueryWriter:
             if invalid.clause_index == 0:
                 raise
             return self._rejected(invalid, condition, by_user, asked, versions)
+        return await self._accepted(condition, source, attempt, asked, versions)
+
+    async def _accepted(
+        self, condition: str, source: JqlSource, attempt: int, asked: list[str], versions: list[JiraVersion]
+    ) -> JiraQueryWrittenEvent | JiraErrorReply | JiraQueryCorrection:
+        by_user = source == JqlSource.USER
         selected = [] if by_user else JiraUnknownValue.missing_selected_versions(condition, versions)
         if selected:
             correction = self._versions_missing(selected, versions)

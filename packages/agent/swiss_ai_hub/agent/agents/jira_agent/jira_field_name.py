@@ -105,7 +105,9 @@ class JiraFieldName(StrEnum):
     def side(cls, value: Annotated[str, "A value of open_or_done as a model writes it, e.g. closed"]) -> str | None:
         """`open`, `done`, or None for anything else."""
         plain = cls._plain(value)
-        return "done" if plain in _DONE else "open" if plain in _OPEN else None
+        if plain in _DONE:
+            return "done"
+        return "open" if plain in _OPEN else None
 
     @property
     def ticket_field(self) -> JiraTicketField | None:
@@ -129,7 +131,8 @@ class JiraFieldName(StrEnum):
     @property
     def missing(self) -> str:
         """A ticket without a value is "Without a fix version"."""
-        return _WITHOUT[self] if self in _WITHOUT else f"{'an' if self.value[0] in 'aeiou' else 'a'} {self.words}"
+        article = "an" if self.value[0] in "aeiou" else "a"
+        return _WITHOUT.get(self, f"{article} {self.words}")
 
     def values_of(
         self, tickets: Annotated[Sequence[JiraTicketOverview], "All tickets of the result"]
@@ -145,9 +148,9 @@ class JiraFieldName(StrEnum):
         """A dash without a value; dates with the time."""
         if self in _DATES:
             moment = self.date_of(ticket)
-            return (
-                "-" if moment is None else f"{moment:%Y-%m-%d %H:%M}" if isinstance(moment, datetime) else f"{moment}"
-            )
+            if moment is None:
+                return "-"
+            return f"{moment:%Y-%m-%d %H:%M}" if isinstance(moment, datetime) else f"{moment}"
         return ", ".join(self.values_of([ticket])[0]) or "-"
 
     def date_of(self, ticket: Annotated[JiraTicketOverview, "A ticket"]) -> datetime | date | None:
@@ -203,13 +206,18 @@ class JiraFieldName(StrEnum):
             else:
                 wrong.append(plain or "empty")
         if wrong:
-            valid = [*also, *(field.column.replace(" ", "_") if argument == "columns" else field for field in allowed)]
-            if extra:
-                valid += [field.name for field in extra.every] if argument == "columns" else extra.group_names
+            valid = [*also, *cls._names_for(argument, allowed, extra)]
             raise JiraCallRefusedError(
                 f"{argument} cannot be {', '.join(wrong)}. It can be: {', '.join(valid)}. Nothing was read."
             )
         return list(dict.fromkeys(found))
+
+    @staticmethod
+    def _names_for(argument: str, allowed: Sequence["JiraFieldName"], extra: JiraExtraFields | None) -> list[str]:
+        if argument == "columns":
+            names = [field.column.replace(" ", "_") for field in allowed]
+            return [*names, *(field.name for field in extra.every)] if extra else names
+        return [*allowed, *extra.group_names] if extra else list(allowed)
 
     @staticmethod
     def _refuse_story_points(field: JiraExtraField, argument: str, extra: JiraExtraFields) -> None:

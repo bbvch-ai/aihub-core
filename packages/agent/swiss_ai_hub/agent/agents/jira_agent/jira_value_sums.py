@@ -115,7 +115,8 @@ class JiraValueSums(BaseModel):
         """`11 story points (2 done, 18.2 %; 9 not done, 81.8 %) on 3 tickets; 1 ticket has none`. None means in no
         field, as the points may stand in the other one."""
         total, without = self._total(field), self._without_any
-        none = f"; {JiraNumberText.tickets(without)} {'has' if without == 1 else 'have'} none" if without else ""
+        have = "has" if without == 1 else "have"
+        none = f"; {JiraNumberText.tickets(without)} {have} none" if without else ""
         sides = "; ".join(
             f"{JiraNumberText.plain(number)} {words}{f', {JiraNumberText.percent(number, total)}' if total > 0 else ''}"
             for words, number in self._sides(field).items()

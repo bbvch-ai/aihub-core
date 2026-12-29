@@ -128,7 +128,9 @@ class JiraCustomField(BaseModel):
 
     @staticmethod
     def _listed(value: Any) -> list[Any]:
-        return [] if value is None else value if isinstance(value, list) else [value]
+        if value is None:
+            return []
+        return value if isinstance(value, list) else [value]
 
     @staticmethod
     def _number(value: float | None) -> Decimal | None:

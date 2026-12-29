@@ -34,6 +34,11 @@ class TestMatches:
     def test_a_part_of_a_word_another_name_and_nothing_do_not(self, asked: str):
         assert not JiraPerson(id="1", name="Jana Müller").matches(asked)
 
+    @pytest.mark.parametrize("asked", ["«Jana»", "...jana_2--", "¿jana_2?"])
+    def test_only_punctuation_around_a_word_is_dropped(self, asked: str):
+        assert JiraPerson(id="1", name="Jana (jana_2)").matches(asked)
+        assert not JiraPerson(id="1", name="jana 2").matches("jana_2")
+
     def test_a_double_name_is_one_word(self):
         person = JiraPerson(id="1", name="Jan-Peter Meier")
 

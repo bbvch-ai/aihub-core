@@ -43,7 +43,8 @@ class TestParent:
 
         assert parent is not None
         assert (parent.key, parent.summary, parent.issue_type, parent.level) == ("PZ-1", "Checkout", "Epic", 1)
-        assert parent.status is not None and parent.status.done is False
+        assert parent.status is not None
+        assert parent.status.done is False
         assert parent.in_permitted_project is False
 
     @pytest.mark.parametrize(
@@ -56,7 +57,8 @@ class TestParent:
 
         parent = JiraTicketOverview.from_search_hit(hit, [JiraTicketField.PARENT], _ZURICH, ["ENG"]).parent
 
-        assert parent is not None and (parent.level, parent.in_permitted_project) == (level, True)
+        assert parent is not None
+        assert (parent.level, parent.in_permitted_project) == (level, True)
 
 
 class TestLoaded:
@@ -84,12 +86,16 @@ class TestLoaded:
         assert ticket.components == ["API", "Frontend"]
         assert ticket.fix_versions == ["1.0"]
         assert ticket.labels == sorted(ticket.labels)
-        assert ticket.assignee is not None and ticket.assignee.name == "Anna Meier"
+        assert ticket.assignee is not None
+        assert ticket.assignee.name == "Anna Meier"
         assert ticket.created == datetime(2026, 1, 5, 10, 30, tzinfo=_ZURICH)
-        assert ticket.updated is not None and ticket.updated.hour == 11
-        assert ticket.resolved is not None and ticket.resolved.date() == date(2026, 7, 5)
+        assert ticket.updated is not None
+        assert ticket.updated.hour == 11
+        assert ticket.resolved is not None
+        assert ticket.resolved.date() == date(2026, 7, 5)
         assert ticket.due == date(2026, 7, 10)
-        assert ticket.parent is not None and (ticket.parent.key, ticket.parent.level) == ("PZ-1", 1)
+        assert ticket.parent is not None
+        assert (ticket.parent.key, ticket.parent.level) == ("PZ-1", 1)
         assert ticket.description == "Checks the frontmatter fields."
         assert ticket.url.endswith(f"/browse/{ticket.key}")
         assert (ticket.project, ticket.number) == ("ENG", 20 if edition == "cloud" else 9)
@@ -99,8 +105,10 @@ class TestLoaded:
 
         ticket = JiraTicketOverview.from_search_hit(hit, list(JiraTicketField), _ZURICH, ["ENG"])
 
-        assert (ticket.assignee, ticket.reporter, ticket.status, ticket.done, ticket.resolution) == (None,) * 5
-        assert (ticket.created, ticket.updated, ticket.resolved, ticket.due, ticket.parent) == (None,) * 5
+        states = [ticket.assignee, ticket.reporter, ticket.status, ticket.done, ticket.resolution]
+        assert states == [None] * 5
+        dates_and_parent = [ticket.created, ticket.updated, ticket.resolved, ticket.due, ticket.parent]
+        assert dates_and_parent == [None] * 5
         assert (ticket.labels, ticket.components, ticket.fix_versions) == ([], [], [])
         assert (ticket.summary, ticket.description) == ("", "")
 
@@ -128,8 +136,9 @@ class TestNotLoaded:
         others = [other for other in JiraTicketField if other is not field]
         ticket = JiraTicketOverview.from_search_hit(_recorded("cloud_metadata"), others, _ZURICH, ["ENG"])
 
+        name = _PROPERTY_OF.get(field, field.value)
         with pytest.raises(LookupError, match=f"field {field.value} of ENG-20 was not loaded") as raised:
-            getattr(ticket, _PROPERTY_OF.get(field, field.value))
+            getattr(ticket, name)
 
         assert not isinstance(raised.value, JiraError)
 

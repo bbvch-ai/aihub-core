@@ -137,7 +137,8 @@ class TestComments:
         assert ticket.comments is not None
         assert [(comment.text, comment.created.hour) for comment in ticket.comments] == [("Second", 10), ("First", 9)]
         assert ticket.comments[0].author is None
-        assert ticket.comments[1].author is not None and ticket.comments[1].author.name == "Anna Meier"
+        assert ticket.comments[1].author is not None
+        assert ticket.comments[1].author.name == "Anna Meier"
         assert not [request for request in jira.requests if request.url.path.endswith("/comment")]
 
     @pytest.mark.asyncio

@@ -22,7 +22,7 @@ _ACCOUNT_WORDS = _WORDS | {"i", "current", "user", "currentuser"}
 _LETTERS = re.compile(r"[^\W\d_]+")
 _YES = re.compile(r"\b(?:yes|ja|oui|sì|si)\b", re.IGNORECASE)
 # In "gave no name" and "non ha un nome" the word answers nothing: it counts only before a punctuation mark or an end.
-_NO = re.compile(r"\b(?:no|nein|non)(?=[^\w\s-]|\s*$)", re.IGNORECASE | re.MULTILINE)
+_NO = re.compile(r"\b(?:no|nein|non)(?=[^\w\s-]|(?:\s*$))", re.IGNORECASE | re.MULTILINE)
 
 
 class JiraOwnTickets:

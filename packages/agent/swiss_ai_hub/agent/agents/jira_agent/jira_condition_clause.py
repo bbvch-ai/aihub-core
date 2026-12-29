@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.agent.agents.jira_agent.jira_jql_function import JiraJqlFunction
 from swiss_ai_hub.agent.agents.jira_agent.jira_jql_token import JiraJqlToken
 
-_FIELD_NOISE = re.compile(r"\s+|/s$")
+_FIELD_NOISE = re.compile(r"\s+|(?:/s$)")
 _BEFORE_A_DATE = {"after", "before", "during", "on"}
 _BEFORE_A_VALUE = {"from", "to", "by"}
 _SYNTAX = {"is", "in", "not", "was", "changed", "empty", "null"}

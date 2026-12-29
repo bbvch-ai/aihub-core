@@ -148,14 +148,17 @@ class TestRead:
     def test_a_value_of_another_form_fails_instead_of_counting_as_empty(
         self, value_type: str, items: str | None, value: Any
     ):
+        field = _field(value_type, items=items)
         with pytest.raises(JiraMalformedAnswerError, match=r"Story Points \(customfield_10046\)"):
-            _field(value_type, items=items).read(value, _ZURICH)
+            field.read(value, _ZURICH)
 
     @pytest.mark.parametrize("value", ["Sprint@1f[id=7]", {"id": 7, "name": "A", "state": "paused"}, {"id": 7}])
     def test_a_sprint_that_cannot_be_read_fails(self, value: Any):
+        field = _field("array", f"{_AGILE}:gh-sprint", "json")
         with pytest.raises(JiraMalformedAnswerError, match="cannot be read as sprint"):
-            _field("array", f"{_AGILE}:gh-sprint", "json").read([value], _ZURICH)
+            field.read([value], _ZURICH)
 
     def test_reading_a_field_without_a_kind_is_a_mistake_in_our_code(self):
+        field = _field("any")
         with pytest.raises(ValueError, match="check its kind first"):
-            _field("any").read("x", _ZURICH)
+            field.read("x", _ZURICH)
