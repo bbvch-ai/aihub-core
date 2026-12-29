@@ -107,7 +107,7 @@ async def test_a_type_and_a_party_list_the_contract_whose_name_does_not_tell_and
     text = await _list(CORPUS, document_types=["contract"], attribute_conditions=HOOLI)
 
     assert _rows(text) == {"scan_0042.pdf": ["contract", "yes"], "unread.pdf": ["-", "unknown"]}
-    assert "The type and attribute filter matched 1 and left out 4; 1 are marked unknown" in text
+    assert "The type and attribute filter matched 1 and left out 4; 1 marked unknown and listed last" in text
 
 
 @pytest.mark.asyncio
@@ -197,6 +197,42 @@ async def test_a_filter_on_a_collection_that_was_never_classified_keeps_every_do
     text = await _list([_document("a.pdf"), _document("b.pdf")], document_types=["contract"])
 
     assert _rows(text) == {"a.pdf": ["unknown"], "b.pdf": ["unknown"]}
+    assert "No document in scope has a recorded type to filter by" in text
+    assert "search_knowledge_content or rank_knowledge_documents" in text
+    assert "read them to tell" not in text
+
+
+@pytest.mark.asyncio
+async def test_a_match_stands_before_pages_of_documents_nobody_can_tell_anything_about():
+    unread = [_document(f"a/{index:03d}.pdf") for index in range(LISTING_PAGE_SIZE * 2)]
+    documents = [*unread, _document("y.pdf", "contract"), _document("z.pdf", "contract")]
+
+    first = list(_rows(await _list(documents, document_types=["contract"])))
+    second = list(_rows(await _list(documents, document_types=["contract"], offset=LISTING_PAGE_SIZE)))
+
+    assert first[:3] == ["y.pdf", "z.pdf", "a/000.pdf"]
+    assert second[0] == f"a/{LISTING_PAGE_SIZE - 2:03d}.pdf"
+
+
+@pytest.mark.asyncio
+async def test_a_secondary_type_is_shown_and_named_as_a_type_in_scope():
+    mixed = _document("mix.pdf", "offer").model_copy(update={"document_types": ["offer", "contract"]})
+
+    text = await _list([mixed, _document("i.pdf", "invoice")], document_types=["contract"])
+
+    assert _rows(text) == {"mix.pdf": ["offer, contract", "yes"]}
+    assert "contract (1: " in text
+    assert "no type recorded" not in text
+
+
+@pytest.mark.asyncio
+async def test_an_empty_listing_names_what_the_period_left_out_before_the_filter():
+    documents = [_document("2023/c.pdf", "contract"), _document("r.pdf", "report")]
+
+    text = await _list(documents, document_types=["contract"], **YEAR_2025)
+
+    assert "rule out all 1 documents at this path and period" in text
+    assert "The period had already left out 1 documents" in text
 
 
 @pytest.mark.asyncio

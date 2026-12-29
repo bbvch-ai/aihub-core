@@ -1,11 +1,8 @@
 import re
-from collections import Counter
 from typing import Annotated
 
 from swiss_ai_hub.core.generative_ai import (
     DocumentMetadataVerdict,
-    DocumentType,
-    DocumentTypeCatalog,
     KnowledgeContentMatch,
     KnowledgeContentSearchResult,
     KnowledgeContentSearchTimeoutError,
@@ -20,6 +17,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_
     KnowledgeDocumentRunScope,
 )
 from swiss_ai_hub.agent.capabilities.knowledge_documents.narrowed_listing import NarrowedListing
+from swiss_ai_hub.agent.capabilities.knowledge_documents.recorded_types import RecordedTypes
 
 _PASSAGES_SHOWN = 2
 _PASSAGE_CHARS = 200
@@ -68,7 +66,7 @@ class KnowledgeDocumentToolOutput:
             else ""
         )
         searched = KnowledgeDocumentToolOutput._searched(searched_glob)
-        filtered = KnowledgeDocumentToolOutput._filtered(narrowed)
+        filtered = KnowledgeDocumentToolOutput._filtered(narrowed, types is not None)
         header = f"{position}{more}. {scope.describe()}{period}{filtered}{searched}"
         columns = ["id | collection | path | pages"]
         columns += ["type"] if types is not None else []
@@ -80,33 +78,31 @@ class KnowledgeDocumentToolOutput:
 
     @staticmethod
     def types_in_scope(documents: list[KnowledgeDocumentSummary]) -> str | None:
-        """The types ingestion recorded with their counts and the attributes each carries, so the model knows what it
-        can filter by; read from the catalog, so a type added to it is named without a change here. `OTHER` counts as no
-        type, as the filter treats it: asking for it never gives a match."""
-        counts = Counter(
-            document.document_type
-            for document in documents
-            if document.document_type in DocumentType and document.document_type != DocumentType.OTHER
-        )
-        if not counts:
+        """The types a model can filter by, with their counts and attributes."""
+        recorded = RecordedTypes.of(documents)
+        if not recorded.counts:
             return None
-        named = [
-            f"{name} ({count}: "
-            f"{', '.join(definition.key for definition in DocumentTypeCatalog.applicable(DocumentType(name))) or '-'})"
-            for name, count in counts.most_common()
-        ]
-        unrecorded = len(documents) - counts.total()
-        rest = f"; other or no type recorded ({unrecorded})" if unrecorded else ""
+        named = [f"{kind.value} ({count}: {RecordedTypes.attributes(kind)})" for kind, count in recorded.counts.items()]
+        rest = f"; other or no type recorded ({recorded.unrecorded})" if recorded.unrecorded else ""
         return f"Recorded types in scope, with the attributes each carries: {'; '.join(named)}{rest}."
 
     @staticmethod
-    def _filtered(narrowed: NarrowedListing) -> str:
+    def _filtered(narrowed: NarrowedListing, typed: Annotated[bool, "Whether any document in scope has a type"]) -> str:
+        """Where nothing is classified, reading every document to tell is no way to answer, so the model is sent back to
+        the tools that work without a recorded type."""
         counts = narrowed.metadata
         if counts is None:
             return ""
+        if not typed:
+            return (
+                " No document in scope has a recorded type to filter by, so the type and attribute filter tells "
+                "nothing here and left out none: find the documents with search_knowledge_content or "
+                "rank_knowledge_documents instead of reading these one by one."
+            )
         unsure = (
-            f"; {counts.unknown} are marked unknown, their type or value not recorded or only close to the one asked "
-            "for: read them to tell, or name them apart as unconfirmed"
+            f"; {counts.unknown} marked unknown and listed last, their type or value not recorded or only close to the "
+            "one asked for: read them to tell or, when they are many, find the likely ones with "
+            "search_knowledge_content or rank_knowledge_documents, and name the rest apart as unconfirmed"
             if counts.unknown
             else ""
         )
@@ -118,7 +114,7 @@ class KnowledgeDocumentToolOutput:
     ) -> str:
         cells = [KnowledgeDocumentToolOutput._entry(scope, document)]
         if typed:
-            cells.append(document.document_type or "-")
+            cells.append(", ".join(document.document_types) or document.document_type or "-")
         if narrowed.metadata_filter is not None:
             verdict = narrowed.metadata_filter.verdict(document, narrowed.period)
             cells.append("yes" if verdict is DocumentMetadataVerdict.MATCH else "unknown")
@@ -136,11 +132,17 @@ class KnowledgeDocumentToolOutput:
         path_dates, metadata = narrowed.path_dates, narrowed.metadata
         if metadata is not None and metadata.excluded > 0:
             left_out = ", ".join(f"'{path}'" for path in metadata.excluded_examples)
+            outside_period = (
+                f" The period had already left out {path_dates.excluded} documents dated outside it by their path."
+                if path_dates is not None and path_dates.excluded
+                else ""
+            )
             return (
                 f"No document matches the type and attribute filter: the recorded types and values rule out all "
                 f"{metadata.excluded} documents at this path{' and period' if path_dates is not None else ''}. "
-                f"{scope.describe()} Left out, for example: {left_out}.{searched} Say that none is recorded, or check "
-                f"with search_knowledge_content, since a recorded type can be wrong.{f'\n{types}' if types else ''}"
+                f"{scope.describe()} Left out, for example: {left_out}.{outside_period}{searched} "
+                f"Say that none is recorded, or check with search_knowledge_content, since a recorded type can be "
+                f"wrong.{f'\n{types}' if types else ''}"
             )
         if path_dates is not None and path_dates.excluded > 0:
             left_out = ", ".join(f"'{path}'" for path in path_dates.excluded_examples)

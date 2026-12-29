@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from swiss_ai_hub.core.generative_ai import (
     DocumentMetadataCounts,
     DocumentMetadataFilter,
+    DocumentMetadataVerdict,
     KnowledgeDocumentListing,
     KnowledgeDocumentSummary,
     PathDateCounts,
@@ -16,9 +17,11 @@ class NarrowedListing(BaseModel):
 
     Unlike an extraction, which sets a filter aside that leaves out every document and lets the judge decide, a listing
     then holds nothing: no judge follows, so every document would be shown as an answer to a filter none of them meets.
+    With a filter, the documents that match come before the unknown ones: in a scope only partly classified, a match
+    would otherwise stand pages behind documents nobody can tell anything about.
     """
 
-    documents: Annotated[list[KnowledgeDocumentSummary], Field(description="The documents both keep, in order.")]
+    documents: Annotated[list[KnowledgeDocumentSummary], Field(description="The documents both keep, matches first.")]
     period: Annotated[PathDateRange | None, Field(description="The period asked for; None for none.")] = None
     path_dates: Annotated[
         PathDateCounts | None, Field(description="What the period left out, and how the listed documents are dated.")
@@ -48,8 +51,14 @@ class NarrowedListing(BaseModel):
             if period is not None and path_dates is not None:
                 kept = listing.dated_within(period)[1]
                 path_dates = path_dates.model_copy(update={"in_range": kept.in_range, "undated": kept.undated})
+        documents = listing.documents
+        if metadata_filter is not None:
+            documents = sorted(
+                documents,
+                key=lambda document: metadata_filter.verdict(document, period) is not DocumentMetadataVerdict.MATCH,
+            )
         return cls(
-            documents=listing.documents,
+            documents=documents,
             period=period,
             path_dates=path_dates,
             metadata_filter=metadata_filter,

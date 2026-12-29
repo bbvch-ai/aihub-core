@@ -166,8 +166,9 @@ In databases that record [document types and attributes](../../8_knowledges/3_do
 a kind of document or a recorded value: *"which contracts do we have with Hooli?"* lists the contracts recorded with
 Hooli as a party, whatever their files are called. A period then counts against the document's recorded date as well.
 Documents without a recorded type or value, or of a closely related type (an invoice when you ask for offers), are kept
-and marked as unknown; the assistant reads them to tell, or names them apart as unconfirmed. When no document matches,
-the assistant is told so and how many were left out.
+and marked as unknown, after the ones that match; the assistant reads them to tell, or names them apart as unconfirmed.
+When no document matches, the assistant is told so and how many were left out. In databases where no document has a
+recorded type, the assistant is told that too and searches by text or by meaning instead.
 
 ### Table Extraction
 

@@ -1,7 +1,7 @@
 ---
 title: Universal Agent
 description: Ein Assistent, der selbst entscheidet, ob er Ihr Wissen durchsucht, angehängte Dateien liest oder sich an Gespeichertes erinnert, und so lange weitermacht, bis er antworten kann.
-source_sha: 9817b8c1475e17e8ba5d231ecdea2778be00b2cc4342b202e20c45822e790d7d
+source_sha: 697f04f31a072bb70858433ebdd59767740dc8a23077796cb44e129939eeb2ad
 ---
 
 # Universal Agent
@@ -177,9 +177,10 @@ In Datenbanken, die [Dokumenttypen und Attribute](../../8_knowledges/3_document_
 eine Art von Dokument oder einen erfassten Wert nennen: *«welche Verträge haben wir mit Hooli?»* listet die Verträge
 auf, bei denen Hooli als Partei erfasst ist, egal wie ihre Dateien heissen. Ein Zeitraum gilt dann auch für das erfasste
 Datum des Dokuments. Dokumente ohne erfassten Typ oder Wert oder mit einem nahe verwandten Typ (eine Rechnung, wenn Sie
-nach Offerten fragen) bleiben in der Liste und sind als unbekannt markiert; der Assistent liest sie, um es zu klären,
-oder nennt sie gesondert als unbestätigt. Passt kein Dokument, erfährt der Assistent das und wie viele weggelassen
-wurden.
+nach Offerten fragen) bleiben in der Liste, stehen nach den passenden und sind als unbekannt markiert; der Assistent
+liest sie, um es zu klären, oder nennt sie gesondert als unbestätigt. Passt kein Dokument, erfährt der Assistent das und
+wie viele weggelassen wurden. In Datenbanken, in denen kein Dokument einen erfassten Typ hat, erfährt er auch das und
+sucht stattdessen nach Text oder Bedeutung.
 
 ### Tabellenextraktion
 
