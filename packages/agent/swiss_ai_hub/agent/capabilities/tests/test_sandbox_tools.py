@@ -522,7 +522,8 @@ class TestTools:
         assert (shown.filename, shown.content_type, shown.size, shown.key) == ("chart.png", "image/png", 4, put["Key"])
         assert result == (
             "Attached chart.png (4 bytes) to your answer; the user gets it with a download link, "
-            "so do not attach it again."
+            "so do not attach it again. The user sees only what you write after your last tool call as your answer: "
+            "write the whole answer then, also what you already wrote before this call."
         )
 
     @pytest.mark.asyncio
