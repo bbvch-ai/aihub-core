@@ -699,8 +699,10 @@ class TestWrittenAnswer:
 
     @pytest.mark.asyncio
     async def test_a_second_answer_without_text_fails_the_run(self, monkeypatch: pytest.MonkeyPatch):
+        empty, context = self._answer(""), _Context()
+
         with pytest.raises(EmptyAnswerError):
-            await self._written(monkeypatch, self._answer(""), self._answer(""), _Context())
+            await self._written(monkeypatch, empty, empty, context)
 
     @pytest.mark.asyncio
     async def test_an_answer_asked_for_as_json_is_left_to_its_own_correction(self, monkeypatch: pytest.MonkeyPatch):
