@@ -49,7 +49,7 @@ class JiraTicket(BaseModel):
         """The raw v2 description is wiki-markup text, never rich-text JSON; it stands in only when Jira rendered
         nothing for a description that has text."""
         fields = hit["fields"]
-        site = hit["self"].split(_REST_PATH, 1)[0]
+        site = cls.site_of(hit)
         rendered = (hit.get("renderedFields") or {}).get("description")
         raw = fields.get("description")
         return cls(
@@ -65,6 +65,11 @@ class JiraTicket(BaseModel):
             components=sorted(cls._name(component) for component in fields.get("components") or []),
             fix_versions=sorted(cls._name(version) for version in fields.get("fixVersions") or []),
         )
+
+    @staticmethod
+    def site_of(hit: Annotated[dict[str, Any], "One issue, project or other answer of REST v2 with `self`"]) -> str:
+        """The site Jira reports itself at, with a Data Center context path, e.g. https://jira.acme.ch/jira."""
+        return hit["self"].split(_REST_PATH, 1)[0]
 
     @staticmethod
     def project_of(issue_key: Annotated[str, "Issue key, e.g. ABC-123"]) -> str:

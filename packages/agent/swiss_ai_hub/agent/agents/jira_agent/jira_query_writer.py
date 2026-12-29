@@ -13,7 +13,9 @@ from swiss_ai_hub.core.jira import JiraInvalidQueryError, JiraProject, JiraSearc
 
 from swiss_ai_hub.agent.agents.jira_agent.events.jira_query_written_event import JiraQueryWrittenEvent
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
+from swiss_ai_hub.agent.agents.jira_agent.jira_condition_check import JiraConditionCheck
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_issue_type_reading import JiraIssueTypeReading
 from swiss_ai_hub.agent.agents.jira_agent.jira_project_clause import JiraProjectClause
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_correction import CorrectionHeader, JiraQueryCorrection
@@ -38,15 +40,14 @@ class JiraQueryWriter:
     """Turns a request into a JQL condition Jira accepts within the permitted projects and the fixed filter.
 
     The filter is checked first and alone, so a broken filter is the admin's to fix and never sent to the model. A
-    condition the model wrote and Jira rejects goes back to the model with Jira's text, a bounded number of times;
-    Jira's text never reaches the chat, as it can reveal values from any project the account sees. A condition the
-    user wrote is run as written or refused. A version, project or ticket key the user named that does not exist ends
-    the turn, with the versions or projects that do, since a correction could only swap or drop it. A word of a
-    permitted project's name ("aihub-core" for GHC "GitHub aihub-core (import)") is not such a value: the model is
-    told the key it means. When the request names some of several permitted projects, the condition must restrict to
-    them in one clause, checked here, since a condition the model left unrestricted reads every project. What the
-    corrections did to a value the user named, each project word read and the issue types chosen for a request that
-    names none travel with the condition as notes, which the user sees as fixed sentences beside the answer.
+    condition the model wrote and Jira rejects goes back to the model with Jira's text, a bounded number of times.
+    A condition the user wrote is run as written or refused. A version, project or ticket key the user named that does
+    not exist ends the turn, with the versions or projects that do, since a correction could only swap or drop it. A
+    word of a permitted project's name ("aihub-core" for GHC "GitHub aihub-core (import)") is not such a value: the
+    model is told the key it means. When the request names some of several permitted projects, the condition must
+    restrict to them in one clause, checked here, since a condition the model left unrestricted reads every project.
+    What the corrections did to a value the user named, each project word read and the issue types chosen for a request
+    that names none travel with the condition as notes, which the user sees as fixed sentences beside the answer.
     """
 
     KNOWN_VERSIONS_NAMED: ClassVar[int] = 10
@@ -58,38 +59,54 @@ class JiraQueryWriter:
         llm: Annotated[LLM, "The query model, its output capped"],
         displayer: Annotated[EventDisplayer, "Where the condition is shown as a thought"],
         t: Annotated[LocaleHandler, "Translations in the run's language"],
+        extra: Annotated[JiraExtraFields | None, "The fields a tool call can use beside those every Jira has"] = None,
     ):
         self._session = session
         self._config = config
         self._llm = llm
         self._displayer = displayer
         self._t = t
+        self._extra = extra or JiraExtraFields()
         self._worded: set[str] = set()
         self._excluded: dict[str, list[str]] = {}
         self._rejections: list[JiraRejectedValue] = []
         self._word_readings: list[JiraProjectClause] = []
+        self._user_words: Sequence[str] | None = None
+        self.versions: list[JiraVersion] = []
+        self._asked_about: list[JiraProject] = []
 
     async def write(
         self,
         request: Annotated[str, "The user's message"],
         earlier: Annotated[Sequence[str], "The user's earlier requests, newest first"],
         today: Annotated[date, "Today's date, for relative dates"],
+        user_words: Annotated[
+            Sequence[str] | None,
+            "The user's own messages, newest first, when the request is a tool call a model wrote from them",
+        ] = None,
     ) -> JiraQueryWrittenEvent | JiraErrorReply:
-        """Raises `JiraError` for what no correction can fix: the connection, the projects or the fixed filter."""
+        """Raises `JiraError` for what no correction can fix: the connection, the projects or the fixed filter.
+
+        With ``user_words`` everything is written by a model, so `JiraCallRefusedError` ends the call for a condition
+        that would give a wrong number or has a value Jira does not know, and the notes compare with what the user
+        said, not with the model's wording."""
         await self._check_filter()
+        self._user_words = user_words
         self._worded = set()
         self._excluded = {}
         self._rejections = []
         self._word_readings = []
-        versions = JiraQueryPrompt.newest_versions(await self._session.versions())
+        self.versions = await self._session.versions()
+        versions = JiraQueryPrompt.newest_versions(self.versions)
         messages = JiraQueryPrompt.messages(
-            self._config.query_instructions,
+            self._instructions,
             self._session.project_details,
             versions,
             today,
             earlier,
             request,
             self._t,
+            for_tool_call=self._user_words is not None,
         )
         attempts = self._config.max_query_attempts
         last_condition: str | None = None
@@ -110,13 +127,21 @@ class JiraQueryWriter:
                 retry_thought = "correcting_unreadable"
                 continue
             last_condition = reading.condition.strip()
-            outcome = await self._checked(reading, attempt, [request, *earlier], versions)
+            outcome = await self._checked(reading, attempt, [request, *(user_words or earlier)], versions)
             if not isinstance(outcome, JiraQueryCorrection):
                 return outcome
             unresolved = outcome.unresolved
             retry_thought = _RETRY_THOUGHTS[outcome.header_key]
             messages = [*messages, *self._correction(reading, outcome.problems, outcome.header_key)]
         return unresolved or self._gave_up(last_condition, attempts)
+
+    @property
+    def _instructions(self) -> str:
+        instructions = self._config.query_instructions
+        if self._user_words is None:
+            return instructions
+        rules = JiraQueryPrompt.step_by_step_rules(self._config.jira.deployment == "cloud", self._extra.for_query)
+        return f"{instructions}\n{rules}"
 
     async def _check_filter(self) -> None:
         """The fixed filter alone, before any model call: a broken one is the admin's to fix, and no condition could
@@ -163,10 +188,14 @@ class JiraQueryWriter:
         """The written condition, a reply ending the turn, or what the model is told to correct. An empty condition
         is the model's own whatever it is marked: it is in every message, so it cannot be a copy of the user's JQL."""
         condition = reading.condition.strip()
-        source = reading.source if condition else JqlSource.GENERATED
+        source = reading.source if condition and self._user_words is None else JqlSource.GENERATED
+        if self._user_words is not None:
+            JiraConditionCheck.refuse_written(condition, self._extra.people)
+            self._extra.refuse_broken_in(condition)
         by_user = source == JqlSource.USER
         if by_user and not self._verbatim(condition, asked[0]):
             return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.not_verbatim"))
+        self._asked_about = JiraUnknownValue.named_projects(asked[0], condition, self._session.project_details)
         outside = JiraUnknownValue.outside_projects(condition, self._session.project_details)
         missing = JiraUnknownValue.missing_versions(condition, versions)
         names = [version.name for version in versions]
@@ -189,11 +218,18 @@ class JiraQueryWriter:
             if invalid.clause_index == 0:
                 raise
             return self._rejected(invalid, condition, by_user, asked, versions)
+        return await self._accepted(condition, source, attempt, asked, versions)
+
+    async def _accepted(
+        self, condition: str, source: JqlSource, attempt: int, asked: list[str], versions: list[JiraVersion]
+    ) -> JiraQueryWrittenEvent | JiraErrorReply | JiraQueryCorrection:
+        by_user = source == JqlSource.USER
         selected = [] if by_user else JiraUnknownValue.missing_selected_versions(condition, versions)
         if selected:
-            return self._versions_missing(selected, versions)
-        await self._show(condition)
+            correction = self._versions_missing(selected, versions)
+            return correction if self._user_words is None else correction.unresolved
         notes = [] if by_user else self._notes(condition, asked)
+        await self._show(condition)
         return JiraQueryWrittenEvent(condition=condition, source=source, attempts=attempt, notes=notes)
 
     def _notes(self, condition: str, asked: list[str]) -> list[JiraQueryNote]:
@@ -209,7 +245,8 @@ class JiraQueryWriter:
             if note.field.casefold() in ("issuetype", "type")
             for issue_type in [*note.values, *note.used]
         ]
-        read = JiraIssueTypeReading.unnamed(condition, asked[0], asked[1:], projects, covered)
+        said = list(self._user_words) if self._user_words else asked
+        read = JiraIssueTypeReading.unnamed(condition, said[0], said[1:], projects, covered)
         return [*notes, read] if read is not None else notes
 
     def _project_outcome(self, condition: str, request: str) -> JiraQueryCorrection | None:
@@ -328,6 +365,8 @@ class JiraQueryWriter:
                 problems=self._t(f"{_KEY}.prompt.combination_invalid"), header_key="correct_query_problems"
             )
         logger.info("Jira rejected the condition %r: %s", condition, detail)
+        if self._user_words is not None:
+            JiraConditionCheck.refuse_unknown(condition, invalid.problems)
         return JiraQueryCorrection(problems="\n".join(invalid.problems), header_key="correct_query_problems")
 
     def _versions_missing(self, missing: list[JiraUnknownValue], versions: list[JiraVersion]) -> JiraQueryCorrection:
@@ -380,8 +419,8 @@ class JiraQueryWriter:
                 requested=unknown.value,
                 projects=named,
             )
-        live = [version.name for version in versions if not version.archived]
-        known = list(dict.fromkeys(live))[: self.KNOWN_VERSIONS_NAMED]
+        projects = ", ".join(project.key for project in self._asked_about)
+        known = self._known_versions(versions)
         if not known:
             return JiraErrorReply.of(
                 "unknown_version_none",
@@ -398,8 +437,24 @@ class JiraQueryWriter:
             detail,
             requested=unknown.value,
             projects=projects,
-            known=", ".join(known),
+            known=known,
         )
+
+    def _known_versions(self, versions: Sequence[JiraVersion]) -> str:
+        """Of the projects asked about only: another project's versions are no answer. With several projects each has
+        its key beside it."""
+        keys = [project.key for project in self._asked_about]
+        owners: dict[str, list[str]] = {}
+        for version in versions:
+            if version.project in keys and not version.archived:
+                owners.setdefault(version.name, []).append(version.project)
+        names = [
+            f"{name} ({', '.join(key for key in keys if key in projects)})" if len(keys) > 1 else name
+            for name, projects in owners.items()
+        ]
+        hidden = len(names) - self.KNOWN_VERSIONS_NAMED
+        shown = ", ".join(names[: self.KNOWN_VERSIONS_NAMED])
+        return self._t(f"{_KEY}.messages.and_more", listed=shown, count=hidden) if hidden > 0 else shown
 
     async def _show(self, condition: str) -> None:
         if condition:

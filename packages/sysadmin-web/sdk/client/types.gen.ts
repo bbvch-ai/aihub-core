@@ -358,38 +358,24 @@ export type AccessRulesExportResponse = {
 };
 
 /**
- * AccessRulesImportAction
- *
- * What an import does with one record of the file. No action deletes a role.
- */
-export const AccessRulesImportAction = {
-  CREATE: "create",
-  ADD: "add",
-  REPLACE: "replace",
-  SKIP: "skip",
-} as const;
-
-/**
- * AccessRulesImportAction
- *
- * What an import does with one record of the file. No action deletes a role.
- */
-export type AccessRulesImportAction =
-  (typeof AccessRulesImportAction)[keyof typeof AccessRulesImportAction];
-
-/**
  * AccessRulesImportPreview
  *
- * Every record of an import with its outcome for each allowed action, computed without writing anything.
+ * An access rules file compared with a tenant, computed without writing anything.
  *
- * Ordered for the dialog: the tenant-level rules first, then new roles, roles that differ, and roles that already
- * match the file.
+ * Ordered for the dialog: the tenant-level rules first, then new roles, roles that differ, roles that match the
+ * file, and the tenant's roles the file does not name.
  */
 export type AccessRulesImportPreview = {
   /**
+   * Source Tenant Name
+   *
+   * The tenant the file was exported from; None when the file does not say.
+   */
+  source_tenant_name?: string | null;
+  /**
    * Records
    *
-   * The records of the file.
+   * The tenant-level rules and every role.
    */
   records?: Array<AccessRulesRecord>;
   /**
@@ -403,9 +389,9 @@ export type AccessRulesImportPreview = {
 /**
  * AccessRulesImportRequest
  *
- * An access rules file to import, with the action the admin picked for each record.
+ * An access rules file to import, with the rules the admin picked from its preview.
  *
- * A record left out gets its default action, which never removes a rule.
+ * Only what is picked is written: a record left out stays as it is, and a new role left out is not created.
  */
 export type AccessRulesImportRequest = {
   /**
@@ -415,16 +401,16 @@ export type AccessRulesImportRequest = {
    */
   content: string;
   /**
-   * The action for the tenant-level rules.
+   * The picked changes to the tenant-level rules.
    */
-  tenant_rules_action?: AccessRulesImportAction | null;
+  tenant_rules?: AccessRulesRecordChanges | null;
   /**
-   * Role Actions
+   * Roles
    *
-   * The action for each role, by role name.
+   * The picked changes by role name. Naming a new role creates it with the picked rules.
    */
-  role_actions?: {
-    [key: string]: AccessRulesImportAction;
+  roles?: {
+    [key: string]: AccessRulesRecordChanges;
   };
   /**
    * Preview Fingerprint
@@ -451,7 +437,7 @@ export type AccessRulesPreviewRequest = {
 /**
  * AccessRulesRecord
  *
- * One record of an import: the tenant-level rules or one role named in the file.
+ * The tenant-level rules or one role, compared rule by rule between the file and the tenant.
  */
 export type AccessRulesRecord = {
   /**
@@ -465,78 +451,67 @@ export type AccessRulesRecord = {
    */
   status: AccessRulesRecordStatus;
   /**
-   * Current Rules
+   * Rules To Add
    *
-   * The record's rules in the tenant now.
+   * Rules only the file has; an import may add them.
    */
-  current_rules?: Array<string>;
+  rules_to_add?: Array<string>;
   /**
-   * Allowed Actions
+   * Rules To Remove
    *
-   * Actions the admin may pick.
+   * Rules only the tenant has; an import may remove them.
    */
-  allowed_actions?: Array<AccessRulesImportAction>;
+  rules_to_remove?: Array<string>;
   /**
-   * The action used when the admin picks none.
-   */
-  default_action?: AccessRulesImportAction | null;
-  /**
-   * Outcomes
+   * Unchanged Rules
    *
-   * The record after each allowed action.
+   * The tenant's rules no import of this file changes.
    */
-  outcomes?: {
-    [key in AccessRulesImportAction]?: AccessRulesRecordOutcome;
-  };
+  unchanged_rules?: Array<string>;
+  /**
+   * Own Assistant Rules
+   *
+   * Rules for the tenant's own default assistant, which an import always keeps.
+   */
+  own_assistant_rules?: Array<string>;
 };
 
 /**
- * AccessRulesRecordOutcome
+ * AccessRulesRecordChanges
  *
- * A record's rules after one action, so the dialog can switch actions without recomputing anything itself.
+ * The rules an admin picked to add to and remove from the tenant-level rules or one role.
  */
-export type AccessRulesRecordOutcome = {
+export type AccessRulesRecordChanges = {
   /**
-   * Rules
+   * Add
    *
-   * The record's rules after the action.
+   * Rules to add, out of the record's rules_to_add.
    */
-  rules: Array<string>;
+  add?: Array<string>;
   /**
-   * Rules Added
+   * Remove
    *
-   * Rules the action adds.
+   * Rules to remove, out of the record's rules_to_remove.
    */
-  rules_added?: Array<string>;
-  /**
-   * Rules Removed
-   *
-   * Rules the action removes.
-   */
-  rules_removed?: Array<string>;
-  /**
-   * Description
-   *
-   * The role's description after the action, when the action sets or changes it.
-   */
-  description?: string | null;
+  remove?: Array<string>;
 };
 
 /**
  * AccessRulesRecordStatus
  *
- * How a record of the file compares with the tenant, which decides the actions an admin may pick for it.
+ * How the tenant-level rules or a role compare between the file and the tenant.
  */
 export const AccessRulesRecordStatus = {
   NEW: "new",
-  EXISTS: "exists",
+  DIFFERS: "differs",
   SAME: "same",
+  NOT_IN_FILE: "not_in_file",
 } as const;
 
 /**
  * AccessRulesRecordStatus
  *
- * How a record of the file compares with the tenant, which decides the actions an admin may pick for it.
+ * How the tenant-level rules or a role compare between the file and the tenant.
  */
 export type AccessRulesRecordStatus =
   (typeof AccessRulesRecordStatus)[keyof typeof AccessRulesRecordStatus];

@@ -95,7 +95,7 @@ packages/core/swiss_ai_hub/core/
 │   ├── locale_handler.py             # Runtime locale resolution with fallback chains
 │   └── translations/                # YAML files: {scope}/{name}.{locale}.yml
 ├── imap/                            # Mail config + MIME parsing (MailParser, ParsedMessage, ImapClientConfig)
-├── jira/                            # Read-only Jira for agents: JiraConnectionConfig, JiraTicketSearch, JiraHtml (shared with the pipeline)
+├── jira/                            # Read-only Jira for agents: JiraConnectionConfig, JiraTicketSearch, JiraHtml and JiraTimestamp (shared with the pipeline)
 ├── mcp/                             # MCP client configuration (McpClientConfig StepConfig, McpSettings allow-list)
 ├── network/                         # PublicHostGuard: refuses admin-set URLs that point inside the platform (SSRF)
 ├── infrastructure/                  # External service settings (Pydantic BaseSettings)
@@ -682,6 +682,9 @@ Real-time event emission for streaming LLM output to the UI:
   `display_llm_stream(stream)` → full streaming with token counting, `display_llm_costs()` → cost events. The returned
   `LLMEvent.finish_reason` is the last stop reason a chunk reported (`raw.choices[0].finish_reason`), so a blueprint can
   mark an answer the output limit cut short (`length`); nothing in the platform marks it on its own.
+  `display_llm_stream(ticket_site="https://acme.atlassian.net")` corrects a link to a Jira ticket with a host the model
+  made up, in the chunks and in the returned event alike: an address ending in `/browse/KEY` that stands in none of the
+  messages gets that site (`TicketLinkCorrector`).
 - **StreamProcessor**: Buffers and flushes output by `ContentType` (REGULAR vs THINKING). Call `process_chunk(delta)`
   for each streaming chunk, then `finalize()` to get the aggregate response.
 - **TagParser**: Parses `<think>...</think>` tags from LLM reasoning output, splitting into thinking vs regular content.
@@ -956,9 +959,9 @@ agent configuration: the agent embeds the group and passes it in.
   clause is parenthesised and ANDed after `project in (…)`. A value taken from a chat message goes through
   `JiraJql.string_literal()`, or it can widen the query.
 - **`JiraTicketSearch.find_versions(connection, project_keys)`** lists every `JiraVersion` (id, name, project, released,
-  archived, release date) after the same checks. Versions belong to a project, so one name can be two versions; search a
-  release with `JiraJql.fix_version_clause(versions)`, which matches by id (`fixVersion in (10200, 10305)`), rather than
-  by a quoted name.
+  archived, start and release date, description, `is_overdue(today)`) after the same checks. Versions belong to a
+  project, so one name can be two versions; search a release with `JiraJql.fix_version_clause(versions)`, which matches
+  by id (`fixVersion in (10200, 10305)`), rather than by a quoted name.
 - **`JiraTicketSearch.session(connection, project_keys)`** is the async context both wrap: one `JiraSearchSession`
   signed in and with its projects checked once, for `versions()`, `check(clauses)` (validates, never searches; returns
   the composed JQL) and `tickets(clauses)`. Use it when a clause is corrected in a loop: clauses Jira accepted are
@@ -970,6 +973,55 @@ agent configuration: the agent embeds the group and passes it in.
   `TICKETS_ASKED_AT_ONCE` (5) at a time, asking stops at the first group with a missing key, and every answer is cached
   for the session, so a correction naming the same keys asks nothing again; a failing request is raised as itself, not
   as an `ExceptionGroup`.
+- **The session also reads what a question needs, and no more** (private#598), for an agent that lets code count:
+  - `overviews(clauses, fields, *, limit, keys=None, changes=None, ranked=False)` returns `JiraTicketOverview`s holding
+    just the `JiraTicketField`s asked for. **Reading a field that was not loaded raises `LookupError`**, no `JiraError`,
+    so it is never counted as "none". Never store one as JSON: a title that looks like a date comes back as one.
+    `description` is the raw text, since rendering doubles the time of a search. `changes` (a field or `"any"`) adds
+    each ticket's `JiraHistoryEntry` items, newest first and without `Rank`. `keys` narrows the scope; keys that do not
+    exist are dropped. `parent` is a `JiraRelatedTicket` the search returns by itself; its `level` is 1 for an epic, 0
+    for the parent of a sub-task, and None on Data Center, where only sub-tasks have a parent.
+  - **`ranked=True` is the backlog order.** Only Jira knows it, so it sorts (`ORDER BY Rank ASC, key ASC`, the key
+    keeping pages stable) and the list is not sorted again. The sorted query is validated once more; a Jira without that
+    order raises `JiraInvalidQueryError` with `only_backlog_order`. Every other search stays ordered by id.
+  - `people_named(name)` asks Jira's people search, because JQL answers an unknown or a partial name with zero tickets
+    and no error. Jira returns everyone who shares one word, so `JiraPerson.matches` keeps those with every word, whole:
+    "Jan" is not "Jana". Active accounts only, of any project; without the permission "Browse users and groups" the list
+    is empty. The second value says whether the list was cut off (`JiraClient.MOST_PEOPLE`).
+  - `details(keys, clauses, include)` returns `JiraTicketDetails` for the keys within the scope. A `JiraTicketPart` not
+    asked for is `None`, and the counts say how much there is; fewer `comments` than `comment_count` means that some
+    could not be read. Comments include internal and restricted ones, unlike in the pipeline: whoever may use the agent
+    sees what its account sees. Related tickets of other projects carry only what Jira embeds and are never requested.
+    An epic's tickets are searched within the scope, on Cloud only.
+  - `picture(ticket, attachment_id)` reads only an attachment of that ticket which the text that was read shows
+    (`JiraPictureError` otherwise): PNG, JPEG, GIF or WebP up to 5 MB, from Jira's own host, without a redirect.
+  - `statuses()` is asked for once per session. `time_zone` is the zone of the account's profile, in which all times
+    above are; an offset taken from one date would be an hour off half of the year. `account_id` is the stable id of the
+    signed-in account (`accountId`, on Data Center the user key), known without a request, to notice that a connection
+    now uses another account. Compare it, never log or show it. `site` is where the tickets are, with a Data Center
+    context path, as Jira gives it in its answer about a project (`self`), or None if it gives none.
+- **Sprints, story points and other custom fields come from the tickets; no board is ever asked** (private#598).
+  - `custom_fields()` is Jira's field list, asked for once per session and only when called: a `JiraCustomField` per
+    field that is shared or belongs to one of the projects (`project` holds the key; only Cloud says so, so on Data
+    Center fields of other projects are in the list). `name` follows the language of the account and a name can exist
+    twice: find a field with `is_called` (shown name, stored name, `customfield_N`, `cf[N]`) and always write `jql`
+    (`cf[N]`) into a query. `searchable` is false for a field no query can use.
+  - `kind` decides what a value is read as (`JiraCustomFieldKind`); `None` means it cannot be read. It follows from the
+    form Jira declares for the values, so an app's plain number works too. A sprint field is known by its type
+    `gh-sprint`, and Data Center's Epic Link is text, the key. Numbers are `Decimal`, so sums are exact.
+  - `overviews` and `details` take `custom_fields=[…]`; read a value with `overview.custom_value(field)`, which raises
+    `LookupError` when it was not loaded. An empty value also stands for a field the ticket's project does not use. A
+    value that does not fit the kind never counts as empty: `custom_value` raises `JiraMalformedAnswerError` for that
+    field of that ticket only, and `is_readable(field)` tells a caller that just shows it.
+  - `JiraSprint` (id, name, state, start, end, completed, goal) reads Cloud's object and Data Center's text
+    `…Sprint@1f[id=7,…]`, in which nothing is escaped: the first place of a key counts, also when a name or goal holds
+    text like one, and an unknown key is dropped unless it follows a name or goal. A ticket keeps every sprint it was
+    in, not in the order of time. The text form is simulated in tests only.
+- **A change history is whole or the read fails.** Cloud's search cuts it short, so `JiraClient.histories` uses
+  `POST changelog/bulkfetch` (1,000 tickets per request) and puts an entry split over two pages together by its id. Data
+  Center has no such endpoint: the history comes with the search (`for_histories`), is compared with Jira's `total`, and
+  is otherwise read ticket by ticket. Ids are not in the order of time; sort by `created`. **The Data Center side of the
+  reads above is checked against its API description only, not against a server.**
 - **Each clause is validated alone, then combined** (igs#28). Parentheses do not stop a clause that closes them itself:
   `issuetype = Bug) OR (labels = internal` combined is valid JQL that reads every project and skips every other clause.
   `check` strips each clause once (that text is checked, sent, cached and composed), runs `JiraJql.structure_problems`
@@ -1001,9 +1053,10 @@ Rules, each guarding a failure that would otherwise be silent:
   `POST /rest/api/3/jql/parse?validation=strict`; Data Center's search answers 400 itself.
 - **Data Center pages by offset, not by `id > N`.** Its `ORDER BY id` sorts by key, so a keyset skips the tickets of
   every project but the first (found live on 11.3: 149 counted, 134 returned). Offsets past 10,000 fail with OpenSearch,
-  and `max_tickets` (≤ 10,000) keeps a read below that. Cloud pages by `nextPageToken`. Both stop only on an empty page
-  or Jira's end marker, never on a short page. A repeated issue, or Data Center returning fewer than it counted, fails
-  the search.
+  and `max_tickets` (≤ 10,000) keeps a read below that. Cloud pages by `nextPageToken` and stops only at Jira's end
+  marker or without a token: an empty page with a token goes on, and `isLast: false` without a token fails. Neither
+  stops on a short page. A repeated issue, or Data Center returning fewer than it counted, fails the search. In backlog
+  order a repeated issue means that someone moved it between two pages, and the error says that.
 - **Retries are bounded**: 429, 502, 503, 504 and refused connections, at most four attempts, honouring `Retry-After`
   (seconds or a date). A wait over 30 s fails at once instead of stalling the chat; read timeouts are not retried.
 - **No redirects, and only public hosts.** `PublicHostGuard` (`network/`) runs before the first request; an operator
@@ -1012,9 +1065,10 @@ Rules, each guarding a failure that would otherwise be silent:
 - **Classic API tokens only on Cloud.** Scoped tokens and service accounts answer only at
   `api.atlassian.com/ex/jira/{cloudId}`, which the ticket links would then point at too.
 
-Tests: `tests/unit/fake_jira.py` serves both editions through `httpx.MockTransport`; `tests/unit/recorded/` holds real
-search hits from Cloud and Data Center 11.3 (site names replaced). `tests/integration/test_jira_live.py` checks the
-acceptance criteria against sites seeded with `packages/pipeline/playground/jira_seed` (`JIRA_LIVE_ENV_FILES`).
+Tests: `tests/unit/fake_jira.py` serves both editions through `httpx.MockTransport`, comments, histories, people, links
+and pictures included; `tests/unit/recorded/` holds real search hits from Cloud and Data Center 11.3 (site names
+replaced). `tests/integration/test_jira_live.py` checks the acceptance criteria against sites seeded with
+`packages/pipeline/playground/jira_seed` (`JIRA_LIVE_ENV_FILES`).
 
 ## FastAPI Controllers
 

@@ -175,8 +175,8 @@ class TenantAdminController(Controller):
             data: AccessRulesPreviewRequest,
             _: Annotated[UserIdentity, Security(self.sys_admin_user())],
         ) -> AccessRulesImportPreview:
-            """Lists each record of the file with its outcome for every action the admin may pick, without changing
-            anything."""
+            """Compares the file with the tenant rule by rule, listing what an import may add or remove, without
+            changing anything."""
             return await TenantAccessRulesService.preview_import(tenant_id, data.content)
 
         return self
@@ -188,8 +188,8 @@ class TenantAdminController(Controller):
             data: AccessRulesImportRequest,
             _: Annotated[UserIdentity, Security(self.sys_admin_user())],
         ) -> AccessRulesImportPreview:
-            """Imports the file with the action picked for each record. A file with an invalid line, or an action
-            that does not fit its record, is rejected whole (422) and nothing is written."""
+            """Writes the picked rules of the file. A file with an invalid line, or a picked rule the preview does not
+            offer, is rejected whole (422) and nothing is written."""
             return await TenantAccessRulesService.import_file(tenant_id, data)
 
         return self

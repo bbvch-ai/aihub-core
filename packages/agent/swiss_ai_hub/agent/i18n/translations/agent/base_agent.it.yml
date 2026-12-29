@@ -9,5 +9,6 @@ notice:
   unreadable_files_hint: "Allegali in un altro formato o incolla il loro testo nella chat."
   unreadable_web_pages: "Questi link non hanno potuto essere letti:"
   unreadable_web_pages_hint: "Incolla invece il testo della pagina nella chat."
+  partly_read_documents: "Questi documenti sono stati letti solo in parte, quindi nella tabella possono mancare righe:"
   anonymised: I dati personali sono stati sostituiti con segnaposto prima che questa
     richiesta raggiungesse il modello linguistico.

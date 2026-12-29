@@ -51,7 +51,8 @@ let related and unclassified documents through, so a "contracts" profile read se
   knowledge database (**Classify existing documents** on the Knowledge page), not to let them through. Documents
   classified as another type are left out too; that is accepted as the cost of a profile reading only its type.
 - A condition in the instruction prompt is read as part of every request (*only the contracts with Hooli*), next to the
-  request's own conditions, rather than as a note the reading step may ignore.
+  request's own conditions, rather than as a note the reading step may ignore. Amended by ADR
+  `2026_12_28_profile_condition_read_apart_from_the_request`: it is read in a call of its own.
 - Collections ingestion has not classified offer no type, so such a profile cannot be saved with the section on until
   classification or a backfill runs; switching the section off restores the request-chosen behaviour.
 - The behaviour of profiles saved before this change differs from new ones until an admin picks a type.

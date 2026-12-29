@@ -13938,6 +13938,12 @@ export type Message = {
    */
   tool_call_id?: string | null;
   /**
+   * Reasoning Content
+   *
+   * The model's thinking behind its tool calls, sent back to it while the tool loop runs.
+   */
+  reasoning_content?: string | null;
+  /**
    * Contents
    *
    * The message contents as an array of content blocks (text, image, audio).
@@ -15932,6 +15938,7 @@ export const NoticeKind = {
   ANSWER_CUT_SHORT: "answer_cut_short",
   FIELDS_NOT_READ: "fields_not_read",
   NO_ACCESSIBLE_KNOWLEDGE: "no_accessible_knowledge",
+  PARTLY_READ_DOCUMENTS: "partly_read_documents",
   QUERY_READING: "query_reading",
   SKIPPED_KNOWLEDGE: "skipped_knowledge",
   STOPPED_EARLY: "stopped_early",
@@ -32019,6 +32026,12 @@ export type MessageWritable = {
    * The ID of the tool call, if applicable.
    */
   tool_call_id?: string | null;
+  /**
+   * Reasoning Content
+   *
+   * The model's thinking behind its tool calls, sent back to it while the tool loop runs.
+   */
+  reasoning_content?: string | null;
   /**
    * Contents
    *

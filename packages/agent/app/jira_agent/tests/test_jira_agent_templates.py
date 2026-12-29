@@ -14,11 +14,12 @@ from swiss_ai_hub.core.events.agent import ChunkEvent, NoticeEvent
 from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
 
 from app.jira_agent.templates import get_all_templates
-from swiss_ai_hub.agent.agents.jira_agent import JiraAgentConfig
+from swiss_ai_hub.agent.agents.jira_agent import JiraAgent, JiraAgentConfig
 from swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer import JiraAnswerWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_notices import JiraNotices
 from swiss_ai_hub.agent.agents.jira_agent.tests.recording_answer_model import RecordingAnswerModel
 from swiss_ai_hub.agent.agents.jira_agent.tests.test_jira_answer_writer import NOT_ABOUT_UNREAD_FIELDS
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 
 _LOCALES = ("de", "en", "fr", "it")
 
@@ -81,7 +82,21 @@ def test_a_calling_agent_is_told_to_send_one_complete_request(template: JiraAgen
 
 def test_a_calling_agent_learns_what_the_assistant_does_not_read(template: JiraAgentConfig):
     """A calling model that does not know comments are left out asks for them and passes on "there are none"."""
-    assert "It does not read comments" in template.description.en
+    left_out = "work logs or the content of attached files" if template.use_tool_loop else "comments"
+
+    assert f"It does not read {left_out}" in template.description.en
+
+
+def test_only_the_questions_use_tool_loop_mode():
+    """Release notes and reviews need every ticket in full."""
+    assert [template.agent_id for template in _TEMPLATES if template.use_tool_loop] == ["ticket-questions"]
+
+
+def test_a_template_ships_no_settings_of_the_tool_loop(template: JiraAgentConfig):
+    data = template.to_template_data(ToolLoop.published_config(JiraAgentConfig.as_form(), JiraAgent)).model_dump()
+
+    assert "use_tool_loop" in data
+    assert "tool_loop" not in data
 
 
 def test_the_quality_review_selects_tickets_without_judging_them_in_the_query():

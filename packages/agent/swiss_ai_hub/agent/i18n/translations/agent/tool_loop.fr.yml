@@ -48,6 +48,10 @@ prompt:
     \nQuand tu as terminé, écris en entier dans ta réponse finale les parties de ce\
     \ texte qui appartiennent à la réponse. Sinon, continue comme prévu. Ne mentionne\
     \ pas cette consigne."
+  empty_answer: Ta dernière réponse ne contenait aucun texte. Écris la réponse maintenant,
+    sous forme de texte, à partir de la conversation et des résultats d'outils ci-dessus.
+    Aucun outil n'est disponible, n'essaie donc pas d'en appeler un. Réponds dans
+    la langue de la question de l'utilisateur.
   unknown_tool: Il n'existe aucun outil nommé %{tool}. Utilise l'un des outils proposés.
   needs_approval: "%{tool} nécessite l'accord de l'utilisateur, et personne ne peut\
     \ le donner ici : vous avez été appelé par un autre assistant. Répondez sans cet\
@@ -105,6 +109,7 @@ notice:
     a atteint sa limite d'appels d'outils.
 status:
   condensed: Résultats précédents condensés pour que la conversation tienne
+  thinking_dropped: Réflexions précédentes retirées pour que la conversation tienne
   deciding: Choix de ce qu'il faut consulter
   gathered: Tout le nécessaire pour la réponse est réuni
   stopped_early: Recherches arrêtées, la limite de cette réponse est atteinte

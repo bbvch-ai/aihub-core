@@ -411,6 +411,19 @@ class JiraUnknownValue(BaseModel):
         return (written - excluded) | worded
 
     @classmethod
+    def named_projects(
+        cls,
+        request: Annotated[str, "The user's message"],
+        condition: Annotated[str, "The JQL condition written for it"],
+        projects: Annotated[Sequence[JiraProject], "The permitted projects"],
+    ) -> list[JiraProject]:
+        """Those the request or its condition is about; all of them when neither names one."""
+        chosen = cls.named_in_request(request, condition, projects) | {
+            key for value in cls._project_values(condition, negated=False) for key in cls.project_keys(value, projects)
+        }
+        return [project for project in projects if project.key in chosen] or list(projects)
+
+    @classmethod
     def restricts_to(
         cls,
         condition: Annotated[str, "A JQL condition"],

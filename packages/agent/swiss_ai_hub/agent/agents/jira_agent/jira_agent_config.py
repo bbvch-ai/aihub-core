@@ -1,16 +1,21 @@
+import hashlib
+import json
 from typing import Annotated, Self
 
 from pydantic import Field, field_validator
 from swiss_ai_hub.core.agents import AgentConfig
-from swiss_ai_hub.core.form import ChipsInput, Textarea
+from swiss_ai_hub.core.form import Checkbox, ChipsInput, Textarea
 from swiss_ai_hub.core.form.constraints import MinLen
 from swiss_ai_hub.core.jira import JiraConnectionConfig
 
+from swiss_ai_hub.agent.agents.jira_agent.jira_tool_loop_config import JiraToolLoopConfig
 from swiss_ai_hub.agent.capabilities.conversation.conversation_fields import ConversationFields
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 
 _I18N = "agent.jira_agent.config"
 INSTRUCTIONS_MAX_LENGTH = 8000
+_LONGEST_FILTER = 500
 
 DEFAULT_QUERY_INSTRUCTIONS = """Select the tickets the user's request is about.
 - A release or version the user names is a fix version: fixVersion = "2.0".
@@ -24,13 +29,14 @@ DEFAULT_RESPONSE_INSTRUCTIONS = """Answer the user's request from the tickets, i
 - Keep the answer short and structured: a list or a table when there are several tickets."""
 
 
-class JiraAgentConfig(ConversationFields, AgentConfig):
+class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
     """A Jira connection, the projects it may read, a filter every ticket must match, and two instructions: how a
     request becomes a JQL condition, and how the tickets it selects are answered.
 
     The limits are deployment-fixed and live at the top level, because only top-level fields are fixed by the
     deployment: one set inside the Jira group would be whatever the stored profile says. They are bounded in the
-    schema all the same, since a direct API save can set them.
+    schema all the same, since a direct API save can set them. How many tickets and answer tokens fit is only for
+    a profile without tool loop mode; the tool loop has limits of its own, which no saved value changes.
     """
 
     jira: Annotated[JiraConnectionConfig, Field(title="Jira", description="The Jira the tickets are read from.")]
@@ -41,6 +47,14 @@ class JiraAgentConfig(ConversationFields, AgentConfig):
         str | Textarea,
         Field(description="JQL every ticket must also match, whatever the request; the query model never sees it."),
     ] = ""
+    use_tool_loop: Annotated[
+        bool | Checkbox,
+        Field(description="Let the model look things up with tools instead of reading every matching ticket."),
+    ] = False
+    additional_fields: Annotated[
+        list[str] | ChipsInput | None,
+        Field(description="Names of further Jira fields the tools may show, group by and add up."),
+    ] = None
     query_instructions: Annotated[
         str | Textarea,
         Field(description="How a request becomes a JQL condition: which fields and values to use."),
@@ -51,6 +65,9 @@ class JiraAgentConfig(ConversationFields, AgentConfig):
         Field(description="How the tickets a request selects are answered: what to write, and in which form."),
         MinLen(1),
     ] = DEFAULT_RESPONSE_INSTRUCTIONS
+    tool_loop: Annotated[JiraToolLoopConfig, Field(description="Fixed: how far the model may go with its tools.")] = (
+        JiraToolLoopConfig()
+    )
     max_tickets: Annotated[
         int,
         Field(ge=1, le=1000, description="Deployment-fixed: a selection with more tickets is refused, not cut short."),
@@ -69,11 +86,17 @@ class JiraAgentConfig(ConversationFields, AgentConfig):
         Field(ge=1, le=5, description="Deployment-fixed: how often a condition Jira rejects is written again."),
     ] = 3
 
-    @field_validator("project_keys", mode="before")
+    @field_validator("project_keys", "additional_fields", mode="before")
     @classmethod
     def _blank_means_none(cls, value: object) -> object:
         """The chips input submits an empty string once its last chip is removed."""
         return None if value == "" else value
+
+    @field_validator("tool_loop", mode="before")
+    @classmethod
+    def _fixed(cls, _: object) -> JiraToolLoopConfig:
+        """What a profile has stored is merged over the values the deployment fixes."""
+        return JiraToolLoopConfig()
 
     @field_validator("query_instructions", "response_instructions", mode="before")
     @classmethod
@@ -83,6 +106,26 @@ class JiraAgentConfig(ConversationFields, AgentConfig):
 
     def projects(self) -> list[str]:
         return self.project_keys if isinstance(self.project_keys, list) else []
+
+    @property
+    def shown_filter(self) -> str:
+        """The fixed filter as text and prompts show it, between backticks: on one line, and never so long that Slack
+        refuses the message."""
+        jql = " ".join(str(self.mandatory_filter).replace("`", "'").split())
+        return jql if len(jql) <= _LONGEST_FILTER else f"{jql[:_LONGEST_FILTER]}…"
+
+    def additional_field_names(self) -> list[str]:
+        named = self.additional_fields if isinstance(self.additional_fields, list) else []
+        return list(dict.fromkeys(name.strip() for name in named if name.strip()))
+
+    def boundary_fingerprint(self, account_id: Annotated[str, "Jira's id of the signed-in account"]) -> str:
+        """Changes with what a profile may show: the site, the account, the projects, the filter and the additional
+        fields. Results read for a chat before such a change must not reach its next answer. A new token of the same
+        account changes nothing. Hashed, as the account's id is not meant to be read."""
+        projects = sorted(set(self.projects()))
+        fields = sorted({name.casefold() for name in self.additional_field_names()})
+        boundary = [self.jira.base_url.rstrip("/"), account_id, projects, self.mandatory_filter.strip(), fields]
+        return hashlib.sha256(json.dumps(boundary).encode()).hexdigest()
 
     def capped_jira(self) -> JiraConnectionConfig:
         return self.jira.model_copy(update={"max_tickets": self.max_tickets})
@@ -100,6 +143,12 @@ class JiraAgentConfig(ConversationFields, AgentConfig):
             project_keys=ChipsInput(**cls._labels("project_keys"), placeholder="ENG", required=True),
             mandatory_filter=Textarea(
                 **cls._labels("mandatory_filter"), placeholder="issuetype not in subTaskIssueTypes()"
+            ),
+            use_tool_loop=Checkbox(**cls._labels("use_tool_loop"), ref="check_jira_use_tool_loop"),
+            additional_fields=ChipsInput(
+                **cls._labels("additional_fields"),
+                placeholder="Effort",
+                condition_if="$get(check_jira_use_tool_loop).value",
             ),
             query_instructions=Textarea(
                 **cls._labels("query_instructions"), rows=8, auto_resize=True, max_length=INSTRUCTIONS_MAX_LENGTH

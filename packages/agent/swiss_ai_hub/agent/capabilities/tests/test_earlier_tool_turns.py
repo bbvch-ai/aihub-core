@@ -91,6 +91,19 @@ async def test_an_answer_without_tool_calls_keeps_nothing():
 
 
 @pytest.mark.asyncio
+async def test_the_thinking_behind_the_calls_is_not_kept():
+    thread_context = _ThreadContext()
+
+    await _keep(
+        thread_context,
+        [SYSTEM, QUESTION, CALL.model_copy(update={"reasoning_content": "The file has the regions."}), RESULT],
+    )
+
+    kept = thread_context.values["tool_loop:tools:earlier_turns"]["Which region grew most? #1"]
+    assert "reasoning_content" not in kept[0]
+
+
+@pytest.mark.asyncio
 async def test_only_the_latest_turns_are_kept():
     thread_context = _ThreadContext()
     for number in range(EarlierToolTurns.KEPT_TURNS + 2):
@@ -139,3 +152,20 @@ async def test_a_question_asked_again_is_kept_under_its_own_key_after_condensing
     )
 
     assert list(thread_context.values["tool_loop:tools:earlier_turns"]) == ["Which region grew most? #2"]
+
+
+@pytest.mark.asyncio
+async def test_turns_kept_under_one_scope_are_not_put_back_under_another():
+    thread_context = _ThreadContext()
+    kept = [SYSTEM, QUESTION, CALL, RESULT]
+    await EarlierToolTurns(thread_context, "tools", "narrow").keep(EarlierToolTurns.last_question(kept), kept)
+    asked = [SYSTEM, QUESTION, ANSWER, FOLLOW_UP]
+
+    assert len(await EarlierToolTurns(thread_context, "tools", "narrow").restore(asked)) == 6
+    assert await EarlierToolTurns(thread_context, "tools", "wide").restore(asked) == asked
+    assert await EarlierToolTurns(thread_context, "tools").restore(asked) == asked
+
+
+@pytest.mark.asyncio
+async def test_a_loop_without_a_scope_keeps_its_turns_where_it_always_did():
+    assert list((await _kept_after_first_turn()).values) == ["tool_loop:tools:earlier_turns"]

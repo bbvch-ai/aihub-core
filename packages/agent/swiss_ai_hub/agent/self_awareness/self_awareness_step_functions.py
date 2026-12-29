@@ -95,18 +95,12 @@ async def do_answer_meta_question(
         # Qwen3.5). display_llm_stream drives stream_chat without per-call kwargs, so bake the reasoning-off
         # flag onto this freshly-built instance; fall back to a plain stream for models that reject it (400
         # before any chunk is emitted, so the retry is safe).
-        _disable_reasoning(llm)
+        ReasoningFreeChat.switch_off(llm)
         try:
             return await displayer.display_llm_stream(llm_config, llm, messages, as_stop_step=True)
         except BadRequestError:
             _enable_reasoning(llm)
             return await displayer.display_llm_stream(llm_config, llm, messages, as_stop_step=True)
-
-
-def _disable_reasoning(llm: LLM) -> None:
-    """Merge the reasoning-off flag into the instance's per-request extra_body for the streaming path."""
-    extra_body = {**llm.additional_kwargs.get("extra_body", {}), **ReasoningFreeChat.EXTRA_BODY}
-    llm.additional_kwargs = {**llm.additional_kwargs, "extra_body": extra_body}
 
 
 def _enable_reasoning(llm: LLM) -> None:

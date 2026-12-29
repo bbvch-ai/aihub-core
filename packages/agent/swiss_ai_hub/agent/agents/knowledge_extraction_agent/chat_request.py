@@ -15,6 +15,9 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction import RecordExtraction
 from swiss_ai_hub.agent.capabilities.record_extraction.sample_awaiting_confirmation import SampleAwaitingConfirmation
+from swiss_ai_hub.agent.capabilities.record_extraction.unreadable_profile_instructions_error import (
+    UnreadableProfileInstructionsError,
+)
 from swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request import WholeScopeRequest
 
 _MESSAGES = "agent.knowledge_extraction_agent.messages"
@@ -40,6 +43,8 @@ class ChatRequest:
         reading = await ChatRequest.read(
             history, scope, listing, agent_config, awaiting is not None, displayer, user, t, locale, True
         )
+        if isinstance(reading, str):
+            return reading
         if awaiting is not None and reading is not None and reading.confirms_sample:
             return RecordExtraction.confirm_sample(scope.pairs(), ExtractionNotices.for_table(scope, False, t))
         if reading is None:
@@ -60,19 +65,22 @@ class ChatRequest:
         t: LocaleHandler,
         locale: str,
         widens_period_folders: bool = False,
-    ) -> ExtractionRequestAnswer | None:
-        """`WholeScopeRequest.read` with this profile's model, columns and instructions in the run's locale."""
-        instructions = agent_config.instructions_in(locale)
-        return await WholeScopeRequest.read(
-            history,
-            scope,
-            listing,
-            agent_config.llm,
-            instructions,
-            awaiting_sample,
-            displayer,
-            user,
-            t,
-            widens_period_folders=widens_period_folders,
-            profile_columns=agent_config.record_extraction.profile_columns,
-        )
+    ) -> ExtractionRequestAnswer | str | None:
+        """`WholeScopeRequest.read` with this profile's model, columns and instructions in the run's locale, or the
+        notice that those instructions could not be read: rewording the message would not help."""
+        try:
+            return await WholeScopeRequest.read(
+                history,
+                scope,
+                listing,
+                agent_config.llm,
+                agent_config.instructions_in(locale),
+                awaiting_sample,
+                displayer,
+                user,
+                t,
+                widens_period_folders=widens_period_folders,
+                profile_columns=agent_config.record_extraction.profile_columns,
+            )
+        except UnreadableProfileInstructionsError:
+            return t(f"{_MESSAGES}.unreadable_instructions")

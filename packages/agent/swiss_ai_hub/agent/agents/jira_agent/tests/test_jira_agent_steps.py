@@ -183,7 +183,7 @@ async def test_the_query_step_writes_the_condition_on_the_profiles_own_connectio
 
     assert isinstance(written, JiraQueryWrittenEvent)
     assert written.condition == 'fixVersion = "2.0"'
-    assert platform["model"].max_tokens == 4096
+    assert platform["model"].max_tokens == 8192
     assert platform["jira"].connections[0].max_tickets == 1000
 
 

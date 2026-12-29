@@ -143,6 +143,21 @@ async def test_the_model_is_told_to_search_words_in_english_and_german_but_not_w
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+async def test_a_tool_call_is_not_told_how_to_search_words(locale: str):
+    """Code refuses a condition with a text search there and compares the words itself."""
+    t = LocaleHandler(locale)
+    run = _Run(FakeJiraSession(versions=VERSIONS), ScriptedQueryModel(*[_generated("")] * 2), t)
+    rules = t("agent.jira_agent.prompt.query_word_search")
+
+    await run.write("tickets about invoices")
+    await run.writer.write("tickets about invoices", [], TODAY, user_words=["How many invoices?"])
+
+    assert rules in run.told(1)
+    assert not any(rule in run.told(2) for rule in rules.splitlines())
+
+
+@pytest.mark.asyncio
 async def test_only_the_newest_versions_are_listed_with_a_count_of_the_rest():
     versions = [JiraVersion(id=str(10_000 + number), name=f"v{number}", project="ALPHA") for number in range(250)]
     run = _Run(FakeJiraSession(versions=versions), ScriptedQueryModel(_generated("")))
@@ -1639,3 +1654,43 @@ async def test_a_component_word_is_read_as_its_projects_only_when_the_query_read
     )
 
     assert notes == [expected]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("request_text", "condition", "message"),
+    [
+        ("What is in 9.9 of MIL?", 'project = MIL AND fixVersion = "9.9"', "in MIL. Known versions: 0.327, m-1."),
+        ("What is in 9.9 of milvus?", 'project = "MIL" AND fixVersion = "9.9"', "in MIL. Known versions: 0.327, m-1."),
+        ("What is in 9.9 of PYD?", 'project = PYD AND fixVersion = "9.9"', "in PYD, which list no versions yet."),
+        (
+            "What is in 9.9?",
+            'fixVersion = "9.9"',
+            "in GHC, MIL, PYD. Known versions: 0.327 (GHC, MIL), m-1 (MIL).",
+        ),
+        (
+            "What is in 9.9 of GHC and MIL?",
+            'project in (GHC, MIL) AND fixVersion = "9.9"',
+            "in GHC, MIL. Known versions: 0.327 (GHC, MIL), m-1 (MIL).",
+        ),
+    ],
+)
+async def test_the_known_versions_are_those_of_the_project_asked_about(request_text: str, condition: str, message: str):
+    versions = [*VERSIONS_0327, JiraVersion(id="1", name="m-1", project="MIL")]
+    session = FakeJiraSession(project_details=THREE, versions=versions)
+
+    reply = await _Run(session, ScriptedQueryModel(_generated(condition))).write(request_text)
+
+    assert isinstance(reply, JiraErrorReply)
+    assert reply.message == f"Version 9.9 does not exist {message}"
+
+
+@pytest.mark.asyncio
+async def test_a_long_list_of_known_versions_says_how_many_are_missing():
+    versions = [JiraVersion(id=str(number), name=f"1.{number}", project="ALPHA") for number in range(1, 14)]
+
+    reply = await _Run(FakeJiraSession(versions=versions), ScriptedQueryModel(_generated('fixVersion = "9.9"'))).write(
+        "What is in 9.9?"
+    )
+
+    assert reply.message.endswith("1.5, 1.4 and 3 more.")

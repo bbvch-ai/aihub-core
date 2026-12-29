@@ -10,9 +10,10 @@ from swiss_ai_hub.core.generative_ai import ExtractionFileStore
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.partly_read_documents import PartlyReadDocuments
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import Row, TableAggregation
-from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition, TableOperator
+from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
 from swiss_ai_hub.agent.capabilities.record_extraction.table_page import TablePage
 from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import TableReadingBudget
@@ -85,7 +86,10 @@ class ExtractedTableTools(BaseToolSpec):
         any count over part of it or per group, instead of extracting again or adding up rows yourself. Without
         conditions the figures cover every row, so leave out the rows the question does not mean with `where`. Add up
         amounts per unit or currency when the table has such a column; where the rows hold several, the result gives
-        every figure per currency or unit, and the answer gives one total for each, never one added up. To count
+        every figure per currency or unit, and the answer gives one total for each, never one added up. Grouped by
+        several columns, the result also gives the figures per value of each single column and how many different
+        values it has: take every total and every number of groups in the answer from those lines, never by adding up
+        or counting groups yourself, and call it again for a figure no line gives. To count
         several conditions (topics, kinds, periods), call it once per condition, all calls side by side in one round,
         and give each count with the condition its result names. Conditions and groups ignore case, accents and
         repeated spaces."""
@@ -96,12 +100,22 @@ class ExtractedTableTools(BaseToolSpec):
         ExtractedTableTools._unambiguous(entry, columns, named)
         TableAggregation.resolved(columns, figures, group_by or [])
         counted = await asyncio.to_thread(TableAggregation.matching, columns, rows, conditions)
-        report = await asyncio.to_thread(
-            TableAggregation.report, columns, rows, figures, group_by or [], conditions, counted
-        )
-        notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted)
+        notes = await self._noted(entry, columns, rows, counted)
         whole = [] if conditions else ExtractedTableTools._over_every_row(len(rows), figures, bool(group_by))
-        return "\n".join([f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *whole, *notes])
+        config = self.context.agent_config
+        report = await asyncio.to_thread(
+            TableAggregation.report,
+            columns,
+            rows,
+            figures,
+            group_by or [],
+            conditions,
+            counted,
+            [*notes, *whole],
+            TableReadingBudget.page_tokens(config),
+            TableReadingBudget.counter(config),
+        )
+        return f"Table {entry.file.filename} (id {entry.extraction_id}): {report}"
 
     @ToolOptions.of(
         label=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.read_rows.label"),
@@ -153,7 +167,7 @@ class ExtractedTableTools(BaseToolSpec):
         filtered = len(numbered) < len(rows)
         if page is None:
             return ExtractedTableTools._out_of_room(wanted, filtered)
-        notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, all_columns, [row for _, row in numbered])
+        notes = await self._noted(entry, all_columns, rows, [row for _, row in numbered])
         ahead = await self._ahead(header, projected, page)
         return "\n".join(
             [
@@ -309,40 +323,29 @@ class ExtractedTableTools(BaseToolSpec):
             "row replaces, before giving any total."
         ]
 
+    async def _noted(
+        self, entry: ExtractedTableEntry, columns: list[str], rows: list[Row], counted: list[Row]
+    ) -> list[str]:
+        """What the figures cannot vouch for. Documents read only in part are shown to the user as a notice too."""
+        return [
+            *await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted),
+            *await PartlyReadDocuments.noted(self.context, self._run_context(), entry, columns, rows, counted),
+        ]
+
     @staticmethod
     def _notes(entry: ExtractedTableEntry, columns: list[str], rows: list[Row]) -> list[str]:
-        """What the figures cannot vouch for, which the answer must pass on. The Match and File columns are found in
-        the language the table was written in, which a turn in another language would not find."""
+        """What the answer must pass on. The Match column is found in the language the table was written in, which a
+        turn in another language would not find."""
         t = AgentLocaleHandler(entry.locale)
         notes = []
         if entry.sample:
             notes.append("This table holds only a sample of the selection; its figures are not the selection's.")
-        unsure = ExtractedTableTools._rows_with(
-            columns,
-            rows,
-            t("agent.record_extraction.table.match"),
-            "equals",
-            t("agent.record_extraction.table.match_unsure"),
-        )
+        match = t("agent.record_extraction.table.match")
+        marked = TableCondition(column=match, operator="equals", value=t("agent.record_extraction.table.match_unsure"))
+        unsure = len(TableAggregation.matching(columns, rows, [marked])) if match in columns else 0
         if unsure:
             notes.append(f"{unsure} of the counted rows are marked unsure: they may not meet the user's condition.")
-        partly = ExtractedTableTools._rows_with(
-            columns,
-            rows,
-            t("agent.record_extraction.table.filename"),
-            "contains",
-            t("agent.record_extraction.table.partly_read"),
-        )
-        if partly:
-            notes.append(f"{partly} of the counted rows come from documents read only in part: rows may be missing.")
         return notes
-
-    @staticmethod
-    def _rows_with(columns: list[str], rows: list[Row], column: str, operator: TableOperator, value: str) -> int:
-        if column not in columns:
-            return 0
-        condition = TableCondition(column=column, operator=operator, value=value)
-        return len(TableAggregation.matching(columns, rows, [condition]))
 
     def _thread(self) -> ThreadContext:
         run_context, topic = self.context.run_context, self.context.topic
