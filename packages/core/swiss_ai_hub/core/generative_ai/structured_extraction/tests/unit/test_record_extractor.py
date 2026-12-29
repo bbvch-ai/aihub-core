@@ -301,6 +301,27 @@ def test_an_amount_the_document_does_not_print_is_left_empty(
     assert no_total in rendered
 
 
+@pytest.mark.parametrize(
+    ("locale", "only_one_amount"),
+    [
+        ("en", "180.00 after discount"),
+        ("de", "180.00 nach Rabatt"),
+        ("fr", "180.00 après remise"),
+        ("it", "180.00 dopo lo sconto"),
+    ],
+)
+def test_the_only_amount_of_a_discounted_line_is_told_apart_by_its_unit_price(
+    locale: str, only_one_amount: str
+) -> None:
+    """An hourly invoice prints hours, rate, discount and one amount, which the model filled in as the amount before
+    discount in one reading and as the amount after it in the next."""
+    prompt = RichPromptTemplate(LocaleHandler(locale)("lib.prompt.structured_extraction.extraction_prompt"))
+
+    rendered = prompt.format(fields=[], field_names="", text="", position=1, total=1, opening="")
+
+    assert only_one_amount in rendered
+
+
 @pytest.mark.asyncio
 async def test_empty_document_makes_no_model_call() -> None:
     llm = _reading_llm()
