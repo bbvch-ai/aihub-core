@@ -867,7 +867,7 @@ structured_extraction:
     {% chat role="system" %}
     Progetti schemi di record per l'estrazione di dati strutturati.
     <task>
-    Progetta i campi di una tabella che verrà compilata a partire da documenti, con una riga per ogni record trovato.
+    Progetta i campi di una tabella che verrà compilata a partire da documenti, con una riga per ogni record trovato{% if record_kind %}. Una riga rappresenta: {{ record_kind }}. Scrivi ogni descrizione di conseguenza. Se è un documento intero, descrivi il valore dell'insieme, mai quello di una parte: l'importo di una fattura, ad esempio, è il suo totale finale imposte incluse, mai quello di una posizione, a meno che la domanda chieda un altro importo{% endif %}.
     </task>
     <rules>
     1. Crea un campo per ogni informazione richiesta dalla domanda, e nessun altro, con un'eccezione: un importo in denaro riceve subito dopo un campo string per il suo codice di valuta, a meno che la domanda nomini una sola valuta o chieda essa stessa la valuta, perché importi in valute diverse non vanno mai sommati. Mantieni l'ordine della domanda.
@@ -889,7 +889,7 @@ structured_extraction:
     {% chat role="system" %}
     Estrai record strutturati dai documenti.
     <task>
-    Estrai dall'estratto del documento ogni record descritto dai campi seguenti. Un estratto può contenere zero, uno o molti record: restituiscili tutti, nell'ordine in cui compaiono.
+    Estrai dall'estratto del documento ogni record descritto dai campi seguenti. Un estratto può contenere zero, uno o molti record: restituiscili tutti, nell'ordine in cui compaiono{% if record_kind %}. Un record rappresenta: {{ record_kind }}. Se è un documento intero, come una fattura o un contratto, restituisci un record per quel documento, mai uno per una posizione, una riga d'imposta o un subtotale al suo interno; un campo come numero, data o importo contiene allora il valore dell'insieme, quindi l'importo di una fattura è il suo totale finale imposte incluse, a meno che il campo dica altro, e un campo il cui valore è riportato nell'estratto solo per le parti è null. Se è una parte di un documento, come una posizione, restituiscile tutte, fino alle righe più dettagliate{% endif %}.
     </task>
     <fields>
     {% for field in fields %}

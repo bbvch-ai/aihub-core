@@ -37,6 +37,7 @@ class UnderstoodRequest:
             *([t(f"{_MESSAGES}.understood_profile_columns", columns=profile_columns)] if profile_columns else []),
             *ProfileBoundary.lines(reading, t),
             *ExtractionRequestParts.of(reading, t, searches).lines(t),
+            *([t(f"{_MESSAGES}.understood_record_kind", kind=reading.record_kind)] if reading.record_kind else []),
         ]
         if searches:
             lines.append(t(f"{_MESSAGES}.searched"))

@@ -196,7 +196,7 @@ Teilen, sodass sich ein falsch gelesener Teil zeigt, bevor ein Dokument gelesen 
 | **Ablageort**              | Die zu lesenden Ordner oder Dateien. Der Hinweis nennt die grössten Ordner des Bereichs mit ihrer Anzahl.                                                                                                                                                                                                | Alle Dokumente |
 | **Dokumentbedingung**      | Welche Dokumente zählen, etwa *von Acme* oder *nur unterschriebene Fassungen*, gefolgt vom Zeitraum, auf den sie datiert sind, etwa *datiert zwischen dem 2026-01-01 und dem 2026-03-31*; am Anfang jedes Dokuments geprüft. *Jedes Dokument*, gewählt oder geschrieben, lässt auch den Zeitraum fallen. | Jedes Dokument |
 | **Filterbedingung**        | Welche Datensätze die Tabelle behält, etwa *nur Hardware-Positionen* oder die Zeilen eines Lieferanten auf einem Kontoauszug.                                                                                                                                                                            | Jede Zeile     |
-| **Zu extrahierende Werte** | Die Spalten der Tabelle; sie entscheiden, was eine Zeile ist: Rechnungsnummer und Total ergeben eine Zeile pro Rechnung.                                                                                                                                                                                 | —              |
+| **Zu extrahierende Werte** | Die Spalten der Tabelle. [Wofür eine Zeile steht](#wofur-eine-zeile-steht), ergibt sich aus der Anfrage; was Sie hier schreiben, wird neu gelesen und kann es ändern.                                                                                                                                    | —              |
 
 Mit eingeschaltetem **Discovery-Modus** folgen zwei weitere Teile: **Exakte Stichwörter**, Wörter, die die gesuchten
 Dokumente wörtlich enthalten (der Name eines Lieferanten, eine Rechnungsnummer), und **Semantische Stichwörter**, wovon
@@ -256,6 +256,13 @@ passen, wie die Anfrage gelesen wurde und wie sich die passenden Dokumente nach 
 aufteilen, gezählt über alle, sodass sich die Anfrage eingrenzen lässt. Mit eingeschaltetem **Anfrage vor dem Lesen
 bestätigen** zeigt die Antwort stattdessen eine Stichprobe und listet die Ordner und Jahre der ersten 1000 Dokumente
 nach Pfad ohne Anzahlen auf, da der Rest nicht angesehen wurde.
+
+### Wofür eine Zeile steht
+
+Das entscheidet die Anfrage, nicht die Spalten allein: *«Nummer, Datum und Betrag aller Rechnungen»* ergibt eine Zeile
+pro Rechnung mit ihrem Endbetrag inklusive Steuer, und *«alle Positionen der Rechnung 4711»* eine Zeile pro Position.
+Die Antwort nennt es unter **Anfrage, wie verstanden** als *Eine Zeile pro*. Ist etwas anderes gemeint, sagen Sie es in
+der Anfrage, zum Beispiel *«eine Zeile pro Position»*.
 
 ### Discovery-Modus
 

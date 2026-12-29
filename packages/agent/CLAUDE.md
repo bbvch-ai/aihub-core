@@ -531,6 +531,10 @@ the model:
     `WholeScopeRequest.read` (agent and `extract_records`) and again after a form answer (`confirm_request_step`,
     `ExtractionCallReading.answered`). Profile columns come first, a request only adds;
     `UnderstoodRequest.text(..., profile_columns)` names them on their own line.
+  - **One row is what the request asks for.** The reading fills `record_kind` ("invoice", "invoice line item"; null when
+    open), because `fields` alone ("number, date and amount") does not say it. It travels on `ExtractRecordsEvent` and
+    on `RecordSchema`, words both the schema and the extraction prompt, and `UnderstoodRequest` shows it as *One row
+    per*. ADR `2026_12_29_one_row_is_what_the_request_asks_for`.
   - **Instruction section reads one type** (#573 step 7). `ProfileInstructionConfig` (KEA folder; field `instruction`,
     on by default) holds the prompt, one `document_type` (core `DocumentTypeSelect`, required; the Admin UI lists only
     the types `POST /knowledge/document-types` counts in the form's collections) and `columns`. The KEA validator

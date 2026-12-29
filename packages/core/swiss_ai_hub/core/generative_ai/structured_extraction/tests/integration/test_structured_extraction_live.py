@@ -52,6 +52,26 @@ Customer: Acme Engineering GmbH
 Total: 2993.40 CHF. Payable within 30 days.
 """
 
+_INVOICE_WITH_TAX = """# Rechnung 04916522
+
+Helvetic IT Supplies AG, Bahnhofstrasse 10, 8001 Zürich
+Datum: 03.12.2026
+Leistungen November 2026
+
+| Datum | Beschreibung | Stunden | Ansatz | Betrag CHF |
+|-------|--------------|---------|--------|------------|
+| | Dienstleistungen IT Allgemeinheit | | | 1380.00 |
+| 16.11.2026 | Firewall Regeln angepasst | 2.00 | 184.00 | 368.00 |
+| 18.11.2026 | Backup geprüft | 1.50 | 184.00 | 276.00 |
+| 23.11.2026 | Server aktualisiert | 4.00 | 184.00 | 736.00 |
+| | Dienstleistungen Standort VN | | | 625.85 |
+| 30.11.2026 | Monitoring Pauschale | 1.00 | 625.85 | 625.85 |
+
+| Total exkl. MWST | 2005.85 |
+| MWST 8.1 % | 162.45 |
+| Rechnungsbetrag | 2168.30 |
+"""
+
 _LINE_SCHEMA = RecordSchema(
     fields=[
         RecordField(name="position", type="integer", description="Position number of the invoice line"),
@@ -587,3 +607,49 @@ async def test_schema_consistency_report(model_name: str) -> None:
     for signature, count in outcomes.most_common():
         print(f"  {count}x {signature}")
     assert outcomes.total() == _CONSISTENCY_RUNS
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["text-generation/gemma-4-31B-it", "text-generation/Kimi-K2.6"])
+@pytest.mark.parametrize(
+    ("locale", "columns", "kind"),
+    [
+        ("de", "Nummer, Datum und Betrag", "Rechnung"),
+        ("en", "number, date and amount", "invoice"),
+        ("fr", "numéro, date et montant", "facture"),
+        ("it", "numero, data e importo", "fattura"),
+    ],
+)
+async def test_general_columns_give_one_row_per_invoice_with_its_total(
+    model: str, locale: str, columns: str, kind: str
+) -> None:
+    """General column names fit line items as well, so only the kind of record keeps the invoice in one row."""
+    llm_config, t = LLMConfig(model_name=model), LocaleHandler(locale)
+    llm, _ = llm_config.to_llama_index()
+    schema = await RecordSchemaBuilder.build(columns, llm, t, record_kind=kind)
+    result = await RecordExtractor.extract(schema, _document(_INVOICE_WITH_TAX), llm, llm_config, t)
+
+    amounts = [value for record in result.records for value in record.values.values() if isinstance(value, float | int)]
+    assert len(result.records) == 1
+    assert amounts == [2168.30]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["text-generation/gemma-4-31B-it", "text-generation/Kimi-K2.6"])
+@pytest.mark.parametrize(
+    ("locale", "columns", "kind"),
+    [
+        ("de", "Beschreibung und Betrag", "Rechnungsposition"),
+        ("en", "description and amount", "invoice line item"),
+        ("fr", "description et montant", "ligne de facture"),
+        ("it", "descrizione e importo", "posizione di fattura"),
+    ],
+)
+async def test_line_items_keep_every_detailed_line(model: str, locale: str, columns: str, kind: str) -> None:
+    llm_config, t = LLMConfig(model_name=model), LocaleHandler(locale)
+    llm, _ = llm_config.to_llama_index()
+    schema = await RecordSchemaBuilder.build(columns, llm, t, record_kind=kind)
+    result = await RecordExtractor.extract(schema, _document(_INVOICE_WITH_TAX), llm, llm_config, t)
+
+    amounts = [value for record in result.records for value in record.values.values() if isinstance(value, float | int)]
+    assert {368.00, 276.00, 736.00, 625.85} <= set(amounts)

@@ -51,6 +51,14 @@ class ExtractionRequestPlainAnswer(BaseModel):
             "calculation over the records."
         ),
     ]
+    record_kind: Annotated[
+        str | None,
+        Field(
+            description="What one row of the table stands for, as a singular noun in the user's words: 'invoice' for "
+            "'number, date and amount of all invoices', 'invoice line item' for 'every position of the invoices'. Null "
+            "when neither the request nor the columns say."
+        ),
+    ] = None
     document_condition: Annotated[
         str | None,
         Field(

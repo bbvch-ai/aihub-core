@@ -7556,6 +7556,12 @@ export type ExtractRecordsEvent = {
    */
   fields: string;
   /**
+   * Record Kind
+   *
+   * What one row stands for, e.g. 'invoice' or 'invoice line item'; none when it is left open.
+   */
+  record_kind?: string | null;
+  /**
    * Instructions
    *
    * Which records to keep, e.g. 'only hardware'; never turned into a column.
@@ -27830,6 +27836,12 @@ export type ExtractRecordsEventWritable = {
    * What each row holds, in the user's words, e.g. 'date, item, amount'.
    */
   fields: string;
+  /**
+   * Record Kind
+   *
+   * What one row stands for, e.g. 'invoice' or 'invoice line item'; none when it is left open.
+   */
+  record_kind?: string | null;
   /**
    * Instructions
    *

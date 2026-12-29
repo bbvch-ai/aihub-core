@@ -153,7 +153,7 @@ class ExtractionPlanner:
     ) -> RecordSchema:
         await asyncio.to_thread(config.extraction_llm().get_model_info)
         async with config.llm.cost_reporting_llm(displayer, user=user) as llm:
-            return await RecordSchemaBuilder.build(request.fields, llm, t)
+            return await RecordSchemaBuilder.build(request.fields, llm, t, record_kind=request.record_kind)
 
     @staticmethod
     async def _whole(

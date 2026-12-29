@@ -2,6 +2,7 @@ from collections import Counter
 from typing import Annotated, Any, ClassVar, Self
 
 from pydantic import BaseModel, Field, create_model
+from pydantic.json_schema import SkipJsonSchema
 from swiss_ai_hub.jambo import SchemaConverter
 
 from swiss_ai_hub.core.generative_ai.structured_extraction.document_match import DocumentMatch
@@ -19,6 +20,13 @@ class RecordSchema(BaseModel):
     """
 
     fields: Annotated[list[RecordField], Field(description="Fields every extracted record has, in display order")]
+    record_kind: Annotated[
+        SkipJsonSchema[str | None],
+        Field(
+            description="What one record stands for, e.g. 'invoice' or 'invoice line item'; None when the request "
+            "leaves it open. Set by code, left out of the schema a model designs."
+        ),
+    ] = None
 
     MATCH_FIELD: ClassVar[str] = "record_match"
     MATCH_UNSURE: ClassVar[str] = "unsure"
