@@ -683,6 +683,21 @@ class TestWrittenAnswer:
         ask_again.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_the_answer_goes_on_with_the_users_question_and_not_with_the_reminder(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Follow-up questions and the stop event took the reminder for the user's last message, and carried the tool
+        results as assistant turns."""
+        asked = [Message.from_string(role="user", content="Do they match?")]
+        reminded = [*asked, Message.from_string(role="user", content="Your last reply had no text.")]
+        first = self._answer("").model_copy(update={"input_messages": asked})
+        second = self._answer("All match.").model_copy(update={"input_messages": reminded})
+
+        answer, _ = await self._written(monkeypatch, first, second, _Context())
+
+        assert answer.input_messages == asked
+
+    @pytest.mark.asyncio
     async def test_a_second_answer_without_text_fails_the_run(self, monkeypatch: pytest.MonkeyPatch):
         with pytest.raises(EmptyAnswerError):
             await self._written(monkeypatch, self._answer(""), self._answer(""), _Context())

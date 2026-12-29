@@ -1,8 +1,8 @@
 import re
 import unicodedata
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 RecordFieldType = Literal["string", "number", "integer", "boolean"]
 RecordFieldMeaning = Literal["plain", "defined", "evident", "undefined"]
@@ -33,6 +33,13 @@ class RecordField(BaseModel):
     def printed_only(self) -> bool:
         """What the document does not print would be the model's guess: nothing it was given tells the kinds apart."""
         return self.meaning == "undefined"
+
+    @model_validator(mode="after")
+    def read_as_printed(self) -> Self:
+        """A yes or no is never printed as such, so a boolean could only be guessed; as text it is what stands there."""
+        if self.printed_only and self.type == "boolean":
+            self.type = "string"
+        return self
 
     @field_validator("name")
     @classmethod

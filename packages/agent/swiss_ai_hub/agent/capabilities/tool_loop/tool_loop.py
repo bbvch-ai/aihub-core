@@ -695,14 +695,15 @@ class ToolLoop(Capability):
         """The loop's answer, asked for once more when it has no text.
 
         Kimi K2.6 now and then ends its turn with nothing right after attaching its result files, and the user got
-        the files without a word about them. JSON has its own correction (`StructuredAnswer`)."""
+        the files without a word about them. JSON has its own correction (`StructuredAnswer`). The answer goes on with
+        the prompt it was first asked with, since the second one words the reminder as the user's."""
         answer = finished.answer
         if ToolLoop._has_text(answer) or await RequestedResponseSchema.of(run_context, blueprint):
             return answer
         answer = await ToolLoop.ask_again(answer, conversation, displayer, t, user)
         if not ToolLoop._has_text(answer):
             raise EmptyAnswerError(f"{answer.chat_model_name} stopped ({answer.finish_reason}) twice without text.")
-        return answer
+        return answer.model_copy(update={"input_messages": finished.answer.input_messages})
 
     @staticmethod
     def _has_text(answer: LLMEvent) -> bool:

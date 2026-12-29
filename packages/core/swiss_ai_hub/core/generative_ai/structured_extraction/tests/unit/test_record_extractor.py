@@ -197,7 +197,9 @@ async def test_all_null_records_are_dropped() -> None:
     ("meaning", "text", "expected"),
     [
         ("undefined", "Position 1: Hosting", None),
+        ("undefined", "Subscription plans, see page 2. Position 1: Hosting", None),
         ("undefined", "Position 1: Hosting, type SUBSCRIPTION\nplan", "Subscription plan"),
+        ("undefined", "| 1 | Hosting | **Subscription plan** |", "Subscription plan"),
         ("defined", "Position 1: Hosting", "Subscription plan"),
         ("evident", "Position 1: Hosting", "Subscription plan"),
         ("plain", "Position 1: Hosting", "Subscription plan"),
@@ -218,6 +220,37 @@ async def test_a_value_nobody_defined_is_kept_only_where_the_document_prints_it(
     result = await RecordExtractor.extract(schema, _document(text), llm, _llm_config(), LocaleHandler("en"))
 
     assert [record.values for record in result.records] == [{"position": 1, "amount": 10.0, "kind": expected}]
+
+
+@pytest.mark.asyncio
+async def test_a_row_with_nothing_but_an_emptied_guess_is_still_a_row() -> None:
+    """Dropped, an invoice asked only for its kind read as a document without any invoice."""
+    schema = RecordSchema(fields=[RecordField(name="kind", type="string", description="Kind", meaning="undefined")])
+    llm = Mock()
+    llm.astructured_predict = AsyncMock(
+        side_effect=lambda model, _prompt, **_kwargs: model(records=[{"kind": "order"}, {"kind": None}])
+    )
+
+    result = await RecordExtractor.extract(schema, _document("Hosting"), llm, _llm_config(), LocaleHandler("en"))
+
+    assert [record.values for record in result.records] == [{"kind": None}]
+
+
+@pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+def test_only_a_value_nobody_defined_is_asked_for_in_the_documents_own_word(locale: str) -> None:
+    """Asked in English about a German invoice, the model answered "subscription" where "Abonnement" is printed, and
+    the value was emptied."""
+    prompt = RichPromptTemplate(LocaleHandler(locale)("lib.prompt.structured_extraction.extraction_prompt"))
+    fields = [
+        RecordField(name="kind", type="string", description="Kind.", meaning="undefined"),
+        RecordField(name="unit", type="string", description="Unit.", meaning="evident"),
+    ]
+
+    rendered = prompt.format(fields=fields, field_names="kind, unit", text="", position=1, total=1, opening="")
+
+    lines = [line for line in rendered.splitlines() if line.strip().startswith("<field name")]
+    assert "4711" in lines[0]
+    assert lines[1].strip() == '<field name="unit" type="string">Unit.</field>'
 
 
 @pytest.mark.asyncio

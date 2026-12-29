@@ -893,7 +893,7 @@ structured_extraction:
     </task>
     <fields>
     {% for field in fields %}
-    <field name="{{ field.name }}" type="{{ field.type }}">{{ field.description }}</field>
+    <field name="{{ field.name }}" type="{{ field.type }}">{{ field.description }}{% if field.printed_only %} Copy the word the document itself prints as the kind of this record, in the document's language, even where the request words the kinds differently; null when it prints none for this record. The name of a number, as in "Order No. 4711", is no kind.{% endif %}</field>
     {% endfor %}
     </fields>
     {% if instructions %}

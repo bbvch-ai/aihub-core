@@ -894,7 +894,7 @@ structured_extraction:
     </task>
     <fields>
     {% for field in fields %}
-    <field name="{{ field.name }}" type="{{ field.type }}">{{ field.description }}</field>
+    <field name="{{ field.name }}" type="{{ field.type }}">{{ field.description }}{% if field.printed_only %} Copia la parola che il documento stesso stampa come tipo di questo record, nella lingua del documento, anche se la domanda chiama i tipi in altro modo; null se non ne stampa alcuno per questo record. Il nome di un numero, come in "Ordine n. 4711", non è un tipo.{% endif %}</field>
     {% endfor %}
     </fields>
     {% if instructions %}

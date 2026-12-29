@@ -10,6 +10,7 @@ from pydantic import BaseModel, ValidationError
 
 from swiss_ai_hub.core.generative_ai.structured_extraction.document_match import DocumentMatch
 from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record import RecordValue
+from swiss_ai_hub.core.generative_ai.structured_extraction.printed_text import PrintedText
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_merger import RecordMerger
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema import RecordSchema
 from swiss_ai_hub.core.generative_ai.structured_extraction.text_windows import (
@@ -57,7 +58,7 @@ class ExtractionWindowCall:
         self.limiter = limiter
         self.token_counter = token_counter
         self.printed_only_names = printed_only_names
-        self.printed_text = self._comparable(" ".join(windows)) if printed_only_names else ""
+        self.printed_text = PrintedText("\n".join(windows) if printed_only_names else "")
         self.cut_off_tokens: int | None = None
 
     async def records(self, position: int) -> Records | ValueError:
@@ -174,9 +175,10 @@ class ExtractionWindowCall:
         }
 
     def _kept(self, records: list[BaseModel]) -> Records:
-        dumped = [self._without_guesses(record.model_dump()) for record in records]
+        """Rows are dropped on the model's own answer: one left with nothing but an emptied guess is still a row."""
+        dumped = [record.model_dump() for record in records]
         return [
-            record
+            self._without_guesses(record)
             for record in dumped
             if any(value is not None for name, value in record.items() if name != RecordSchema.MATCH_FIELD)
         ]
@@ -193,8 +195,4 @@ class ExtractionWindowCall:
         }
 
     def _unprinted(self, value: RecordValue) -> bool:
-        return isinstance(value, str) and self._comparable(value) not in self.printed_text
-
-    @staticmethod
-    def _comparable(text: str) -> str:
-        return " ".join(text.split()).casefold()
+        return isinstance(value, str) and not self.printed_text.has(value)

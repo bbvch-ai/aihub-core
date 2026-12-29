@@ -853,8 +853,10 @@ read no agent configuration:
   without a schema there is nothing to extract.
   Documents are read with the field descriptions alone, so the prompt repeats there what the request says about a value,
   and sets no default of its own: "after discount" as a default turned unit prices into line totals. A field whose
-  `meaning` is `undefined` (values only a contract tells apart, and the request does not define) keeps only values the
-  document prints: `ExtractionWindowCall` empties the others, because the model fills them in even when told not to.
+  `meaning` is `undefined` (values only a contract tells apart, and the request does not define) is asked for in the
+  document's own word and keeps only values the document prints: `ExtractionWindowCall` empties the others, because the
+  model fills them in even when told not to. `PrintedText` decides what is printed, as whole words and without a word
+  that only names a number ("Order No. 4711").
 - **`RecordExtractor.extract(schema, document, llm, llm_config, t, instructions=None, *, limiter=None, max_windows=None, row_terms=None, document_condition=None)`**
   returns a `DocumentExtractionResult` whose records carry `RecordProvenance`. `instructions` is the filter ("only
   hardware"); filters never become fields. The document must be loaded whole. Windows run side by side under the
