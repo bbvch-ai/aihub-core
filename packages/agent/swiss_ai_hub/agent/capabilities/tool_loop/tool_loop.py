@@ -695,8 +695,9 @@ class ToolLoop(Capability):
         """The loop's answer, asked for once more when it has no text.
 
         Kimi K2.6 now and then ends its turn with nothing right after attaching its result files, and the user got
-        the files without a word about them. JSON has its own correction (`StructuredAnswer`). The answer goes on with
-        the prompt it was first asked with, since the second one words the reminder as the user's."""
+        the files without a word about them. JSON has its own correction (`StructuredAnswer`). An answer
+        that reached the output limit without text spent it on thinking, which is off the second time. The answer goes
+        on with the prompt it was first asked with, since the second one words the reminder as the user's."""
         answer = finished.answer
         if ToolLoop._has_text(answer) or await RequestedResponseSchema.of(run_context, blueprint):
             return answer

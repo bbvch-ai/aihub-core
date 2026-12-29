@@ -683,6 +683,17 @@ class TestWrittenAnswer:
         ask_again.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_an_answer_whose_thinking_reached_the_output_limit_is_asked_for_once_more(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        first = self._answer("").model_copy(update={"finish_reason": "length"})
+
+        answer, ask_again = await self._written(monkeypatch, first, self._answer("All match."), _Context())
+
+        assert answer.output_messages[-1].content == "All match."
+        ask_again.assert_awaited_once()
+
+    @pytest.mark.asyncio
     async def test_the_answer_goes_on_with_the_users_question_and_not_with_the_reminder(
         self, monkeypatch: pytest.MonkeyPatch
     ):
