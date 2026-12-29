@@ -102,11 +102,12 @@ class KnowledgeDocumentCopyTools(BaseToolSpec):
     async def _select(
         scope: KnowledgeDocumentRunScope, document_ids: list[str], path_glob: str | None, collection: str | None
     ) -> KnowledgeDocumentSelectionResult:
-        if collection and not scope.pairs_in(collection):
+        collections = scope.pairs_in(collection)
+        if collection and not collections:
             raise LookupError(KnowledgeDocumentToolOutput.unknown_collection(scope, collection))
-        criteria = KnowledgeDocumentCriteria(document_ids=document_ids, path_glob=path_glob, collection=collection)
+        criteria = KnowledgeDocumentCriteria(document_ids=document_ids, path_glob=path_glob)
         selected = await KnowledgeDocumentSelector.resolve(
-            scope.pairs(),
+            collections,
             KnowledgeDocumentSelection(any_of=[criteria]),
             MAX_DOCUMENTS,
             scope.restricting_glob,

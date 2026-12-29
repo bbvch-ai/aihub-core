@@ -48,6 +48,7 @@ from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
 THREAD = "65f1c0ffee00000000000001"
 COPIES = f"conversations/{THREAD}/copies"
 FINANCE = BucketNamespacePair(bucket_name="finance-db", namespace_name="reports")
+LEGAL = BucketNamespacePair(bucket_name="legal-db", namespace_name="contracts")
 SALES = "2026/sales.xlsx"
 CONTRACT = "contracts/acme.pdf"
 
@@ -154,8 +155,9 @@ def knowledge() -> Any:
     stub.sizes = {}
     stub.glob = None
 
-    async def list_documents(*_: object) -> KnowledgeDocumentListing:
-        return KnowledgeDocumentListing.from_summaries([_summary(path) for path in stub.paths])
+    async def list_documents(collections: list[BucketNamespacePair], *_: object) -> KnowledgeDocumentListing:
+        listed = [_summary(path) for path in stub.paths] if FINANCE in collections else []
+        return KnowledgeDocumentListing.from_summaries(listed)
 
     async def find(document: KnowledgeDocumentSummary) -> KnowledgeDocumentOriginal | None:
         content = stub.originals.get(document.path)
@@ -175,7 +177,8 @@ def knowledge() -> Any:
     async def scope(_: object) -> KnowledgeDocumentRunScope:
         return KnowledgeDocumentRunScope(
             collections=[
-                KnowledgeDocumentCollection(identifier="finance/reports", collection=FINANCE, label="Reports")
+                KnowledgeDocumentCollection(identifier="finance/reports", collection=FINANCE, label="Reports"),
+                KnowledgeDocumentCollection(identifier="legal/contracts", collection=LEGAL, label="Legal"),
             ],
             restricting_glob=stub.glob,
         )
@@ -246,6 +249,15 @@ async def test_a_call_naming_nothing_or_an_unknown_collection_fails(sandbox: Fak
         await _tools().copy_knowledge_documents()
     with pytest.raises(LookupError, match="No collection 'hr/people'"):
         await _tools().copy_knowledge_documents(path_glob="**", collection="hr/people")
+
+
+@pytest.mark.asyncio
+async def test_a_named_collection_is_the_only_one_copied_from(sandbox: FakeSandbox, knowledge: MagicMock) -> None:
+    result = await _tools().copy_knowledge_documents(path_glob="**", collection="finance/reports")
+
+    assert result.startswith("2 files are in the code sandbox.")
+    with pytest.raises(LookupError, match="Nothing to copy"):
+        await _tools().copy_knowledge_documents(path_glob="**", collection="legal/contracts")
 
 
 @pytest.mark.asyncio
