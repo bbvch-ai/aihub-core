@@ -3,13 +3,14 @@ import re
 import unicodedata
 from typing import Annotated
 
-_TAG = re.compile(r"<[^<>]{0,200}>")
+_TAG = re.compile(r"<(?:/?[a-zA-Z]|!)[^<>]{0,200}>")
 _HYPHENATED_LINE_BREAK = re.compile(r"(?<=\w)-[ \t]*\n[ \t]*(?=[^\W\d])")
 _DASHES = re.compile(r"[\u2010-\u2015]")
 _NUMBER_MARK = r"(?:(?:no|nr|number|nummer|numéro|numero)\b|n°|n(?=\.))"
 _WORD = r"[^\W\d]++"
 _THEN_A_NUMBER = r"(?=[\s:|]*[\w/-]*\d)"
-_REFERENCE = r"(?=[\w/-]*\d)[\w/-]{4,}+(?![.,'’]\d|\s*(?:chf|eur|usd|gbp|fr\b|€|\$|£))"
+_ISO_DATE = r"\d{4}-\d{2}-\d{2}\b"
+_REFERENCE = rf"(?!{_ISO_DATE})(?=[\w/-]*\d)[\w/-]{{4,}}+(?![.,'’]\d|\s*(?:chf|eur|usd|gbp|fr\b|€|\$|£))"
 _REFERENCE_NUMBERS = re.compile(
     rf"\b{_NUMBER_MARK}\.?\s+(?:(?:de |d'|di |of ){_WORD}|{_WORD}{_THEN_A_NUMBER})"
     rf"|\b{_WORD}\s+(?:no\.|nr\.|number\b|nummer\b|numéro\b|numero\b|n°|(?:no|nr|n\.){_THEN_A_NUMBER})"

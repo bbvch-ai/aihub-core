@@ -28,6 +28,9 @@ pytestmark = pytest.mark.unit
         ("Abonnement: 3 Monate", "Abonnement"),
         ("| Nr. | Abonnement |", "Abonnement"),
         ("C++ (Support)", "C++"),
+        ("Abonnement: 2026-01-01 - 2026-12-31", "Abonnement"),
+        ("Rabatt < 5 %, Abonnement Hosting > 100 CHF", "Abonnement"),
+        ("Total <100 | Abonnement | >50", "Abonnement"),
     ],
 )
 def test_a_word_is_found_as_a_reader_sees_it(text: str, value: str) -> None:
@@ -41,6 +44,9 @@ def test_a_word_is_found_as_a_reader_sees_it(text: str, value: str) -> None:
         ("Auftragsnummer 4711", "Auftrag"),
         ("Order No. 88213", "order"),
         ("Your order: 4711", "Order"),
+        ("Order: 2026-0815", "Order"),
+        ("<!-- order --> Hosting", "order"),
+        ('<img alt="order">Hosting', "order"),
         ("Auftrag: AB-2026/17 vom 3. Mai", "Auftrag"),
         ("| Order number | 4711 |", "order"),
         ("Auftrag Nr. 4711", "Auftrag"),
