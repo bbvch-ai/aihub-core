@@ -25,6 +25,8 @@ _CENTURIES_OF_DOCUMENTS = ("19", "20")
 _ROUND_DECIMALS = 50
 # Longer than any single date is written, so prose in a cell is never searched for one.
 _DATE_CHARACTERS = 40
+# Checked before the mark is taken off: the pattern takes seconds on a cell of many thousand spaces.
+_FOOTNOTE_CHARACTERS = 5
 _CELLS_SHOWN = 5
 
 
@@ -36,7 +38,10 @@ class TableDate:
         """The days the cell's date or period covers; "Hosting January 2025" is text and stays text, and a date that
         can be read two ways (03/04/2025) is never guessed at. A date written again in another way, "1. März 2025 /
         1er mars 2025", is that date; two different ones are none."""
-        text = _FOOTNOTE.sub("", cell.strip())
+        text = cell.strip()
+        if len(text) > _DATE_CHARACTERS + _FOOTNOTE_CHARACTERS:
+            return None
+        text = _FOOTNOTE.sub("", text)
         if len(text) > _DATE_CHARACTERS:
             return None
         held = TableDate._read_whole(text)

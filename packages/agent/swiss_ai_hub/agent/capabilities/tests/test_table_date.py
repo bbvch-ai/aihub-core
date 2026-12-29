@@ -1,3 +1,4 @@
+import time
 from datetime import date
 
 import pytest
@@ -114,3 +115,11 @@ def test_the_rows_left_out_are_counted_per_column_with_what_their_cells_hold():
         "1 row meeting the other conditions is left out: Until holds nothing there that is certain to compare "
         f'("{"x" * 39}…"). It may belong to the answer, so say in it that it is left out.',
     ]
+
+
+@pytest.mark.parametrize("cell", [f"1{' ' * 32_000}x", f"{'¹' * 32_000}x"], ids=["spaces", "marks"])
+def test_a_very_long_cell_is_turned_down_at_once(cell):
+    started = time.perf_counter()
+
+    assert TableDate.parse(cell) is None
+    assert time.perf_counter() - started < 0.5
