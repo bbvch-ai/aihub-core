@@ -108,9 +108,9 @@ class RecordExtractor:
         else:
             outcomes = await RecordExtractor._side_by_side(call, positions)
             result = RecordExtractor._result(provenance, positions, outcomes, len(windows))
-        return result.with_values(
-            VatRateCheck.apply(schema, [record.values for record in result.records], document.text)
-        )
+        # In a thread, because it reads the whole document and other extractions share the event loop.
+        values = [record.values for record in result.records]
+        return result.with_values(await asyncio.to_thread(VatRateCheck.apply, schema, values, document.text))
 
     @staticmethod
     async def _side_by_side(

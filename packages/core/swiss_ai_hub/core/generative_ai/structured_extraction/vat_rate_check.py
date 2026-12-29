@@ -1,3 +1,4 @@
+import bisect
 import csv
 import logging
 import re
@@ -12,10 +13,12 @@ logger = logging.getLogger(__name__)
 
 # Lookarounds rather than \b, so the column names of an export (`vat_rate`) match while "Steuerberatung" does not.
 _VAT = (
-    r"(?<![^\W_])(?:mwst|mwst\.?-?satz|\w*steuer|ust|vat|gst|tax|tva|taxe|iva|imposta)"
+    r"(?<![^\W_])(?:mwst|mwst\.?-?satz|[^\W\d_]{0,40}steuer|ust|vat|gst|tax|tva|taxe|iva|imposta)"
     r"(?:satz|satzes|betrag)?(?![^\W_])"
 )
-_DISCOUNT = r"(?<![^\W_])(?:\w*rabatt|skonto|nachlass|discount|rebate|remise|rabais|escompte|sconto)(?![^\W_])"
+_DISCOUNT = (
+    r"(?<![^\W_])(?:[^\W\d_]{0,40}rabatt|skonto|nachlass|discount|rebate|remise|rabais|escompte|sconto)(?![^\W_])"
+)
 _LABEL = re.compile(rf"(?P<vat>{_VAT})|(?P<discount>{_DISCOUNT})", re.IGNORECASE)
 _RATE_WORD = re.compile(r"(?<![^\W_])(?:satz|ansatz|rate|taux|aliquota)(?![^\W_])", re.IGNORECASE)
 _NUMBER = re.compile(r"(?<![\d.,'’])\d+(?:[.,]\d+)?(?![\d'’]|[.,]\d)")
@@ -116,18 +119,20 @@ class VatRateCheck:
     def _labelled_in_table(heading: str, rows: list[list[str]]) -> set[float]:
         labelled: set[float] = set()
         about_vat = VatRateCheck._names_vat(" ".join([heading, *rows[0]]))
-        titles: dict[int, str] = {}
+        vat_columns: set[int] = set()
+        discount_columns: set[int] = set()
         for row in rows:
+            beside = ""
             for column, cell in enumerate(row):
                 labelled |= VatRateCheck._labelled_in_line(cell)
                 if not re.search(r"\d", cell):
-                    titles[column] = f"{titles.get(column, '')} {cell}"
-                    continue
-                title = titles.get(column, "")
-                beside = next((text for text in reversed(row[:column]) if text), "")
-                is_vat_column = VatRateCheck._names_vat(title) or (about_vat and _RATE_WORD.search(title))
-                if is_vat_column or (not VatRateCheck._names_discount(title) and VatRateCheck._names_vat(beside)):
+                    if VatRateCheck._names_vat(cell) or (about_vat and _RATE_WORD.search(cell)):
+                        vat_columns.add(column)
+                    if VatRateCheck._names_discount(cell):
+                        discount_columns.add(column)
+                elif column in vat_columns or (column not in discount_columns and VatRateCheck._names_vat(beside)):
                     labelled.update(VatRateCheck._numbers(cell))
+                beside = cell or beside
         return labelled
 
     @staticmethod
@@ -145,13 +150,14 @@ class VatRateCheck:
 
     @staticmethod
     def _closest_label(line: str, number: re.Match[str], labels: list[re.Match[str]]) -> re.Match[str]:
-        before = [label for label in labels if label.end() <= number.start()]
-        after = [label for label in labels if label.start() >= number.end()]
-        if before and _ONLY_PUNCTUATION.fullmatch(line, before[-1].end(), number.start()):
-            return before[-1]
-        if after and _ONLY_PUNCTUATION.fullmatch(line, number.end(), after[0].start()):
-            return after[0]
-        return before[-1] if before else after[0]
+        following = bisect.bisect_left(labels, number.end(), key=lambda label: label.start())
+        before = labels[following - 1] if following else None
+        after = labels[following] if following < len(labels) else None
+        if before and _ONLY_PUNCTUATION.fullmatch(line, before.end(), number.start()):
+            return before
+        if after and _ONLY_PUNCTUATION.fullmatch(line, number.end(), after.start()):
+            return after
+        return before or labels[0]
 
     @staticmethod
     def _names_vat(text: str) -> bool:

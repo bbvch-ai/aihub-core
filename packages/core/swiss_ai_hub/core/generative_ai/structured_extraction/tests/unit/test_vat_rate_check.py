@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record import RecordValue
@@ -111,3 +113,23 @@ def test_the_given_records_are_not_changed() -> None:
 )
 def test_the_vat_rate_column_is_recognised_by_its_name(name: str, is_rate: bool) -> None:
     assert VatRateCheck.is_vat_rate(RecordField(name=name, type="number", description="d")) is is_rate
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "_" * 200_000,
+        "a_" * 100_000,
+        "a" * 200_000,
+        "| Hosting |\n" * 10_000 + "| 13.0 |\n" * 10_000,
+        "| x |" + " |" * 50_000 + " 1 |" * 25_000,
+        "MWST 8.1 % " * 20_000,
+    ],
+    ids=["underscores", "short words", "one long word", "text above numbers", "wide row", "many rates in a line"],
+)
+def test_the_time_stays_in_proportion_to_the_document(text: str) -> None:
+    started = time.perf_counter()
+
+    _rate(text, 13.0)
+
+    assert time.perf_counter() - started < 5
