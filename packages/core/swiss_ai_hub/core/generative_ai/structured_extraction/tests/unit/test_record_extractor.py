@@ -256,10 +256,10 @@ def test_only_a_value_nobody_defined_is_asked_for_in_the_documents_own_word(loca
 @pytest.mark.parametrize(
     ("locale", "nothing_fits", "the_rest"),
     [
-        ("en", "never the nearest one", "explained as the rest"),
-        ("de", "nie die nächstliegende", "als der Rest erklärt"),
-        ("fr", "jamais le plus proche", "expliqué comme le reste"),
-        ("it", "mai il più vicino", "spiegato come il resto"),
+        ("en", "belongs to none of the explained kinds", "explained as the rest"),
+        ("de", "zu keiner der erklärten Arten gehört", "als der Rest erklärt"),
+        ("fr", "à aucun des types expliqués", "expliqué comme le reste"),
+        ("it", "a nessuno dei tipi spiegati", "spiegato come il resto"),
     ],
 )
 def test_a_record_outside_every_explained_kind_is_left_empty(locale: str, nothing_fits: str, the_rest: str) -> None:
@@ -276,6 +276,29 @@ def test_a_record_outside_every_explained_kind_is_left_empty(locale: str, nothin
     assert nothing_fits in kind
     assert the_rest in kind
     assert nothing_fits not in item
+
+
+@pytest.mark.parametrize(
+    ("locale", "never_computed", "unit_price", "no_total"),
+    [
+        ("en", "Never work a value out", "With a quantity of one", "never the amount of a single line item"),
+        ("de", "Rechnen Sie nie einen Wert aus", "Bei Menge eins", "nie der Betrag einer einzelnen Position"),
+        ("fr", "Ne calculez jamais une valeur", "Avec une quantité de un", "jamais le montant d'une seule position"),
+        ("it", "Non calcolare mai un valore", "Con quantità uno", "mai l'importo di una singola voce"),
+    ],
+)
+def test_an_amount_the_document_does_not_print_is_left_empty(
+    locale: str, never_computed: str, unit_price: str, no_total: str
+) -> None:
+    """Invoices by the hour print no amount before discount: the model multiplied hours by rate and got it wrong, or
+    took the amount after discount, the rate or the invoice total instead."""
+    prompt = RichPromptTemplate(LocaleHandler(locale)("lib.prompt.structured_extraction.extraction_prompt"))
+
+    rendered = prompt.format(fields=[], field_names="", text="", position=1, total=1, opening="")
+
+    assert never_computed in rendered
+    assert unit_price in rendered
+    assert no_total in rendered
 
 
 @pytest.mark.asyncio

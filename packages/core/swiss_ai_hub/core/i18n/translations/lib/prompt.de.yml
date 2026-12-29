@@ -896,7 +896,7 @@ structured_extraction:
     </task>
     <fields>
     {% for field in fields %}
-    <field name="{{ field.name }}" type="{{ field.type }}">{{ field.description }}{% if field.printed_only %} Übernehmen Sie das Wort, das das Dokument selbst als Art dieses Datensatzes angibt, in der Sprache des Dokuments, auch wenn die Anfrage die Arten anders nennt; null, wenn es für diesen Datensatz keine angibt. Der Name einer Nummer wie in "Auftrag Nr. 4711" ist keine Art.{% elif field.meaning == "defined" %} Schreiben Sie den Namen der Art, zu deren Erklärung dieser Datensatz passt. Eine Art, die als der Rest erklärt ist, etwa mit "der Rest", "sonst" oder "alles andere", gilt für jeden Datensatz, zu dem die anderen Arten nicht passen. Ist keine Art der Rest, null für einen Datensatz, der zu keiner passt: nie die nächstliegende.{% endif %}</field>
+    <field name="{{ field.name }}" type="{{ field.type }}">{{ field.description }}{% if field.printed_only %} Übernehmen Sie das Wort, das das Dokument selbst als Art dieses Datensatzes angibt, in der Sprache des Dokuments, auch wenn die Anfrage die Arten anders nennt; null, wenn es für diesen Datensatz keine angibt. Der Name einer Nummer wie in "Auftrag Nr. 4711" ist keine Art.{% elif field.meaning == "defined" %} Null für einen Datensatz, der eindeutig zu keiner der erklärten Arten gehört, etwa ein Depot oder eine Rundungsdifferenz unter Dienstleistungen, ausser eine Art ist als der Rest erklärt.{% endif %}</field>
     {% endfor %}
     </fields>
     {% if instructions %}
@@ -911,7 +911,7 @@ structured_extraction:
     {% endif %}
     <rules>
     1. Jeder Datensatz hat jedes dieser Felder: {{ field_names }}. Setzen Sie ein Feld auf null, wenn der Ausschnitt es nicht angibt. Raten Sie niemals einen Wert.
-    2. Übernehmen Sie Werte so, wie sie im Dokument stehen, nur in den Typ des Feldes umgewandelt.
+    2. Übernehmen Sie Werte so, wie sie im Dokument stehen, nur in den Typ des Feldes umgewandelt. Rechnen Sie nie einen Wert aus: Ein Betrag, den das Dokument für diesen Datensatz nicht druckt, ist null, auch wenn er sich aus Menge und Einzelpreis oder aus einem anderen Betrag und einem Rabatt ergibt. Bei Menge eins ist der gedruckte Einzelpreis zugleich der Betrag vor Rabatt, bei jeder anderen Menge ist er kein Betrag des Datensatzes. Ein Betrag nach Rabatt ist nie der Betrag davor, und eine Zwischensumme, ein Übertrag oder ein Gesamtbetrag des Dokuments ist nie der Betrag einer einzelnen Position.
     3. Ein Wert, der für jeden Datensatz gilt, etwa eine Rechnungsnummer im Kopf, wird in jedem Datensatz wiederholt. Gibt der Ausschnitt einen solchen Wert nicht an, übernehmen Sie ihn aus dem Dokumentanfang, sofern dieser gezeigt wird.
     4. Geben Sie eine leere Liste zurück, wenn der Ausschnitt keinen passenden Datensatz enthält.
     5. Dies ist Ausschnitt {{ position }} von {{ total }} des Dokuments; er kann also mitten im Dokument beginnen oder enden. Extrahieren Sie nur Datensätze, deren Inhalt im Ausschnitt steht.

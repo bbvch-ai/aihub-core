@@ -9,7 +9,7 @@ Extrahieren Sie jeden Datensatz aus dem Dokumentausschnitt, den die folgenden Fe
 </fields>
 <rules>
 1. Jeder Datensatz hat jedes dieser Felder: position, amount. Setzen Sie ein Feld auf null, wenn der Ausschnitt es nicht angibt. Raten Sie niemals einen Wert.
-2. Übernehmen Sie Werte so, wie sie im Dokument stehen, nur in den Typ des Feldes umgewandelt.
+2. Übernehmen Sie Werte so, wie sie im Dokument stehen, nur in den Typ des Feldes umgewandelt. Rechnen Sie nie einen Wert aus: Ein Betrag, den das Dokument für diesen Datensatz nicht druckt, ist null, auch wenn er sich aus Menge und Einzelpreis oder aus einem anderen Betrag und einem Rabatt ergibt. Bei Menge eins ist der gedruckte Einzelpreis zugleich der Betrag vor Rabatt, bei jeder anderen Menge ist er kein Betrag des Datensatzes. Ein Betrag nach Rabatt ist nie der Betrag davor, und eine Zwischensumme, ein Übertrag oder ein Gesamtbetrag des Dokuments ist nie der Betrag einer einzelnen Position.
 3. Ein Wert, der für jeden Datensatz gilt, etwa eine Rechnungsnummer im Kopf, wird in jedem Datensatz wiederholt. Gibt der Ausschnitt einen solchen Wert nicht an, übernehmen Sie ihn aus dem Dokumentanfang, sofern dieser gezeigt wird.
 4. Geben Sie eine leere Liste zurück, wenn der Ausschnitt keinen passenden Datensatz enthält.
 5. Dies ist Ausschnitt 2 von 3 des Dokuments; er kann also mitten im Dokument beginnen oder enden. Extrahieren Sie nur Datensätze, deren Inhalt im Ausschnitt steht.
