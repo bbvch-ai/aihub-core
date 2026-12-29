@@ -241,8 +241,9 @@ async def test_a_folder_is_copied_by_glob_as_original_and_text(sandbox: FakeSand
 async def test_the_profiles_glob_bounds_what_is_copied(sandbox: FakeSandbox, knowledge: MagicMock) -> None:
     knowledge.glob = "2026/**"
 
+    tools = _tools()
     with pytest.raises(LookupError, match="Nothing to copy"):
-        await _tools().copy_knowledge_documents(document_ids=[f"id-{CONTRACT}"])
+        await tools.copy_knowledge_documents(document_ids=[f"id-{CONTRACT}"])
 
     assert sandbox.files == {}
 
@@ -274,12 +275,13 @@ async def test_an_id_out_of_the_scope_is_named_and_the_others_are_copied(
 
 @pytest.mark.asyncio
 async def test_a_call_naming_nothing_or_an_unknown_collection_fails(sandbox: FakeSandbox, knowledge: MagicMock) -> None:
+    tools = _tools()
     with pytest.raises(ValueError, match="Name the documents"):
-        await _tools().copy_knowledge_documents()
+        await tools.copy_knowledge_documents()
     with pytest.raises(ValueError, match="content must be one of original, text, both"):
-        await _tools().copy_knowledge_documents(path_glob="**", content="markdown")
+        await tools.copy_knowledge_documents(path_glob="**", content="markdown")
     with pytest.raises(LookupError, match="No collection 'hr/people'"):
-        await _tools().copy_knowledge_documents(path_glob="**", collection="hr/people")
+        await tools.copy_knowledge_documents(path_glob="**", collection="hr/people")
 
 
 @pytest.mark.asyncio
@@ -287,8 +289,9 @@ async def test_a_named_collection_is_the_only_one_copied_from(sandbox: FakeSandb
     result = await _tools().copy_knowledge_documents(path_glob="**", collection="finance/reports")
 
     assert result.startswith("Of the files asked for, 2 are in the code sandbox.")
+    tools = _tools()
     with pytest.raises(LookupError, match="Nothing to copy"):
-        await _tools().copy_knowledge_documents(path_glob="**", collection="legal/contracts")
+        await tools.copy_knowledge_documents(path_glob="**", collection="legal/contracts")
 
 
 @pytest.mark.asyncio
@@ -352,8 +355,9 @@ async def test_a_file_the_sandbox_refuses_does_not_fail_the_others(
 async def test_a_sandbox_that_is_down_fails_the_call(sandbox: FakeSandbox, knowledge: MagicMock) -> None:
     sandbox.refused = {"sales.xlsx": 502}
 
+    tools = _tools()
     with pytest.raises(OpenTerminalError):
-        await _tools().copy_knowledge_documents(path_glob="2026/**")
+        await tools.copy_knowledge_documents(path_glob="2026/**")
 
 
 @pytest.mark.asyncio

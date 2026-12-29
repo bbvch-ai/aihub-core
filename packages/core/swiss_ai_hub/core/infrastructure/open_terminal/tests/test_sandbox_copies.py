@@ -224,9 +224,10 @@ async def test_calls_running_side_by_side_keep_each_others_records() -> None:
 async def test_a_call_that_waited_too_long_is_told_to_try_again() -> None:
     sandbox, redis = FakeSandbox(), FakeRedis()
 
+    second = SandboxCopies(sandbox, THREAD, redis)
     async with SandboxCopies(sandbox, THREAD, redis):
         with pytest.raises(OpenTerminalError, match="still being copied"):
-            await SandboxCopies(sandbox, THREAD, redis).__aenter__()
+            await second.__aenter__()
 
 
 @pytest.mark.asyncio
@@ -251,8 +252,9 @@ async def test_the_lock_is_free_again_after_a_record_that_could_not_be_loaded() 
         raise OpenTerminalError("down", 502)
 
     sandbox.view = fail
+    failing = SandboxCopies(sandbox, THREAD, redis)
     with pytest.raises(OpenTerminalError, match="down"):
-        await SandboxCopies(sandbox, THREAD, redis).__aenter__()
+        await failing.__aenter__()
 
     assert not any(held.locked() for held in redis.held.values())
 

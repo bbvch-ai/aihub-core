@@ -95,15 +95,19 @@ class SandboxCopies:
                 return SandboxCopyOutcome.UNCHANGED
         content = await read()
         directory, name = posixpath.split(target)
-        if stamp is not None:
-            # Fetching a large file takes long enough for someone to edit the copy meanwhile.
-            self._stamps.pop(directory, None)
-            if await self._stamp(target) not in (None, stamp):
-                return SandboxCopyOutcome.KEPT
+        if await self._edited_since(target, stamp):
+            return SandboxCopyOutcome.KEPT
         await self._client.upload(directory, name, content)
         self._stamps.pop(directory, None)
         self._record(path, source, version, await self._placed_stamp(target))
         return SandboxCopyOutcome.COPIED if stamp is None else SandboxCopyOutcome.UPDATED
+
+    async def _edited_since(self, target: str, stamp: _Stamp | None) -> bool:
+        """Fetching a large file takes long enough for someone to edit the copy meanwhile."""
+        if stamp is None:
+            return False
+        self._stamps.pop(posixpath.dirname(target), None)
+        return await self._stamp(target) not in (None, stamp)
 
     def _record(self, path: str, source: str, version: str, stamp: _Stamp) -> None:
         size, modified = stamp

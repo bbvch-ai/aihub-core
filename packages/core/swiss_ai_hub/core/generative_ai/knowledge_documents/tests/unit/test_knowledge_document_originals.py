@@ -100,8 +100,9 @@ async def test_a_file_gone_from_storage_has_no_original(s3: MagicMock) -> None:
 async def test_refused_storage_access_is_not_taken_for_a_missing_file(s3: MagicMock) -> None:
     s3.head_object.side_effect = _client_error("403")
 
+    document = _document("sales.xlsx")
     with _resolving_to(None), pytest.raises(ClientError):
-        await KnowledgeDocumentOriginals.find(_document("sales.xlsx"))
+        await KnowledgeDocumentOriginals.find(document)
 
 
 @pytest.mark.asyncio
