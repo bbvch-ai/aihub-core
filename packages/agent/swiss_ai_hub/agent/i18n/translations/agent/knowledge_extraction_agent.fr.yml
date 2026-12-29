@@ -27,7 +27,7 @@ config:
   instruction:
     prompt:
       label: 'Prompt d''instruction'
-      help: 'Ajouté après les instructions propres de l''agent à chaque demande de ce profil : comment les documents sont nommés, quels dossiers contiennent quoi, comment lire une valeur. La période, la condition sur le document et la condition de filtre viennent de chaque demande.'
+      help: 'Ajouté après les instructions propres de l''agent à chaque demande de ce profil : comment les documents sont nommés, quels dossiers contiennent quoi, comment lire une valeur. Une condition écrite ici, comme un seul fournisseur, vaut pour chaque demande : une demande peut la restreindre, jamais la remplacer. La période vient de chaque demande.'
       default: 'Reprends chaque valeur exactement comme le document l''écrit : les montants avec leur devise, les dates telles qu''imprimées. Laisse une valeur vide quand le document ne l''indique pas ; ne devine ni ne calcule jamais une valeur.'
     document_type:
       label: 'Type de document'
@@ -108,6 +108,7 @@ messages:
     \ : numéro de facture, article, montant\"."
   declined: Comme vous avez refusé la demande, je n'ai lu aucun document. Envoyez
     une nouvelle demande quand vous voulez un tableau.
+  unreadable_instructions: 'Je n''ai pas pu lire les instructions de cet agent, je n''ai donc lu aucun document : elles peuvent limiter ce qu''il lit. Veuillez réessayer. Si cela se reproduit, demandez à un administrateur de vérifier le Prompt d''instruction dans le profil de l''agent.'
   no_request: Je n'ai pas pu comprendre quel tableau vous voulez. Veuillez nommer
     les enregistrements voulus et les colonnes du tableau.
 form:

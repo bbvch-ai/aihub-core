@@ -514,8 +514,17 @@ the model:
     `KnowledgeDocumentListing.of_types` keeps related and unclassified documents and, unlike a request's metadata
     filter, is never set aside. The reading is shown the types outside the boundary (`TypeBoundary.outside_lines`) so it
     can name them, and `TypeBoundary.refusal` answers a reading that names only such types before anything is read (KEA
-    discover step, `ExtractionStart`, `ExtractionCallReading`). `with_metadata_the_user_named` also reads the profile's
-    instructions, so a type they name counts like one the user names. `UnderstoodRequest` names the profile's types.
+    discover step, `ExtractionStart`, `ExtractionCallReading`). `UnderstoodRequest` names the profile's types.
+  - **The profile's condition is read apart** (aihub-core-private#609). `ProfileInstructionReading` reads the
+    instruction prompt into a `ProfileCondition` (document condition, types, values, rows) in a call of its own, next to
+    `ExtractionRequestReading` in `WholeScopeRequest.read`: read together, Kimi drops the profile's supplier when the
+    message names another. It is kept on `ExtractionRequestAnswer.profile_condition`, outside the schema the model
+    fills, and joined by code through `bounded_filter`, `bounded_document_condition` and `bounded_rows`: use these, not
+    the request's own fields, wherever documents are selected or judged. `ProfileBoundary.refusal` answers a request
+    that contradicts it (`profile_conflict`, kept only when the name stands in the user's words) before anything is
+    read; `ProfileBoundary.lines` names it in the answer, the form and the discovery loop. Instructions that cannot be
+    read stop the request (`UnreadableProfileInstructionsError`, answered with a message of its own). ADR
+    `2026_12_28_profile_condition_read_apart_from_the_request`.
   - **Profile columns lead every table** (#573 follow-up). `RecordExtractionConfig.columns` (set by the Instruction
     section below; `profile_columns` trims it) is passed to the reading (`profile_columns` in `read_request`, so the
     model lists only further columns) and merged in code by `ExtractionRequestPlainAnswer.with_profile_columns`: in
@@ -533,9 +542,9 @@ the model:
     `KnowledgeDocumentSelector.resolve(strict_types=)`, `ExtractionCallForm` and `TypeBoundary` into core's
     `DocumentMetadataFilter.strict` (no related or untyped document). `WholeScopeRequest._profile_kind` sets
     `document_kind` from the type's description. What the type leaves out is not counted in the answer; unclassified
-    documents wait for the classification backfill. The request reading presents the profile prompt as instructions for
-    every request whose conditions count like the user's (`extraction_request_reading` prompt, `profile_instructions`).
-    ADR `2026_12_18_profile_instruction_section_reads_one_type`.
+    documents wait for the classification backfill. The request reading sees the profile prompt for its guidance only
+    (`read_request` prompt, `profile_instructions`); its condition is read apart, see above. ADR
+    `2026_12_18_profile_instruction_section_reads_one_type`.
   - **Asking is a profile switch** (#573). `RecordExtractionConfig.confirm_request` (off by default) turns on the
     request forms and the sample below; `ExtractionConfirmation.asks(config, run_context)` is false without it and
     always in a run called as a tool (`ToolApprovals.nobody_to_ask`), since the dispatcher fails such a run when it

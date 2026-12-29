@@ -93,11 +93,12 @@ gilt immer, wenn ein anderer Agent fragt, unabhängig vom Schalter, da dort niem
 Damit lässt sich der Agent aus dem [Universal Agent](../13_universal_agent/) und für unbeaufsichtigte Läufe nutzen.
 
 Da niemand die Lesung bestätigt, beginnt die Antwort mit der **Anfrage, wie verstanden**: den Sammlungen, dem Ablageort,
-der Dokumentbedingung mit ihrem Zeitraum, der Filterbedingung und den Spalten. Die Zusammenfassung unter der Tabelle
-sagt dann, wie viele Dokumente gelesen, wegen ihres Zeitraums oder Typs ausgelassen, von der Dokumentbedingung
-übersprungen oder als unbekannt beurteilt wurden. Ein falsch gelesener Teil zeigt sich dort, und eine Folgenachricht
-korrigiert ihn, etwa *«nur invoices/2025»*. Mit eingeschaltetem [Discovery-Modus](#discovery-modus) sagt die Antwort
-auch, dass nach den Dokumenten gesucht wurde, sodass einige fehlen können.
+der Bedingung aus den Anweisungen des Profils, falls vorhanden, der Dokumentbedingung mit ihrem Zeitraum, der
+Filterbedingung und den Spalten. Die Zusammenfassung unter der Tabelle sagt dann, wie viele Dokumente gelesen, wegen
+ihres Zeitraums oder Typs ausgelassen, von der Dokumentbedingung übersprungen oder als unbekannt beurteilt wurden. Ein
+falsch gelesener Teil zeigt sich dort, und eine Folgenachricht korrigiert ihn, etwa *«nur invoices/2025»*. Mit
+eingeschaltetem [Discovery-Modus](#discovery-modus) sagt die Antwort auch, dass nach den Dokumenten gesucht wurde,
+sodass einige fehlen können.
 
 Schreiben Sie die Anfrage so, dass sie nennt, worauf es ankommt: den Ort (eine Sammlung oder einen Ordner), die Art des
 Dokuments, den Zeitraum, jede Bedingung an ganze Dokumente und an Zeilen sowie die Spalten, zum Beispiel *«Sammlung
@@ -112,8 +113,11 @@ enthält drei Felder:
 - **Anweisungs-Prompt**: wird bei jeder Anfrage des Profils nach den eigenen Anweisungen des Agenten angefügt,
   vorausgefüllt mit einem Standard, der das Modell anweist, Werte genau wie gedruckt zu übernehmen und nie einen zu
   raten. Ergänzen Sie, wie Dokumente benannt sind, welche Ordner was enthalten oder wie ein Wert zu lesen ist. Eine
-  Bedingung hier, etwa *nur die Verträge mit Hooli*, gilt für jede Anfrage des Profils, als hätte der Benutzer sie
-  geschrieben, zusammen mit jeder Bedingung, die die Anfrage hinzufügt.
+  Bedingung hier, etwa *nur die Verträge mit Hooli*, gilt für jede Anfrage des Profils, zusammen mit jeder Bedingung,
+  die die Anfrage hinzufügt, und die Antwort nennt sie als *Bedingung aus dem Profil*. Sie wird getrennt von der Anfrage
+  gelesen, sodass eine Anfrage sie einengen, aber nie ersetzen kann: Verlangt eine Anfrage etwas anderes (*«Verträge mit
+  Initech»*), wird nichts gelesen, und die Antwort nennt beides. Den Satz liest weiterhin ein Modell. Nutzen Sie daher
+  die Sammlungen, den Pfadfilter und den Dokumenttyp, die der Code durchsetzt, für alles, was ein Profil nie lesen darf.
 - **Dokumenttyp**: der eine Typ, den das Profil liest. Die Liste zeigt nur die Typen, die die Ingestion in den
   Sammlungen des Profils klassifiziert hat, mit der Anzahl Dokumente je Typ, und wie viele Dokumente keinen Typ haben.
   Wählen Sie genau einen.
@@ -430,18 +434,18 @@ Antwort sagt es; fragen Sie erneut, um aus dem Verfügbaren zu extrahieren.
 
 ## Konfigurationsreferenz
 
-| Feld                                                           | Standard      | Beschreibung                                                                                                                                            |
-| -------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Instruction**                                                | ein           | Aus: Jede Anfrage wählt ihre Typen und Spalten, wie unter [Der Abschnitt Instruction](#der-abschnitt-instruction) beschrieben.                          |
-| **Instruction > Anweisungs-Prompt**                            | ein Standard  | Wird den Anweisungen des Agenten angefügt, z. B. wie ein Wert zu lesen ist, oder eine Bedingung für jede Anfrage; nicht der Zeitraum.                   |
-| **Instruction > Dokumenttyp**                                  | —             | Der eine Typ, den das Profil liest, unter den in seinen Sammlungen klassifizierten. Strikt: kein verwandter Typ, kein unklassifiziertes Dokument.       |
-| **Instruction > Spalten**                                      | Satz des Typs | Spalten, die jede Tabelle zuerst enthält; eine Anfrage fügt danach Spalten hinzu, lässt aber keine weg.                                                 |
-| **Knowledge Tool > Sammlungen**                                | —             | Die Datenbanken und Sammlungen, mit denen der Agent arbeitet.                                                                                           |
-| **Knowledge Documents > Filter für Dokumentpfade**             | *(leer)*      | Nur Dokumente, deren Pfad diesem Muster entspricht, z. B. `invoices/2025/**`.                                                                           |
-| **Knowledge Documents > Discovery-Modus**                      | aus           | Das Modell sucht nach den Dokumenten und liest nur die ausgewählten; das Formular fragt dann auch nach Stichwörtern.                                    |
-| **Table Extraction > Anfrage vor dem Lesen bestätigen**        | aus           | Den Benutzer die Anfrage vor dem Lesen in einem Formular bestätigen lassen, und eine Stichprobe über 100 Dokumenten. Nie, wenn ein anderer Agent fragt. |
-| **Table Extraction > Extraktionsmodell**                       | Hauptmodell   | Das Modell, das jedes Dokument liest und seine Zeilen extrahiert.                                                                                       |
-| **Table Extraction > Höchstens Dokumente pro Tabelle**         | `1000`        | Darüber wird nichts gelesen, und die Antwort sagt, wie sich die Anfrage eingrenzen lässt.                                                               |
-| **Table Extraction > Längstes vollständig gelesenes Dokument** | `500000`      | Längere Dokumente (in Zeichen) werden in ihren relevanten Teilen gelesen.                                                                               |
-| **Table Extraction > Gleichzeitige Modellaufrufe**             | `4`           | Extraktionsaufrufe, die eine Agenteninstanz gleichzeitig macht.                                                                                         |
-| **Tools > Maximale Entscheidungen / Maximale Werkzeugaufrufe** | `15` / `30`   | Wie lange das Modell suchen darf, mit **Discovery-Modus**.                                                                                              |
+| Feld                                                           | Standard      | Beschreibung                                                                                                                                                   |
+| -------------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Instruction**                                                | ein           | Aus: Jede Anfrage wählt ihre Typen und Spalten, wie unter [Der Abschnitt Instruction](#der-abschnitt-instruction) beschrieben.                                 |
+| **Instruction > Anweisungs-Prompt**                            | ein Standard  | Wird den Anweisungen des Agenten angefügt, z. B. wie ein Wert zu lesen ist, oder eine Bedingung für jede Anfrage, die keine ersetzen kann; nicht der Zeitraum. |
+| **Instruction > Dokumenttyp**                                  | —             | Der eine Typ, den das Profil liest, unter den in seinen Sammlungen klassifizierten. Strikt: kein verwandter Typ, kein unklassifiziertes Dokument.              |
+| **Instruction > Spalten**                                      | Satz des Typs | Spalten, die jede Tabelle zuerst enthält; eine Anfrage fügt danach Spalten hinzu, lässt aber keine weg.                                                        |
+| **Knowledge Tool > Sammlungen**                                | —             | Die Datenbanken und Sammlungen, mit denen der Agent arbeitet.                                                                                                  |
+| **Knowledge Documents > Filter für Dokumentpfade**             | *(leer)*      | Nur Dokumente, deren Pfad diesem Muster entspricht, z. B. `invoices/2025/**`.                                                                                  |
+| **Knowledge Documents > Discovery-Modus**                      | aus           | Das Modell sucht nach den Dokumenten und liest nur die ausgewählten; das Formular fragt dann auch nach Stichwörtern.                                           |
+| **Table Extraction > Anfrage vor dem Lesen bestätigen**        | aus           | Den Benutzer die Anfrage vor dem Lesen in einem Formular bestätigen lassen, und eine Stichprobe über 100 Dokumenten. Nie, wenn ein anderer Agent fragt.        |
+| **Table Extraction > Extraktionsmodell**                       | Hauptmodell   | Das Modell, das jedes Dokument liest und seine Zeilen extrahiert.                                                                                              |
+| **Table Extraction > Höchstens Dokumente pro Tabelle**         | `1000`        | Darüber wird nichts gelesen, und die Antwort sagt, wie sich die Anfrage eingrenzen lässt.                                                                      |
+| **Table Extraction > Längstes vollständig gelesenes Dokument** | `500000`      | Längere Dokumente (in Zeichen) werden in ihren relevanten Teilen gelesen.                                                                                      |
+| **Table Extraction > Gleichzeitige Modellaufrufe**             | `4`           | Extraktionsaufrufe, die eine Agenteninstanz gleichzeitig macht.                                                                                                |
+| **Tools > Maximale Entscheidungen / Maximale Werkzeugaufrufe** | `15` / `30`   | Wie lange das Modell suchen darf, mit **Discovery-Modus**.                                                                                                     |

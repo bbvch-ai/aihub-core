@@ -35,8 +35,8 @@ class KnowledgeExtractionAgentConfig(RecordExtractionFields, ToolLoopFields, Age
         ProfileInstructionConfig | None,
         Field(
             title="Instruction",
-            description="What this profile reads and what its table holds. Document Condition and Filter Condition "
-            "always come from each request. Off: each request names the document types and columns.",
+            description="What this profile reads and what its table holds. A request can narrow the condition in "
+            "its instructions, never replace it. Off: each request names the document types and columns.",
         ),
     ] = ProfileInstructionConfig()
 
