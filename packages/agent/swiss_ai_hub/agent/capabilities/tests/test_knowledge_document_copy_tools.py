@@ -258,6 +258,7 @@ async def test_a_document_without_an_original_is_pointed_at_its_text(
 
     assert "content='text':\n- knowledge/finance/reports/contracts/acme.pdf" in result
     assert f"- copies/knowledge/finance/reports/{SALES}" in result
+    assert "call again" not in await _tools().copy_knowledge_documents(path_glob="**", content="both")
 
 
 @pytest.mark.asyncio

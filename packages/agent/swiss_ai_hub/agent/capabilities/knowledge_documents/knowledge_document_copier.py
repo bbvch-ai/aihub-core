@@ -53,16 +53,15 @@ class KnowledgeDocumentCopier:
 
     async def copy(self, document: KnowledgeDocumentSummary, content: KnowledgeCopyContent) -> None:
         if content in ("original", "both"):
-            await self._copy_original(document)
+            await self._copy_original(document, with_text=content == "both")
         if content in ("text", "both"):
             await self._copy_text(document)
 
-    async def _copy_original(self, document: KnowledgeDocumentSummary) -> None:
+    async def _copy_original(self, document: KnowledgeDocumentSummary, with_text: bool) -> None:
         original = await KnowledgeDocumentOriginals.find(document)
         if original is None:
-            self.report.add_skipped(
-                "since only their text is stored; call again with content='text'", self._path(document)
-            )
+            offer = "" if with_text else "; call again with content='text'"
+            self.report.add_skipped(f"since only their text is stored{offer}", self._path(document))
             return
         await self._place(
             self._path(document),
