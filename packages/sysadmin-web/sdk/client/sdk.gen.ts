@@ -1120,8 +1120,8 @@ export const exportAccessRules = <
 /**
  * Preview Access Rules Import
  *
- * Lists each record of the file with its outcome for every action the admin may pick, without changing
- * anything.
+ * Compares the file with the tenant rule by rule, listing what an import may add or remove, without
+ * changing anything.
  */
 export const previewAccessRulesImport = <
   TComposable extends Composable = "$fetch",
@@ -1168,8 +1168,8 @@ export const previewAccessRulesImport = <
 /**
  * Import Access Rules
  *
- * Imports the file with the action picked for each record. A file with an invalid line, or an action
- * that does not fit its record, is rejected whole (422) and nothing is written.
+ * Writes the picked rules of the file. A file with an invalid line, or a picked rule the preview does not
+ * offer, is rejected whole (422) and nothing is written.
  */
 export const importAccessRules = <
   TComposable extends Composable = "$fetch",

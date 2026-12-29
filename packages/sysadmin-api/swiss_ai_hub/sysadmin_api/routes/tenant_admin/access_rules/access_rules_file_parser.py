@@ -7,12 +7,11 @@ from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_file import AccessRulesFile
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_file_role import AccessRulesFileRole
 
-# The same limits as CreateRoleRequest in packages/api, which the role editor goes through.
+# The same limit as CreateRoleRequest in packages/api, which the role editor goes through.
 _MAX_ROLE_NAME_LENGTH = 120
-_MAX_ROLE_DESCRIPTION_LENGTH = 500
 _YAML_NULL_TAG = "tag:yaml.org,2002:null"
-_TOP_LEVEL_KEYS = {"tenant_rules", "roles"}
-_ROLE_KEYS = {"name", "description", "rules"}
+_TOP_LEVEL_KEYS = {"tenant_name", "tenant_rules", "roles"}
+_ROLE_KEYS = {"name", "rules"}
 
 
 class AccessRulesFileParser:
@@ -26,12 +25,18 @@ class AccessRulesFileParser:
             return AccessRulesFile()
         mapping = cls._mapping(root, "the file")
         cls._reject_unknown_keys(mapping, _TOP_LEVEL_KEYS)
+        tenant_name_node = cls._value(mapping, "tenant_name")
         tenant_rules_node = cls._value(mapping, "tenant_rules")
         roles_node = cls._value(mapping, "roles")
         return AccessRulesFile(
+            tenant_name=cls._tenant_name(tenant_name_node) if tenant_name_node else None,
             tenant_rules=cls._rules(tenant_rules_node) if tenant_rules_node else None,
             roles=cls._roles(roles_node) if roles_node else [],
         )
+
+    @classmethod
+    def _tenant_name(cls, node: Node) -> str | None:
+        return cls._text(node, "The tenant name").strip() or None
 
     @staticmethod
     def _compose(content: str) -> Node | None:
@@ -117,15 +122,5 @@ class AccessRulesFileParser:
             raise cls._reject(name_node, f"a role name must have 1 to {_MAX_ROLE_NAME_LENGTH} characters.")
         if name == SYS_ADMIN_ROLE:
             raise cls._reject(name_node, f"the role name '{SYS_ADMIN_ROLE}' is reserved for system administrators.")
-        description_node = cls._value(mapping, "description")
-        if description_node is None:
-            raise cls._reject(mapping, f"role '{name}' needs a 'description'.")
-        description = cls._text(description_node, "A role description").strip()
-        if not description or len(description) > _MAX_ROLE_DESCRIPTION_LENGTH:
-            raise cls._reject(
-                description_node, f"a role description must have 1 to {_MAX_ROLE_DESCRIPTION_LENGTH} characters."
-            )
         rules_node = cls._value(mapping, "rules")
-        return AccessRulesFileRole(
-            name=name, description=description, rules=cls._rules(rules_node) if rules_node else []
-        )
+        return AccessRulesFileRole(name=name, rules=cls._rules(rules_node) if rules_node else [])

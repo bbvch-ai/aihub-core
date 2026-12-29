@@ -1,7 +1,7 @@
 ---
 title: Universal Agent
 description: Ein Assistent, der selbst entscheidet, ob er Ihr Wissen durchsucht, angehängte Dateien liest oder sich an Gespeichertes erinnert, und so lange weitermacht, bis er antworten kann.
-source_sha: 3ad383eeeede9c8abafbcff63e6912613d81e0733f95aee11bde0a43b283b945
+source_sha: 697f04f31a072bb70858433ebdd59767740dc8a23077796cb44e129939eeb2ad
 ---
 
 # Universal Agent
@@ -172,6 +172,15 @@ abgeglichen, nicht als Ordner verstanden. Die Liste lässt die Dokumente weg, de
 datiert, und sagt, wie viele; Dokumente ohne Datum im Pfad behält sie, und der Assistent nennt sie gesondert. Um nur
 einen Ordner aufzulisten, schreiben Sie ihn als Pfad, etwa `invoices/2025`. Wie Daten in Pfaden gelesen werden, steht
 unter [Zeiträume und Daten in Pfaden](../14_knowledge_extraction_agent/#zeitr%C3%A4ume-und-daten-in-pfaden).
+
+In Datenbanken, die [Dokumenttypen und Attribute](../../8_knowledges/3_document_types/) erfassen, kann eine Anfrage auch
+eine Art von Dokument oder einen erfassten Wert nennen: *«welche Verträge haben wir mit Hooli?»* listet die Verträge
+auf, bei denen Hooli als Partei erfasst ist, egal wie ihre Dateien heissen. Ein Zeitraum gilt dann auch für das erfasste
+Datum des Dokuments. Dokumente ohne erfassten Typ oder Wert oder mit einem nahe verwandten Typ (eine Rechnung, wenn Sie
+nach Offerten fragen) bleiben in der Liste, stehen nach den passenden und sind als unbekannt markiert; der Assistent
+liest sie, um es zu klären, oder nennt sie gesondert als unbestätigt. Passt kein Dokument, erfährt der Assistent das und
+wie viele weggelassen wurden. In Datenbanken, in denen kein Dokument einen erfassten Typ hat, erfährt er auch das und
+sucht stattdessen nach Text oder Bedeutung.
 
 ### Tabellenextraktion
 

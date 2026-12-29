@@ -2,6 +2,7 @@ import re
 from typing import Annotated
 
 from swiss_ai_hub.core.generative_ai import (
+    DocumentMetadataVerdict,
     KnowledgeContentMatch,
     KnowledgeContentSearchResult,
     KnowledgeContentSearchTimeoutError,
@@ -15,6 +16,8 @@ from swiss_ai_hub.core.generative_ai import (
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
     KnowledgeDocumentRunScope,
 )
+from swiss_ai_hub.agent.capabilities.knowledge_documents.narrowed_listing import NarrowedListing
+from swiss_ai_hub.agent.capabilities.knowledge_documents.recorded_types import RecordedTypes
 
 _PASSAGES_SHOWN = 2
 _PASSAGE_CHARS = 200
@@ -44,12 +47,15 @@ class KnowledgeDocumentToolOutput:
     @staticmethod
     def listing(
         scope: KnowledgeDocumentRunScope,
-        documents: list[KnowledgeDocumentSummary],
+        narrowed: NarrowedListing,
         offset: int,
-        total: int,
-        path_dates: PathDateCounts | None = None,
+        page_size: int,
         searched_glob: Annotated[str | None, "The glob searched when it is wider than the one asked for"] = None,
+        types: Annotated[str | None, "The recorded types in scope; None when no document has one"] = None,
     ) -> str:
+        """The types in scope stand on the first page only, and a type column only where some document has a type."""
+        documents = narrowed.documents[offset : offset + page_size]
+        total, path_dates = len(narrowed.documents), narrowed.path_dates
         end = offset + len(documents)
         position = f"Documents {offset + 1}-{end} of {total}" if documents else f"No documents at offset {offset}"
         more = f"; more with offset={end}" if end < total else ""
@@ -60,19 +66,84 @@ class KnowledgeDocumentToolOutput:
             else ""
         )
         searched = KnowledgeDocumentToolOutput._searched(searched_glob)
-        lines = [KnowledgeDocumentToolOutput._entry(scope, document) for document in documents]
-        return "\n".join(
-            [f"{position}{more}. {scope.describe()}{period}{searched}", "id | collection | path | pages", *lines]
+        filtered = KnowledgeDocumentToolOutput._filtered(narrowed, types is not None)
+        header = f"{position}{more}. {scope.describe()}{period}{filtered}{searched}"
+        columns = ["id | collection | path | pages"]
+        columns += ["type"] if types is not None else []
+        columns += ["match"] if narrowed.metadata_filter is not None else []
+        lines = [
+            KnowledgeDocumentToolOutput._listed(scope, document, narrowed, types is not None) for document in documents
+        ]
+        return "\n".join([header, *([types] if types and offset == 0 else []), " | ".join(columns), *lines])
+
+    @staticmethod
+    def types_in_scope(documents: list[KnowledgeDocumentSummary]) -> str | None:
+        """The types a model can filter by, with their counts and attributes."""
+        recorded = RecordedTypes.of(documents)
+        if not recorded.counts:
+            return None
+        named = [f"{kind.value} ({count}: {RecordedTypes.attributes(kind)})" for kind, count in recorded.counts.items()]
+        rest = f"; other or no type recorded ({recorded.unrecorded})" if recorded.unrecorded else ""
+        return f"Recorded types in scope, with the attributes each carries: {'; '.join(named)}{rest}."
+
+    @staticmethod
+    def _filtered(narrowed: NarrowedListing, typed: Annotated[bool, "Whether any document in scope has a type"]) -> str:
+        """Where nothing is classified, reading every document to tell is no way to answer, so the model is sent back to
+        the tools that work without a recorded type."""
+        counts = narrowed.metadata
+        if counts is None:
+            return ""
+        if not typed:
+            return (
+                " No document in scope has a recorded type to filter by, so the type and attribute filter tells "
+                "nothing here and left out none: find the documents with search_knowledge_content or "
+                "rank_knowledge_documents instead of reading these one by one."
+            )
+        unsure = (
+            f"; {counts.unknown} marked unknown and listed last, their type or value not recorded or only close to the "
+            "one asked for: read them to tell or, when they are many, find the likely ones with "
+            "search_knowledge_content or rank_knowledge_documents, and name the rest apart as unconfirmed"
+            if counts.unknown
+            else ""
         )
+        return f" The type and attribute filter matched {counts.matched} and left out {counts.excluded}{unsure}."
+
+    @staticmethod
+    def _listed(
+        scope: KnowledgeDocumentRunScope, document: KnowledgeDocumentSummary, narrowed: NarrowedListing, typed: bool
+    ) -> str:
+        cells = [KnowledgeDocumentToolOutput._entry(scope, document)]
+        if typed:
+            cells.append(", ".join(document.document_types) or document.document_type or "-")
+        if narrowed.metadata_filter is not None:
+            verdict = narrowed.metadata_filter.verdict(document, narrowed.period)
+            cells.append("yes" if verdict is DocumentMetadataVerdict.MATCH else "unknown")
+        return " | ".join(cells)
 
     @staticmethod
     def nothing_listed(
         scope: KnowledgeDocumentRunScope,
         examples: list[KnowledgeDocumentSummary],
-        path_dates: PathDateCounts | None = None,
+        narrowed: NarrowedListing,
         searched_glob: Annotated[str | None, "The glob searched when it is wider than the one asked for"] = None,
+        types: Annotated[str | None, "The recorded types in scope; None when no document has one"] = None,
     ) -> str:
         searched = KnowledgeDocumentToolOutput._searched(searched_glob)
+        path_dates, metadata = narrowed.path_dates, narrowed.metadata
+        if metadata is not None and metadata.excluded > 0:
+            left_out = ", ".join(f"'{path}'" for path in metadata.excluded_examples)
+            outside_period = (
+                f" The period had already left out {path_dates.excluded} documents dated outside it by their path."
+                if path_dates is not None and path_dates.excluded
+                else ""
+            )
+            return (
+                f"No document matches the type and attribute filter: the recorded types and values rule out all "
+                f"{metadata.excluded} documents at this path{' and period' if path_dates is not None else ''}. "
+                f"{scope.describe()} Left out, for example: {left_out}.{outside_period}{searched} "
+                f"Say that none is recorded, or check with search_knowledge_content, since a recorded type can be "
+                f"wrong.{f'\n{types}' if types else ''}"
+            )
         if path_dates is not None and path_dates.excluded > 0:
             left_out = ", ".join(f"'{path}'" for path in path_dates.excluded_examples)
             return (
