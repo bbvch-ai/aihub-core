@@ -708,3 +708,29 @@ async def test_a_line_item_without_an_amount_does_not_get_the_invoices_total(mod
 
     assert len(result.records) == 1
     assert not [value for value in result.records[0].values.values() if isinstance(value, float | int)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("locale", "kinds", "meaning"),
+    [
+        (
+            "de",
+            "Art (Abonnement oder Auftrag, erkennbar am Positionstext oder an separater Kennzeichnung)",
+            "undefined",
+        ),
+        ("en", "type (covered or chargeable, identifiable from the item text)", "undefined"),
+        ("fr", "type (abonnement ou commande, reconnaissable au texte de la ligne)", "undefined"),
+        ("it", "tipo (abbonamento o ordine, riconoscibile dal testo della voce)", "undefined"),
+        ("de", "Art (Abonnement: pro Monat verrechnet, Auftrag: nach Stunden verrechnet)", "defined"),
+        ("en", "type (hardware or software)", "evident"),
+    ],
+)
+async def test_where_a_kind_can_be_recognised_explains_no_kind(locale: str, kinds: str, meaning: str) -> None:
+    """Told the kinds were recognisable from the item text, the model took them for self-evident and sorted the lines
+    of one subscription into orders."""
+    llm, _ = LLMConfig(model_name="text-generation/Kimi-K2.6").to_llama_index()
+
+    schema = await RecordSchemaBuilder.build(f"number, {kinds}, amount", llm, LocaleHandler(locale))
+
+    assert [field.meaning for field in schema.fields if field.meaning != "plain"] == [meaning]

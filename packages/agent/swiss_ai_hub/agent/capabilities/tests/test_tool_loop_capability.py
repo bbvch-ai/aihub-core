@@ -55,6 +55,7 @@ from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_config import Know
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_fields import KnowledgeToolFields
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_source import KnowledgeToolSource
 from swiss_ai_hub.agent.capabilities.tool_loop.earlier_tool_turns import EarlierToolTurns
+from swiss_ai_hub.agent.capabilities.tool_loop.empty_answer_error import EmptyAnswerError
 from swiss_ai_hub.agent.capabilities.tool_loop.pending_tool_approvals import PendingToolApprovals
 from swiss_ai_hub.agent.capabilities.tool_loop.request_change import RequestChange
 from swiss_ai_hub.agent.capabilities.tool_loop.request_changes import RequestChanges
@@ -645,6 +646,84 @@ class TestAskAgain:
         asked_again, next_request = sent
         assert asked_again["chat_template_kwargs"] == {"thinking": False, "enable_thinking": False}
         assert "chat_template_kwargs" not in next_request
+
+
+class TestWrittenAnswer:
+    @staticmethod
+    def _answer(*texts: str) -> LLMEvent:
+        output = [Message.from_string(role="assistant", content=text) for text in texts]
+        return LLMEvent(input_messages=[], output_messages=output, chat_model_name="m")
+
+    async def _written(
+        self, monkeypatch: pytest.MonkeyPatch, first: LLMEvent, second: LLMEvent, context: _Context
+    ) -> tuple[LLMEvent, AsyncMock]:
+        ask_again = AsyncMock(return_value=second)
+        monkeypatch.setattr(ToolLoop, "ask_again", ask_again)
+        finished = ToolLoopFinishedEvent(answer=first)
+        return await ToolLoop.written_answer(LoopAgent, finished, context, MagicMock(), MagicMock(), T), ask_again
+
+    @pytest.mark.asyncio
+    async def test_an_answer_with_text_is_not_asked_for_again(self, monkeypatch: pytest.MonkeyPatch):
+        answer, ask_again = await self._written(monkeypatch, self._answer("Done."), self._answer("Other."), _Context())
+
+        assert answer.output_messages[-1].content == "Done."
+        ask_again.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("texts", [(), ("",), (" \n",)])
+    async def test_an_answer_without_text_is_asked_for_once_more(
+        self, monkeypatch: pytest.MonkeyPatch, texts: tuple[str, ...]
+    ):
+        """The user got the result files the model had just attached, and not a word about them."""
+        answer, ask_again = await self._written(
+            monkeypatch, self._answer(*texts), self._answer("All match."), _Context()
+        )
+
+        assert answer.output_messages[-1].content == "All match."
+        ask_again.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_an_answer_whose_thinking_reached_the_output_limit_is_asked_for_once_more(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        first = self._answer("").model_copy(update={"finish_reason": "length"})
+
+        answer, ask_again = await self._written(monkeypatch, first, self._answer("All match."), _Context())
+
+        assert answer.output_messages[-1].content == "All match."
+        ask_again.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_the_answer_goes_on_with_the_users_question_and_not_with_the_reminder(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Follow-up questions and the stop event took the reminder for the user's last message, and carried the tool
+        results as assistant turns."""
+        asked = [Message.from_string(role="user", content="Do they match?")]
+        reminded = [*asked, Message.from_string(role="user", content="Your last reply had no text.")]
+        first = self._answer("").model_copy(update={"input_messages": asked})
+        second = self._answer("All match.").model_copy(update={"input_messages": reminded})
+
+        answer, _ = await self._written(monkeypatch, first, second, _Context())
+
+        assert answer.input_messages == asked
+
+    @pytest.mark.asyncio
+    async def test_a_second_answer_without_text_fails_the_run(self, monkeypatch: pytest.MonkeyPatch):
+        empty, context = self._answer(""), _Context()
+
+        with pytest.raises(EmptyAnswerError):
+            await self._written(monkeypatch, empty, empty, context)
+
+    @pytest.mark.asyncio
+    async def test_an_answer_asked_for_as_json_is_left_to_its_own_correction(self, monkeypatch: pytest.MonkeyPatch):
+        requested = ResponseSchema(name="report", json_schema={"type": "object"})
+        monkeypatch.setattr(f"{MODULE}.RequestedResponseSchema.of", AsyncMock(return_value=requested))
+
+        answer, ask_again = await self._written(monkeypatch, self._answer(""), self._answer("Text."), _Context())
+
+        assert answer.output_messages[-1].content == ""
+        ask_again.assert_not_awaited()
 
 
 class TestApproval:

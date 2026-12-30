@@ -218,6 +218,24 @@ class TestOffered:
         assert definitions[0].parameters["required"] == ["message"]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("locale", "amount", "category"),
+        [
+            ("en", "the amount before discount", "the definition of each of its values"),
+            ("de", "dem Betrag vor Rabatt", "die Definition jedes ihrer Werte"),
+            ("fr", "le montant avant remise", "la définition de chacune de ses valeurs"),
+            ("it", "l'importo prima dello sconto", "la definizione di ciascuno dei suoi valori"),
+        ],
+    )
+    async def test_the_message_asks_for_the_exact_meaning_of_each_value(self, locale: str, amount: str, category: str):
+        """Asked for "amount", an extraction agent returned prices before discount for some invoices and amounts after
+        it for others; asked for "subscription or order" without a definition, it labelled one service both ways."""
+        message = LocaleHandler(locale)("agent.agent_tools.tool.message")
+
+        assert amount in message
+        assert category in message
+
+    @pytest.mark.asyncio
     async def test_a_token_scope_withholds_the_agents_it_does_not_name(self):
         """The offer is narrowed by the injected checker, which holds the scope of the API token behind the run, so
         the model of a scoped run is never offered an agent its delegation would be refused (#2653)."""
