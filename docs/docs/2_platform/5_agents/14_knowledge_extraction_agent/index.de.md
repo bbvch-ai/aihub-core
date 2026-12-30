@@ -59,14 +59,15 @@ flowchart LR
 4. **Spalten entwerfen.** Die Spalten werden aus den Worten des Benutzers entworfen, etwa *Datum, Position, Betrag,
    Währung*. Eine Bedingung wie *«nur Hardware»* entscheidet, welche Zeilen behalten werden, und wird nie zur Spalte.
 5. **Extrahieren.** Jedes Dokument wird gelesen und seine passenden Datensätze werden extrahiert, viele Dokumente
-   gleichzeitig. Dokumente werden in überlappenden Teilen gelesen, sodass eine Zeile auf der letzten Seite gefunden und
-   eine Zeile an der Grenze zwischen zwei Teilen nicht doppelt gezählt wird. Eine Zeile, die die Bedingung vielleicht
-   nicht erfüllt, bleibt erhalten und wird in einer Spalte **Treffer** als *unsicher* markiert, sodass eine Person sie
-   prüfen kann, statt dass sie verworfen wird. Ein Dokument, dessen Anfang der Dokumentbedingung widerspricht, etwa weil
-   er einen anderen Lieferanten nennt, wird nicht weiter gelesen: Es liefert keine Zeilen und wird mit seinem Grund
-   unter «Übersprungen» aufgeführt. Ein Dokument, dessen Anfang es nicht entscheidet, wird ganz gelesen, und seine
-   Zeilen werden mit *unsicher, bitte prüfen* markiert. Der Zeitraum gehört nur dort zu dieser Prüfung, wo der Pfad ihn
-   offenlässt: Ein Dokument, dessen Pfad es ganz innerhalb des Zeitraums datiert, wird nicht daran geprüft.
+   gleichzeitig. Lange Dokumente werden in Teilen gelesen, sodass eine Zeile auf der letzten Seite gefunden und jede
+   Zeile einer Tabelle genau einmal gelesen wird, auch wenn mehrere Zeilen gleich aussehen. Eine Zeile, die die
+   Bedingung vielleicht nicht erfüllt, bleibt erhalten und wird in einer Spalte **Treffer** als *unsicher* markiert,
+   sodass eine Person sie prüfen kann, statt dass sie verworfen wird. Ein Dokument, dessen Anfang der Dokumentbedingung
+   widerspricht, etwa weil er einen anderen Lieferanten nennt, wird nicht weiter gelesen: Es liefert keine Zeilen und
+   wird mit seinem Grund unter «Übersprungen» aufgeführt. Ein Dokument, dessen Anfang es nicht entscheidet, wird ganz
+   gelesen, und seine Zeilen werden mit *unsicher, bitte prüfen* markiert. Der Zeitraum gehört nur dort zu dieser
+   Prüfung, wo der Pfad ihn offenlässt: Ein Dokument, dessen Pfad es ganz innerhalb des Zeitraums datiert, wird nicht
+   daran geprüft.
 6. **Antworten.** Die Antwort zeigt die ersten Zeilen der Tabelle (bis zu 100), gefolgt von der Zusammenfassung, und die
    ganze Tabelle als CSV-Datei: im Chat an die Antwort angehängt, über die API als Download-Link. Ein Dokument, das
    nicht gelesen werden konnte, wird mit dem Grund unter der Tabelle aufgeführt; die Zeilen der anderen Dokumente sind

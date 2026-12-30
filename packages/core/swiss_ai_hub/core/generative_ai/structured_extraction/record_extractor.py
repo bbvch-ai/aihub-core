@@ -16,6 +16,7 @@ from swiss_ai_hub.core.generative_ai.structured_extraction.extraction_window_cal
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_merger import RecordMerger
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_provenance import RecordProvenance
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema import RecordSchema
+from swiss_ai_hub.core.generative_ai.structured_extraction.text_window import TextWindow
 from swiss_ai_hub.core.generative_ai.structured_extraction.text_windows import (
     MIN_WINDOW_TOKENS,
     WINDOW_OVERLAP_RATIO,
@@ -89,7 +90,7 @@ class RecordExtractor:
         )
         # Also for a single window: should its answer be cut off, the halves after the first need the header too.
         opening = RecordExtractor._opening(document.text, window_tokens, llm_config) if windows else ""
-        positions = WindowSelection.choose(windows, max_windows or len(windows), row_terms)
+        positions = WindowSelection.choose([window.text for window in windows], max_windows or len(windows), row_terms)
         call = ExtractionWindowCall(
             llm,
             schema.to_records_model(),
@@ -105,7 +106,7 @@ class RecordExtractor:
                 call, schema.to_records_model(judged=True), positions, provenance
             )
         outcomes = await RecordExtractor._side_by_side(call, positions)
-        return RecordExtractor._result(provenance, positions, outcomes, len(windows))
+        return RecordExtractor._result(provenance, positions, outcomes, windows)
 
     @staticmethod
     async def _side_by_side(
@@ -124,25 +125,25 @@ class RecordExtractor:
 
         `positions[0] == 0` always, because `WindowSelection.choose` returns every window or a set containing 0.
         """
-        window_count = len(call.windows)
         judged = await call.judged(judged_model)
         if isinstance(judged, ValueError):
-            return RecordExtractor._result(provenance, positions[:1], [judged], window_count)
+            return RecordExtractor._result(provenance, positions[:1], [judged], call.windows)
         match, first = judged
         RecordExtractor._record_judgement(provenance, match)
         if match.fails:
-            return DocumentExtractionResult.skipped_by(provenance, match, window_count)
+            return DocumentExtractionResult.skipped_by(provenance, match, len(call.windows))
         outcomes = [first, *await RecordExtractor._side_by_side(call, positions[1:])]
-        return RecordExtractor._result(provenance, positions, outcomes, window_count, match)
+        return RecordExtractor._result(provenance, positions, outcomes, call.windows, match)
 
     @staticmethod
     def _result(
         provenance: RecordProvenance,
         positions: list[int],
         outcomes: list[list[dict[str, RecordValue]] | ValueError],
-        window_count: int,
+        windows: list[TextWindow],
         document_match: DocumentMatch | None = None,
     ) -> DocumentExtractionResult:
+        window_count = len(windows)
         for position, outcome in zip(positions, outcomes, strict=True):
             if isinstance(outcome, ValueError):
                 logger.warning("[extract] %s: excerpt %d of %d failed", provenance.path, position + 1, window_count)
@@ -150,7 +151,11 @@ class RecordExtractor:
                 return DocumentExtractionResult.failed_with(
                     provenance, reason[:MAX_FAILURE_REASON_CHARACTERS], window_count
                 )
-        merged = RecordMerger.merge([outcome for outcome in outcomes if not isinstance(outcome, ValueError)], positions)
+        merged = RecordMerger.merge(
+            [outcome for outcome in outcomes if not isinstance(outcome, ValueError)],
+            [windows[position] for position in positions],
+            positions,
+        )
         return DocumentExtractionResult.succeeded(
             provenance, merged, window_count, len(positions) < window_count, document_match
         )
@@ -206,7 +211,7 @@ class RecordExtractor:
         from the first window only, and the opening never yields a copy the merger would have to catch.
         """
         opening_tokens = min(DOCUMENT_OPENING_TOKENS, window_tokens // 2)
-        return TextWindows.split(text, opening_tokens, 0, llm_config.token_counter)[0]
+        return TextWindows.split(text, opening_tokens, 0, llm_config.token_counter)[0].text
 
     @staticmethod
     def _require_whole(document: KnowledgeDocument) -> None:

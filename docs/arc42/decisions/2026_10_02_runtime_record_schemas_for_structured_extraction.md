@@ -58,13 +58,20 @@ reproducible with the consistency report in the module's integration tests.
 **5. Filters are instructions, not fields.** A condition like "only hardware" goes to `RecordExtractor.extract` as
 `instructions`, and the schema prompt tells the model not to turn it into a field.
 
-**6. Long documents are split into overlapping windows.** A window is bounded by the input window minus the prompt, and
-by half the output limit, because records come back as JSON that can reach twice the size of a dense table. Windows
-overlap by ten percent and break at line ends, so a markdown table row is never cut: the sentence fallback would cut it
-at the decimal point of an amount, and the model would read the cut row as a different record. `RecordMerger` drops a
-record only when a *compatible* record came from the *adjacent* window: non-null values agree, and the kept record takes
-the other's non-null values. Identical records within one window, or in windows that share no text, are kept, because an
-invoice can legitimately repeat a line.
+**6. Long documents are split into windows.** A window is bounded by the input window minus the prompt, and by half the
+output limit, because records come back as JSON that can reach twice the size of a dense table. Windows break at line
+ends, so a table row is never cut: the sentence fallback would cut it at the decimal point of an amount, and the model
+would read the cut row as a different record.
+
+Between two table rows, markdown or CSV, windows share no text, so every row is read once. An item that spans several
+rows, recognised by the empty first cell of the later ones, moves to the next window whole. Everywhere else a window
+repeats the last ten percent of the one before, because a record of several lines may span the boundary. `RecordMerger`
+drops a record of a window only when it is *compatible* with one of the *adjacent* window before (known values agree,
+wording may differ, and the kept record takes the other's non-null values) and its place in the text says it is the same
+one: it was read in the repeated text, at most as often as that text states it, or it is the window's first new record,
+is no table row, and continues a record before, such as an invoice whose lines fill several windows. Equal values alone
+are no reason. At first they were, and all windows overlapped: a register of 1,200 contracts of which only the supplier
+and the notice period were asked for came back with 273 rows, without a warning.
 
 Every window after the first is also shown the document's opening, up to 512 tokens and at most half a window, as
 context for values that apply to every record. An invoice states its number and supplier once, at the top. Without the
@@ -103,6 +110,10 @@ records of the windows that worked, because a partial list would read as complet
 - **A shared value must sit in the opening.** A value stated once in the middle of a long document, such as a section
   heading, still reaches only the records of its own window. A document that bundles several invoices may lend the first
   one's header to later records whose excerpt does not restate theirs.
-- **Compatible-record matching can merge two distinct lines** that sit in adjacent windows and share every known value.
+- **An item of several rows can still be cut** when its later rows repeat the first cell instead of leaving it empty,
+  because nothing then tells them from rows of their own.
+- **Contradicting readings of one record stay two records.** When a later window reads the total of an attached list as
+  the invoice's, nothing in the text tells the merger which one is right. Telling the model to return nothing for
+  attachments removed that row in tests, but also dropped real invoices from files that bundle several, silently.
 - **Page provenance is not available yet.** Parsed text carries no page boundaries, so `RecordProvenance.page` stays
   `None` until ingestion records them.

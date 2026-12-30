@@ -53,14 +53,14 @@ flowchart LR
    searches for the documents instead.
 4. **Design the columns.** The columns are designed from the user's words, such as *date, item, amount, currency*. A
    condition like *"only hardware"* decides which rows are kept and never becomes a column.
-5. **Extract.** Every document is read and its matching records are extracted, many documents at the same time.
-   Documents are read in overlapping parts, so a line on the last page is found and a line at the boundary between parts
-   is not counted twice. A row that may not meet the condition is kept and marked *unsure* in a **Match** column, so a
-   person can check it instead of it being dropped. A document whose start contradicts the document condition, for
-   example by naming another supplier, is not read further: it gives no rows and is listed with its reason under
-   "Skipped". A document whose start does not settle it is read whole, and its rows are marked *unsure, please check*.
-   The period is part of that check only where the path leaves it open: a document whose path dates it wholly inside the
-   period is not checked against it.
+5. **Extract.** Every document is read and its matching records are extracted, many documents at the same time. Long
+   documents are read in parts, so a line on the last page is found, and each row of a table is read exactly once, also
+   when several rows look the same. A row that may not meet the condition is kept and marked *unsure* in a **Match**
+   column, so a person can check it instead of it being dropped. A document whose start contradicts the document
+   condition, for example by naming another supplier, is not read further: it gives no rows and is listed with its
+   reason under "Skipped". A document whose start does not settle it is read whole, and its rows are marked *unsure,
+   please check*. The period is part of that check only where the path leaves it open: a document whose path dates it
+   wholly inside the period is not checked against it.
 6. **Answer.** The answer shows the first rows of the table (up to 100), followed by the summary, and the whole table as
    a CSV file: attached to the answer in the chat, a download link through the API. A document that could not be read is
    listed under the table with the reason; the other documents' rows are unaffected. Documents that were read but gave
