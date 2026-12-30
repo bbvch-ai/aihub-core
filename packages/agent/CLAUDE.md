@@ -525,12 +525,27 @@ the model:
     read; `ProfileBoundary.lines` names it in the answer, the form and the discovery loop. Instructions that cannot be
     read stop the request (`UnreadableProfileInstructionsError`, answered with a message of its own). ADR
     `2026_12_28_profile_condition_read_apart_from_the_request`.
+  - **A collection outside the profile is refused.** The reading reports the collections the request names that the
+    scope does not list (`outside_collections`); without that field a model left the location empty, which reads every
+    document, or took a collection it knew. A folder or file in scope counts as known only while the wording does not
+    call it a collection. `CollectionBoundary.checked` keeps the names the user wrote that match nothing in scope and
+    refuses those the message being answered clearly calls a collection (`WrittenCollection`: next to a word for a
+    collection in the four languages, or as `database/collection`), into `refused_collections`, outside the model's
+    schema. A known collection or folder stays beside it only when the wording names it as a place (`is_known_named`,
+    `is_folder_named`). A clear name with no known place beside it reads nothing (`CollectionBoundary.refusal`, KEA
+    discover step, `ExtractionStart`, `ExtractionCallReading`); anything less clear goes ahead with a line
+    (`CollectionBoundary.lines`), so "all contracts" is never refused. `#` references that all lie outside the profile
+    are refused before the reading (`reference_refusal`). ADR `2026_12_29_collection_outside_the_profile_is_refused`.
   - **Profile columns lead every table** (#573 follow-up). `RecordExtractionConfig.columns` (set by the Instruction
     section below; `profile_columns` trims it) is passed to the reading (`profile_columns` in `read_request`, so the
     model lists only further columns) and merged in code by `ExtractionRequestPlainAnswer.with_profile_columns`: in
     `WholeScopeRequest.read` (agent and `extract_records`) and again after a form answer (`confirm_request_step`,
     `ExtractionCallReading.answered`). Profile columns come first, a request only adds;
     `UnderstoodRequest.text(..., profile_columns)` names them on their own line.
+  - **One row is what the request asks for.** The reading fills `record_kind` ("invoice", "invoice line item"; null when
+    open), because `fields` alone ("number, date and amount") does not say it. It travels on `ExtractRecordsEvent` and
+    on `RecordSchema`, words both the schema and the extraction prompt, and `UnderstoodRequest` shows it as *One row
+    per*. ADR `2026_12_29_one_row_is_what_the_request_asks_for`.
   - **Instruction section reads one type** (#573 step 7). `ProfileInstructionConfig` (KEA folder; field `instruction`,
     on by default) holds the prompt, one `document_type` (core `DocumentTypeSelect`, required; the Admin UI lists only
     the types `POST /knowledge/document-types` counts in the form's collections) and `columns`. The KEA validator
@@ -579,11 +594,12 @@ the model:
     and `RecordsExtractedEvent.skipped_count`; a skip is never a failure. An "unsure" document is read whole, every row
     is marked `record_match="unsure"` (`document_unsure`), so the Match column shows. The summary reads counts → sums →
     preview → empty columns → criteria → document condition with its period → period by path → left-out paths → skipped
-    block → no rows → unsure documents → unsure rows → partly read → failed block → notices; `capped()` cuts from the
-    end, and the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep
-    the worst case without notices well under `SUMMARY_BYTES`. Failure and skip reasons pass through
-    `DocumentRecordExtraction._one_line`, so model output cannot break the summary's list. The Universal Agent's
-    `extract_records` gets its document condition from the request's words, through the same reading step.
+    block → no rows → unsure documents → unsure rows → contradictory discounts → unread amounts → partly read → failed
+    block → notices; `capped()` cuts from the end, and the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`,
+    `MISREAD_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep the worst case without notices well under
+    `SUMMARY_BYTES`. Failure and skip reasons pass through `DocumentRecordExtraction._one_line`, so model output cannot
+    break the summary's list. The Universal Agent's `extract_records` gets its document condition from the request's
+    words, through the same reading step.
   - **Period by path** (#2349, ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`). The selection's
     `path_date_range` is applied by core's `KnowledgeDocumentSelector` and never written into `document_condition`.
     `ExtractionRun` carries it as `period` with the selector's `PathDateCounts` as `path_dates`. `ExtractionPlanner`
@@ -656,10 +672,13 @@ the model:
     over all contracts, expired ones included, as the total of the current ones. A model that can compute is told that
     no total has been computed yet, and `aggregate_extracted_table` says when its figures cover the whole table because
     no conditions were given. Where the rows hold several currencies or units it is told so, by the event's
-    `unit_columns`: the first rows can all be in CHF, and a model then added the EUR rows to them. No figure comes from
-    the first rows: those are all the model sees of the table. The sums are the model's alone, never part of the summary
-    a person reads, since a sum of a year or an id column reads as a figure there. Where the rows hold several
-    currencies or units (`TableUnitColumns`, by column name or values), the sums and every figure of
+    `unit_columns`: the first rows can all be in CHF, and a model then added the EUR rows to them. Where the table holds
+    an amount before and after discount (`DiscountedAmounts`, found by the column headers), `ExtractionTable` empties
+    the amount before that its own discount contradicts and names the row in the summary, and the model is told to
+    compare figures from elsewhere with both columns: a usage overview was compared with the amount after discount. No
+    figure comes from the first rows: those are all the model sees of the table. The sums are the model's alone, never
+    part of the summary a person reads, since a sum of a year or an id column reads as a figure there. Where the rows
+    hold several currencies or units (`TableUnitColumns`, by column name or values), the sums and every figure of
     `aggregate_extracted_table` are given per currency or unit, never added up, each amount by its own unit column (net,
     VAT and gross with a currency each come in a table each), a price also by the currency when its own column holds
     units, and one whose name states its currency ("Betrag CHF") by none; the spellings of one (CHF, Fr., Franken; Stk.,
@@ -676,7 +695,8 @@ the model:
     `TableReadingBudget.page_tokens`, which follows the profile's `max_result_tokens`, never a fixed number: a model
     added up the 50 groups listed as if they were all. Where they do not fit, the totals per single column get their
     room first and the groups a quarter of the whole at most (`SHARE_OF_A_CUT_LIST`), announced before the list: a model
-    took a list that missed only a few groups for complete. Groups without such totals are listed up to
+    took a list that missed only a few groups for complete. Lines for all rows cannot be left out as groups can, so more
+    than `MAX_TOTALS_REPEATED` are written once, under the groups. Groups without such totals are listed up to
     `GROUPS_WITHOUT_TOTALS` where they fit, and a column with almost a value per group gives way to them. The tables it
     reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest five,
     added in one step with core's `BaseContext.update`, since several extractions of one turn finish side by side), and
@@ -691,21 +711,30 @@ the model:
     numbers as in the stored table) for questions about what the rows say, and every page names the rows it covers and
     where the next one starts, plus the starts of up to five following pages that fit the answer's budget, to be read
     side by side in one round. An aggregation result names the conditions it counted (values cut), so counts made one
-    call per condition keep their labels. A page stays under `PAGE_SHARE_OF_RESULT` of the loop's `max_result_tokens`,
-    and one answer reads at most `TURN_SHARE_OF_INPUT` of `ConversationFields.input_budget` (`TableReadingBudget`,
-    counted in the run context in one step, since pages of one round are read side by side); past it the tool names the
-    rows left, because more rows would make the loop condense earlier pages and the answer would no longer know what it
-    covered. `AggregatableTables.keep` returns the tools the run may call on the table, each disabled on its own: the
-    two table tools and the sandbox's `run_command` (Code Interpreter on), and `RecordsToolResult` points the model at
-    exactly those. `SandboxWorkspace.prepare` places every kept table of the conversation in its sandbox folder as the
-    stored CSV, beside the attached files, once each (recorded as `extracted-table:{id}` in `ConversationAttachments`'
-    record); a table that expired is left out. ADR `2026_12_17_table_content_read_in_pages_within_one_answers_budget`.
-    `RecordSelectionTools` (`select_knowledge_documents`) previews a selection with its estimate; with
-    `period_start`/`period_end` it counts after the period, names the left-out paths and widens repeated date folders
-    like the listing, except with `knowledge_documents.discovery`, whose entries are extracted as passed.
-    `KnowledgeExtractionAgent` re-resolves its last valid call and applies the confirmed period, never the call's.
-    Tables are wrapped in core's `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the pipe and the API on
-    the way in) replaces earlier ones with a line.
+    call per condition keep their labels. `above`, `at_least`, `below` and `at_most` compare numbers, or dates by day
+    when the value is a date (`TableDate`). A value that reads as both (`2025`, `3.2025`) is what most of its column's
+    cells are (`TableDate.is_meant`), so one stray number hides no date and a rate is never a month. Both table tools
+    name the rows left out only because their cell holds no certain date (`TableAggregation.filtered`). A page stays
+    under `PAGE_SHARE_OF_RESULT` of the loop's `max_result_tokens`, and one answer reads at most `TURN_SHARE_OF_INPUT`
+    of `ConversationFields.input_budget` (`TableReadingBudget`, counted in the run context in one step, since pages of
+    one round are read side by side); past it the tool names the rows left, because more rows would make the loop
+    condense earlier pages and the answer would no longer know what it covered. `AggregatableTables.keep` returns the
+    tools the run may call on the table, each disabled on its own: the two table tools and the sandbox's `run_command`
+    (Code Interpreter on), and `RecordsToolResult` points the model at exactly those. `SandboxWorkspace.prepare` places
+    every kept table of the conversation in its sandbox folder as the stored CSV, beside the attached files, once each
+    (recorded as `extracted-table:{id}` in `ConversationAttachments`' record); a table that expired is left out. A table
+    the run wanted and found gone (expired) goes into `LostTables` in the run context, as does one whose sandbox file
+    alone was missing, worded apart and with the table tools the profile leaves on (`ExtractedTableTools.enabled_for`),
+    and every later table, extraction and `run_command` result repeats that the answer must say so: told only by the
+    failing call, models extracted again and answered from the new table without a word. A new tool that hands out a
+    table's rows or figures passes its result through `LostTables.noted`. ADR
+    `2026_12_17_table_content_read_in_pages_within_one_answers_budget`. `RecordSelectionTools`
+    (`select_knowledge_documents`) previews a selection with its estimate; with `period_start`/`period_end` it counts
+    after the period, names the left-out paths and widens repeated date folders like the listing, except with
+    `knowledge_documents.discovery`, whose entries are extracted as passed. `KnowledgeExtractionAgent` re-resolves its
+    last valid call and applies the confirmed period, never the call's. Tables are wrapped in core's
+    `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the pipe and the API on the way in) replaces earlier
+    ones with a line.
 
 Every stage is an event: `ToolEvent` per call (with the localized `label`) and `ToolCallsDecidedEvent` (decide),
 `ToolApprovalRequestEvent` / `ToolApprovalResponseEvent` (a yes/no confirmation in the chat), `ToolCallApprovedEvent`,
@@ -752,8 +781,11 @@ touched, the latest round only when it alone is too long (its thinking goes befo
 `ToolLoopCondenser.oversized`), because every iteration's event carries the whole state and NATS refuses an event above
 its payload limit silently; then the oldest results are dropped until it fits. Results that together pass `EVENT_BYTES`
 (900,000) are cut before that event, the longest first, with a note the model reads
-(`ToolLoopCondenser.within_an_event`). A gathering loop whose blueprint reads the calls themselves passes
-`hands_back_results=False`, so `gathered` stays empty (the Knowledge Extraction Agent). Examples:
+(`ToolLoopCondenser.within_an_event`). A model now and then ends its turn without text, Kimi K2.6 most often right after
+attaching its result files: a blueprint completing with the loop's reply takes it from `ToolLoop.written_answer(...)`,
+which asks once more (`ask_again`: no tools, thinking off) and raises `EmptyAnswerError` when that is empty too, so the
+run shows as failed; the Jira Assistant has a rule of its own. A gathering loop whose blueprint reads the calls
+themselves passes `hands_back_results=False`, so `gathered` stays empty (the Knowledge Extraction Agent). Examples:
 `playground/minimal_workflow/tool_loop_workflow/`, `playground/minimal_workflow/agent_tools_workflow/` and
 `UniversalAgent`. ADR `2026_09_28_capabilities_and_the_conversational_spine`, amendment 2026-09-30.
 
@@ -1067,6 +1099,8 @@ unterminated JSON. `ResilientOpenAILike` then retries the identical request, whi
 - **Name every field in the prompt.** This is the binding instruction. Rewording `description=` strings changes nothing
   — models do not act on them. A generic "include every field" is not enough either: name them individually, because the
   field a model drops is the one the prompt never mentions.
+- **Say so when a field is one text but reads like a list** ("the table's columns as one text, never a list"). A model
+  that wants to open a `[` the schema forbids can only emit blanks: gemma padded to the token limit in 5 of 24 readings.
 - **Never write "only set if …" in a field description.** It tells the model to do exactly what strict mode forbids.
 - **Cap `max_tokens` for small structured calls.** The model's full output budget is the cost of any deadlock — a
   four-field decision measures ~133 tokens against an 8192-token ceiling. Set it on the LLM instance or a `model_copy`;

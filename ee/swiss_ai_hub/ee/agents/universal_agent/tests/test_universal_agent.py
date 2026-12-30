@@ -1,11 +1,11 @@
 """The Universal Agent hands its instructed history to the conversation, lets the model work through every tool it
 offers, and completes with the reply; nothing is loaded into the prompt up front."""
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
-from swiss_ai_hub.agent.capabilities import HereAndNow, ToolLoopConfig, WebFetchConfig, WebSearchConfig
+from swiss_ai_hub.agent.capabilities import HereAndNow, ToolLoop, ToolLoopConfig, WebFetchConfig, WebSearchConfig
 from swiss_ai_hub.core.events.agent import (
     CompleteConversationEvent,
     ConversationContextualizedEvent,
@@ -179,6 +179,55 @@ async def test_every_profile_gets_the_partial_search_result_line(locale: str):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("locale", "definition", "none_fits", "same_kind", "reason"),
+    [
+        (
+            "en",
+            "passages that define its terms",
+            "stays unclassified",
+            "both before or both after discount",
+            "the reason is not known",
+        ),
+        (
+            "de",
+            "die ihre Begriffe definieren",
+            "bleibt nicht zugeordnet",
+            "beide vor oder beide nach Rabatt",
+            "der Grund nicht bekannt ist",
+        ),
+        (
+            "fr",
+            "qui définissent ses termes",
+            "reste non classée",
+            "tous deux avant ou tous deux après remise",
+            "la raison n'est pas connue",
+        ),
+        (
+            "it",
+            "che ne definiscono i termini",
+            "resta non classificata",
+            "entrambi prima o entrambi dopo lo sconto",
+            "il motivo non è noto",
+        ),
+    ],
+)
+async def test_every_profile_is_told_to_compare_only_amounts_of_the_same_kind(
+    locale: str, definition: str, none_fits: str, same_kind: str, reason: str
+):
+    """Overviews before discount were compared with invoice amounts after it, and the constant 13 % between them was
+    explained with services nobody had billed; subscriptions were taken for orders without reading the definition."""
+    event = _message(ChatMessage(role=MessageRole.USER, content="Hi"))
+
+    request = await UniversalAgent().contextualize_step(
+        event, agent_config=_config(), t=EnterpriseLocaleHandler(locale)
+    )
+
+    head = request.history[0].content
+    assert all(text in head for text in (definition, none_fits, same_kind, reason))
+
+
+@pytest.mark.asyncio
 async def test_the_pages_referenced_with_hash_are_named_in_the_instructions():
     """A `#` link is not in the message text, only in the tool's description; without this a model asked to
     summarise "this page" answered that it saw no link."""
@@ -237,10 +286,43 @@ async def test_the_reply_completes_the_turn():
     ctx = ConversationContextualizedEvent(history=[], query="Summarise the report")
 
     events = await UniversalAgent().complete_step(
-        ToolLoopFinishedEvent(answer=answer), ctx, agent_config=_config(), topic=MagicMock(), t=T, user=None
+        ToolLoopFinishedEvent(answer=answer),
+        ctx,
+        agent_config=_config(),
+        run_context=AsyncMock(get=AsyncMock(return_value=None)),
+        displayer=MagicMock(),
+        topic=MagicMock(),
+        t=T,
+        user=None,
     )
 
     assert [type(event) for event in events] == [CompleteConversationEvent]
+
+
+@pytest.mark.asyncio
+async def test_a_reply_without_text_is_asked_for_once_more_before_it_completes_the_turn(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Right after attaching its result files Kimi K2.6 now and then ended the turn with nothing: the user got the
+    files and no answer, and the run counted as successful."""
+    empty = LLMEvent(input_messages=[], output_messages=[], chat_model_name="text-generation/dummy")
+    written = [Message.from_string(role="assistant", content="All three months match.")]
+    monkeypatch.setattr(
+        ToolLoop, "ask_again", AsyncMock(return_value=empty.model_copy(update={"output_messages": written}))
+    )
+
+    events = await UniversalAgent().complete_step(
+        ToolLoopFinishedEvent(answer=empty),
+        ConversationContextualizedEvent(history=[], query="Do they match?"),
+        agent_config=_config(),
+        run_context=AsyncMock(get=AsyncMock(return_value=None)),
+        displayer=MagicMock(),
+        topic=MagicMock(),
+        t=T,
+        user=None,
+    )
+
+    assert events[-1].answer.output_messages[-1].content == "All three months match."
 
 
 DOCUMENT_TOOLS = {

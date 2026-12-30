@@ -2,6 +2,7 @@ from typing import Annotated
 
 from swiss_ai_hub.core.events.agent import RecordsExtractedEvent
 
+from swiss_ai_hub.agent.capabilities.record_extraction.discounted_amounts import DiscountedAmounts
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import (
     AGGREGATE_EXTRACTED_TABLE_TOOL,
     READ_EXTRACTED_TABLE_ROWS_TOOL,
@@ -51,6 +52,7 @@ class RecordsToolResult:
             if given
             else f"{extracted.summary}{RecordsToolResult._units(extracted)}"
         )
+        summary += RecordsToolResult._discounted(extracted)
         if not extracted.table:
             answer = RecordsToolResult.without_table_after_a_change(summary) if changed_in_form else summary
             return f"{answer}{RecordsToolResult._left(extracted)}"
@@ -90,6 +92,28 @@ class RecordsToolResult:
             "overall total, change or percentage.** A figure over all rows adds amounts such as CHF and EUR and is "
             "wrong, also when it is called combined. In code, group by that column first; in the answer, give every "
             "total, change and percentage once per currency or unit, side by side, and no figure for all together."
+        )
+
+    @staticmethod
+    def _discounted(extracted: RecordsExtractedEvent) -> str:
+        """Said with the table whose columns it names: told only in its instructions, a model compared a usage overview
+        with the amount after discount and reported the discount of every month as a deviation."""
+        shown = [column for column in extracted.columns if f"| {column} |" in extracted.table.partition("---")[0]]
+        amounts = DiscountedAmounts.among(shown)
+        if amounts is None:
+            return ""
+        before, after = shown[amounts.before], shown[amounts.after]
+        told = (
+            f"\n\n**Each amount stands in this table twice, as {before} and as {after}.** To check amounts from "
+            f"elsewhere, such as an overview or a contract, against it, compute the difference to both columns. The "
+            "column with the smaller differences is the same kind of amount: report only the differences to that one, "
+            "and name the column."
+        )
+        if amounts.rate is None:
+            return told
+        return (
+            f"{told} An empty {before} is no deviation: the document prints none, or it was left out as contradictory. "
+            f"Where you need it, it follows from {after} and {shown[amounts.rate]}."
         )
 
     @staticmethod

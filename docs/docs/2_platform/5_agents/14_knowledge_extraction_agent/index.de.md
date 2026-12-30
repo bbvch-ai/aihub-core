@@ -58,6 +58,11 @@ flowchart LR
    [Discovery-Modus](#discovery-modus) sucht stattdessen das Modell nach den Dokumenten.
 4. **Spalten entwerfen.** Die Spalten werden aus den Worten des Benutzers entworfen, etwa *Datum, Position, Betrag,
    Währung*. Eine Bedingung wie *«nur Hardware»* entscheidet, welche Zeilen behalten werden, und wird nie zur Spalte.
+   Eine Kategorie, die nur ein Vertrag oder eine Regel unterscheidet, etwa *Abonnement oder Auftrag*, wird nur gefüllt,
+   wo das Dokument sie nennt, und bleibt sonst leer: Jedes Dokument wird für sich gelesen, und eine Vermutung fiele von
+   Dokument zu Dokument anders aus. Damit sie gefüllt wird, sagen Sie, was unter jeden Wert fällt: *«Typ (Abonnement:
+   jeden Monat verrechnet, Auftrag: der Rest)»*. Ein Datensatz, der zu keinem der erklärten Werte passt, bleibt leer,
+   ausser einer davon nimmt wie hier den Rest auf.
 5. **Extrahieren.** Jedes Dokument wird gelesen und seine passenden Datensätze werden extrahiert, viele Dokumente
    gleichzeitig. Dokumente werden in überlappenden Teilen gelesen, sodass eine Zeile auf der letzten Seite gefunden und
    eine Zeile an der Grenze zwischen zwei Teilen nicht doppelt gezählt wird. Eine Zeile, die die Bedingung vielleicht
@@ -66,7 +71,12 @@ flowchart LR
    er einen anderen Lieferanten nennt, wird nicht weiter gelesen: Es liefert keine Zeilen und wird mit seinem Grund
    unter «Übersprungen» aufgeführt. Ein Dokument, dessen Anfang es nicht entscheidet, wird ganz gelesen, und seine
    Zeilen werden mit *unsicher, bitte prüfen* markiert. Der Zeitraum gehört nur dort zu dieser Prüfung, wo der Pfad ihn
-   offenlässt: Ein Dokument, dessen Pfad es ganz innerhalb des Zeitraums datiert, wird nicht daran geprüft.
+   offenlässt: Ein Dokument, dessen Pfad es ganz innerhalb des Zeitraums datiert, wird nicht daran geprüft. Ein Betrag,
+   den das Dokument nicht druckt, bleibt leer und wird nicht ausgerechnet. Enthält eine Tabelle einen Betrag vor und
+   nach Rabatt und passen die beiden nicht zum Rabatt in Prozent, wird der Betrag vor Rabatt weggelassen, und die
+   Zusammenfassung nennt das Dokument mit den gelesenen Zahlen: Sie wurden falsch gelesen, es gibt einen weiteren Abzug,
+   oder das Dokument ist falsch. Auch Dokumente mit einer Zeile ohne Betrag nach Rabatt werden genannt, weil eine Summe
+   über sie zu tief sein kann.
 6. **Antworten.** Die Antwort zeigt die ersten Zeilen der Tabelle (bis zu 100), gefolgt von der Zusammenfassung, und die
    ganze Tabelle als CSV-Datei: im Chat an die Antwort angehängt, über die API als Download-Link. Ein Dokument, das
    nicht gelesen werden konnte, wird mit dem Grund unter der Tabelle aufgeführt; die Zeilen der anderen Dokumente sind
@@ -182,9 +192,9 @@ und kann in seiner Anfrage eine Sammlung oder einen Ordner nennen, den der Leses
 Profils nimmt.
 
 Ein Profil pro Zweck, etwa eines für Rechnungen und eines für Verträge, jedes mit einer Beschreibung wie der obigen,
-erlaubt es einem Universal Agent, jedes in derselben Unterhaltung nach seiner Tabelle zu fragen. Ein Ort, den die
-Anfrage ausserhalb der Sammlungen des Profils nennt, liest nichts, und die Antwort sagt es, sodass eine Beschreibung,
-die die falsche Sammlung nennt, schnell auffällt.
+erlaubt es einem Universal Agent, jedes in derselben Unterhaltung nach seiner Tabelle zu fragen. Nennt die Anfrage eine
+Sammlung, die das Profil nicht liest, wird nichts gelesen, und die Antwort sagt es, sodass eine Beschreibung, die die
+falsche Sammlung nennt, schnell auffällt.
 
 ### Das Anfrageformular
 
@@ -196,7 +206,7 @@ Teilen, sodass sich ein falsch gelesener Teil zeigt, bevor ein Dokument gelesen 
 | **Ablageort**              | Die zu lesenden Ordner oder Dateien. Der Hinweis nennt die grössten Ordner des Bereichs mit ihrer Anzahl.                                                                                                                                                                                                | Alle Dokumente |
 | **Dokumentbedingung**      | Welche Dokumente zählen, etwa *von Acme* oder *nur unterschriebene Fassungen*, gefolgt vom Zeitraum, auf den sie datiert sind, etwa *datiert zwischen dem 2026-01-01 und dem 2026-03-31*; am Anfang jedes Dokuments geprüft. *Jedes Dokument*, gewählt oder geschrieben, lässt auch den Zeitraum fallen. | Jedes Dokument |
 | **Filterbedingung**        | Welche Datensätze die Tabelle behält, etwa *nur Hardware-Positionen* oder die Zeilen eines Lieferanten auf einem Kontoauszug.                                                                                                                                                                            | Jede Zeile     |
-| **Zu extrahierende Werte** | Die Spalten der Tabelle; sie entscheiden, was eine Zeile ist: Rechnungsnummer und Total ergeben eine Zeile pro Rechnung.                                                                                                                                                                                 | —              |
+| **Zu extrahierende Werte** | Die Spalten der Tabelle. [Wofür eine Zeile steht](#wofur-eine-zeile-steht), ergibt sich aus der Anfrage; was Sie hier schreiben, wird neu gelesen und kann es ändern.                                                                                                                                    | —              |
 
 Mit eingeschaltetem **Discovery-Modus** folgen zwei weitere Teile: **Exakte Stichwörter**, Wörter, die die gesuchten
 Dokumente wörtlich enthalten (der Name eines Lieferanten, eine Rechnungsnummer), und **Semantische Stichwörter**, wovon
@@ -256,6 +266,13 @@ passen, wie die Anfrage gelesen wurde und wie sich die passenden Dokumente nach 
 aufteilen, gezählt über alle, sodass sich die Anfrage eingrenzen lässt. Mit eingeschaltetem **Anfrage vor dem Lesen
 bestätigen** zeigt die Antwort stattdessen eine Stichprobe und listet die Ordner und Jahre der ersten 1000 Dokumente
 nach Pfad ohne Anzahlen auf, da der Rest nicht angesehen wurde.
+
+### Wofür eine Zeile steht
+
+Das entscheidet die Anfrage, nicht die Spalten allein: *«Nummer, Datum und Betrag aller Rechnungen»* ergibt eine Zeile
+pro Rechnung mit ihrem Endbetrag inklusive Steuer, und *«alle Positionen der Rechnung 4711»* eine Zeile pro Position.
+Die Antwort nennt es unter **Anfrage, wie verstanden** als *Eine Zeile pro*. Ist etwas anderes gemeint, sagen Sie es in
+der Anfrage, zum Beispiel *«eine Zeile pro Position»*.
 
 ### Discovery-Modus
 
@@ -390,11 +407,16 @@ entscheidet, und seine anderen Teile werden gar nicht gelesen. Siehe ADR
 - **Er vergleicht oder gleicht keine Dokumente ab.** Eine Rechnungsposition ihrer Vertragsposition zuzuordnen oder
   Abweichungen zu markieren ist eine andere Aufgabe.
 - **Er bewahrt die Datei nicht für immer auf.** Die CSV-Datei wird sieben Tage aufbewahrt; die an einen Chat angehängte
-  Kopie bleibt beim Chat.
+  Kopie bleibt beim Chat. Braucht eine spätere Frage eine Tabelle, die es nicht mehr gibt, sagt der Assistent, der damit
+  arbeitet, das, und auch, wenn er die Zeilen neu extrahiert hat, denn die neue Tabelle kann andere Zeilen haben.
 - **Er liest nie ausserhalb seines Bereichs.** Es werden nur die Sammlungen des Profils verwendet, eingegrenzt auf
-  diejenigen, die der anfragende Benutzer lesen darf, und auf den Pfadfilter des Profils. Eine Anfrage nach anderen
-  Dokumenten oder eine `#`-Referenz auf eine Sammlung, die das Profil nicht enthält, wird weggelassen, und die Antwort
-  sagt es; eine Datei, die der Benutzer ausserhalb des Bereichs nennt, wird als nicht gefunden gemeldet und nie durch
+  diejenigen, die der anfragende Benutzer lesen darf, und auf den Pfadfilter des Profils. Eine Anfrage, die klar eine
+  andere Sammlung nennt (*«aus der Sammlung contracts»*, *«tangdrive/invoices»*) oder mit `#` nur solche Sammlungen
+  auswählt, liest nichts, und die Antwort sagt, welche Sammlungen der Agent liest. Steht sie neben einer Sammlung oder
+  einem Ordner, den er liest (*«aus den Sammlungen invoices und contracts»*, *«aus dem Ordner hooli und der Sammlung
+  contracts»*), wird die andere weggelassen, und die Antwort sagt es. Kann die Formulierung ebenso eine Dokumentart
+  meinen (*«die Beträge aus contracts»*), wird die Anfrage ausgeführt, und eine Zeile zuoberst sagt, woher die Tabelle
+  stammt; eine Datei, die der Benutzer ausserhalb des Bereichs nennt, wird als nicht gefunden gemeldet und nie durch
   eine ähnliche ersetzt.
 
 ## Grenzen

@@ -18,6 +18,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools imp
     ExtractedTableTools,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import TABLES_KEPT, ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
 from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import (
     LoopTableConfig,
@@ -26,6 +27,7 @@ from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability imp
     _Thread,
 )
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
 
 TOOLS = "swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools"
@@ -80,13 +82,15 @@ async def _aggregate(
     stored: Any,
     config: AgentConfig | None = None,
     tools: ExtractedTableTools | None = None,
+    run_context: _Thread | None = None,
     **arguments: Any,
 ) -> str:
     with (
         patch(f"{TOOLS}.ThreadContext.for_topic", return_value=thread),
         patch(f"{TOOLS}.ExtractionFileStore.read_table", AsyncMock(return_value=stored)),
     ):
-        return await (tools or _tools(config=config)).aggregate_extracted_table(**arguments)
+        tools = tools or _tools(config=config, run_context=run_context)
+        return await tools.aggregate_extracted_table(**arguments)
 
 
 @pytest.mark.asyncio
@@ -248,12 +252,27 @@ async def test_a_sample_is_said_to_be_one():
 
 
 @pytest.mark.asyncio
-async def test_an_expired_table_asks_for_a_new_extraction():
+async def test_an_expired_table_is_to_be_told_to_the_user_and_extracted_again():
     thread = _Thread()
     await ExtractedTables.add(thread, "tables", _entry())
 
-    with pytest.raises(LookupError, match="expired"):
+    with pytest.raises(LookupError, match="expired from storage.*Say so in your answer.*extract the rows again"):
         await _aggregate(thread, None, measures=[{"function": "count"}])
+
+
+@pytest.mark.asyncio
+async def test_figures_of_the_table_extracted_in_place_of_an_expired_one_tell_the_user_so():
+    thread, run_context = _Thread(), _Thread()
+    await ExtractedTables.add(thread, "tables", _entry("x1"))
+    with pytest.raises(LookupError):
+        await _aggregate(thread, None, run_context=run_context, measures=[{"function": "count"}])
+    await ExtractedTables.add(thread, "tables", _entry("x2"))
+
+    result = await _aggregate(thread, (COLUMNS, ROWS), run_context=run_context, measures=[{"function": "count"}])
+    next_answer = await _aggregate(thread, (COLUMNS, ROWS), run_context=_Thread(), measures=[{"function": "count"}])
+
+    assert "Tell the user in your answer, in their language: the file of the earlier table x1.csv (1 rows) is" in result
+    assert "gone" not in next_answer
 
 
 def test_a_profile_without_knowledge_documents_offers_no_aggregation():
@@ -278,15 +297,57 @@ def test_a_profile_that_may_ask_agents_offers_aggregation_over_the_tables_they_h
 
 
 @pytest.mark.asyncio
+async def test_a_total_over_a_date_range_says_which_rows_it_could_not_place():
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry())
+    rows = [["2025-06-30", "10"], ["28.07.2025", "20"], ["2025-09-30", "30"], ["", "40"], ["03/08/2025", "50"]]
+    where = [
+        {"column": "Invoice date", "operator": "at_least", "value": "2025-07-01"},
+        {"column": "Invoice date", "operator": "at_most", "value": "2025-09-30"},
+    ]
+
+    result = await _aggregate(
+        thread, (["Invoice date", "Total"], rows), measures=[{"function": "sum", "column": "Total"}], where=where
+    )
+
+    assert "5 rows in the table, 2 meet the conditions" in result
+    assert "| 50 |" in result
+    assert "2 rows meeting the other conditions are left out: Invoice date holds nothing" in result
+    assert '(empty; "03/08/2025")' in result
+
+
+@pytest.mark.asyncio
+async def test_what_the_answer_must_say_outlives_the_cut_of_a_result_with_many_groups():
+    thread, run_context = _Thread(), _Thread()
+    await ExtractedTables.add(thread, "tables", _entry())
+    await LostTables.add(run_context, _entry("old"))
+    rows = [[f"Supplier {number}", "2025-07-01"] for number in range(60)] + [["Supplier", ""]]
+
+    result = await _aggregate(
+        thread,
+        (["Supplier", "Date"], rows),
+        run_context=run_context,
+        measures=[{"function": "count"}],
+        group_by=["Supplier"],
+        where=[{"column": "Date", "operator": "at_least", "value": "2025-01-01"}],
+    )
+    kept = ToolLoop._cut(result, 200, get_tokenizer())
+
+    assert "| Supplier 59 |" not in kept
+    assert "is gone" in kept
+    assert "1 row meeting the other conditions is left out" in kept
+
+
+@pytest.mark.asyncio
 async def test_the_rows_are_filtered_once_per_call_so_a_pattern_runs_within_one_budget():
     thread = _Thread()
     await ExtractedTables.add(thread, "tables", _entry())
     where = [{"column": "Item", "operator": "matches", "value": "^toner"}]
 
-    with patch(f"{TOOLS}.TableAggregation.matching", wraps=TableAggregation.matching) as matching:
+    with patch(f"{TOOLS}.TableAggregation.filtered", wraps=TableAggregation.filtered) as filtered:
         await _aggregate(thread, (COLUMNS, ROWS), measures=[{"function": "count"}], where=where)
 
-    patterns = [call for call in matching.call_args_list if any(c.operator == "matches" for c in call.args[2])]
+    patterns = [call for call in filtered.call_args_list if any(c.operator == "matches" for c in call.args[2])]
     assert len(patterns) == 1
 
 

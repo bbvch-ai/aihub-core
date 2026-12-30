@@ -4,20 +4,22 @@ from typing import Annotated
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from pydantic import TypeAdapter
 from swiss_ai_hub.core.agents import AgentConfig
-from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.generative_ai import ExtractionFileStore
 
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.record_extraction.partly_read_documents import PartlyReadDocuments
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import Row, TableAggregation
 from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
+from swiss_ai_hub.agent.capabilities.record_extraction.table_date import TableDate
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
 from swiss_ai_hub.agent.capabilities.record_extraction.table_page import TablePage
 from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import TableReadingBudget
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
@@ -42,8 +44,8 @@ _NOT_YOURS = (
     "for the table yourself (extract_records) to work on its rows."
 )
 _EXPIRED = (
-    "This table expired from storage; extract the rows again, or ask the agent that handed it back again, to work on "
-    "them."
+    "This table expired from storage, so its rows cannot be read any more. Say so in your answer. To work on them, "
+    "extract the rows again, or ask the agent that handed the table back again; when you do, say that too."
 )
 
 
@@ -66,6 +68,13 @@ class ExtractedTableTools(BaseToolSpec):
         tool can hand one back."""
         extracts = isinstance(config, RecordExtractionFields) and config.knowledge_documents.enabled is True
         return extracts or isinstance(config, AgentToolFields) and config.agent_tools is not None
+
+    @staticmethod
+    def enabled_for(config: AgentConfig) -> list[str]:
+        """The table tools the profile leaves on, so a result never points the model at one it cannot call."""
+        if not isinstance(config, ToolLoopFields) or not ExtractedTableTools.offered_for(config):
+            return []
+        return [name for name in ExtractedTableTools.spec_functions if not config.tool_loop.is_disabled(name)]
 
     @ToolOptions.of(
         label=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.aggregate.label"),
@@ -99,7 +108,10 @@ class ExtractedTableTools(BaseToolSpec):
         named = [*(group_by or []), *(m.column for m in figures if m.column), *(c.column for c in conditions)]
         ExtractedTableTools._unambiguous(entry, columns, named)
         TableAggregation.resolved(columns, figures, group_by or [])
-        counted = await asyncio.to_thread(TableAggregation.matching, columns, rows, conditions)
+        numbered, undated = await asyncio.to_thread(TableAggregation.filtered, columns, rows, conditions)
+        counted = [row for _, row in numbered]
+        # Before every other note: many groups must not cost the model the rows the figures leave out.
+        left_out = TableDate.left_out(columns, undated)
         notes = await self._noted(entry, columns, rows, counted)
         whole = [] if conditions else ExtractedTableTools._over_every_row(len(rows), figures, bool(group_by))
         config = self.context.agent_config
@@ -111,11 +123,12 @@ class ExtractedTableTools(BaseToolSpec):
             group_by or [],
             conditions,
             counted,
-            [*notes, *whole],
+            [*left_out, *notes, *whole],
             TableReadingBudget.page_tokens(config),
             TableReadingBudget.counter(config),
         )
-        return f"Table {entry.file.filename} (id {entry.extraction_id}): {report}"
+        result = f"Table {entry.file.filename} (id {entry.extraction_id}): {report}"
+        return await LostTables.noted(result, self.context.run_context)
 
     @ToolOptions.of(
         label=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.read_rows.label"),
@@ -151,11 +164,14 @@ class ExtractedTableTools(BaseToolSpec):
         shown = columns or all_columns
         ExtractedTableTools._unambiguous(entry, all_columns, [*shown, *(c.column for c in conditions)])
         indices = [TableAggregation.column_index(all_columns, name) for name in shown]
-        numbered = await asyncio.to_thread(TableAggregation.numbered_matching, all_columns, rows, conditions)
+        numbered, undated = await asyncio.to_thread(TableAggregation.filtered, all_columns, rows, conditions)
+        left_out = TableDate.left_out(all_columns, undated)
         if not numbered:
-            return f"No row of table {entry.file.filename} (id {entry.extraction_id}) meets the conditions."
+            none = f"No row of table {entry.file.filename} (id {entry.extraction_id}) meets the conditions."
+            return await LostTables.noted("\n".join([none, *left_out]), self.context.run_context)
         if first_row > len(numbered):
-            return f"Table {entry.file.filename} has {len(numbered)} rows to read; row {first_row} is past its end."
+            past = f"Table {entry.file.filename} has {len(numbered)} rows to read; row {first_row} is past its end."
+            return await LostTables.noted(past, self.context.run_context)
         projected = [(number, [row[index] for index in indices]) for number, row in numbered]
         header = [all_columns[index] for index in indices]
         config = self.context.agent_config
@@ -166,17 +182,19 @@ class ExtractedTableTools(BaseToolSpec):
         page = await self._granted(header, projected, wanted)
         filtered = len(numbered) < len(rows)
         if page is None:
-            return ExtractedTableTools._out_of_room(wanted, filtered)
+            return await LostTables.noted(ExtractedTableTools._out_of_room(wanted, filtered), self.context.run_context)
         notes = await self._noted(entry, all_columns, rows, [row for _, row in numbered])
         ahead = await self._ahead(header, projected, page)
-        return "\n".join(
+        result = "\n".join(
             [
                 ExtractedTableTools._covered(entry, page, projected, len(rows)),
                 *ExtractedTableTools._next(page, len(numbered), filtered, ahead),
+                *left_out,
                 *notes,
                 page.text.rstrip("\n"),
             ]
         )
+        return await LostTables.noted(result, self.context.run_context)
 
     async def _granted(self, header: list[str], rows: list[tuple[int, Row]], wanted: TablePage) -> TablePage | None:
         """The page from `wanted.first` within what this answer may still read; None once it can read no more."""
@@ -261,20 +279,23 @@ class ExtractedTableTools(BaseToolSpec):
 
     async def _stored(self, table: str | None) -> tuple[ExtractedTableEntry, list[str], list[Row]]:
         entry = ExtractedTables.find(await ExtractedTables.load(self._thread(), self._agent_id()), table)
-        await ExtractedTableTools._check_owner(entry, self.context.user)
+        await self._check_owner(entry)
         stored = await ExtractionFileStore.read_table(entry.file)
         if stored is None:
+            await LostTables.add(self.context.run_context, entry)
             raise LookupError(_EXPIRED)
         columns, rows = stored
         return entry, columns, rows
 
-    @staticmethod
-    async def _check_owner(entry: ExtractedTableEntry, user: UserIdentity | None) -> None:
-        """A run without a user has no one to hand rows to the wrong person; its tables are stored without an owner."""
+    async def _check_owner(self, entry: ExtractedTableEntry) -> None:
+        """A run without a user has no one to hand rows to the wrong person; its tables are stored without an owner.
+        No answer to whose it is means the file is gone, since its owner is stored with it."""
+        user = self.context.user
         if user is None:
             return
         owned = await ExtractionFileStore.owned_by(entry.file, user)
         if owned is None:
+            await LostTables.add(self.context.run_context, entry)
             raise LookupError(_EXPIRED)
         if not owned:
             raise PermissionError(_NOT_YOURS.format(name=entry.file.filename))

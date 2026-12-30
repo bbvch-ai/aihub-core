@@ -27,6 +27,9 @@ class RecordSchemaBuilder:
         llm: Annotated[LLM, "Model that proposes the schema"],
         t: LocaleHandler,
         max_fields: Annotated[int, "Most fields the schema may have"] = DEFAULT_MAX_FIELDS,
+        record_kind: Annotated[
+            str | None, "What one record stands for, e.g. 'invoice'; general columns such as 'amount' fit its parts too"
+        ] = None,
     ) -> RecordSchema:
         """Raises `InvalidRecordSchemaError`, or a `ValueError` for malformed output, when no usable schema came back.
 
@@ -37,8 +40,9 @@ class RecordSchemaBuilder:
             RichPromptTemplate(t("lib.prompt.structured_extraction.schema_prompt")),
             description=description,
             max_fields=max_fields,
+            record_kind=record_kind or "",
         )
-        return proposal.validated(max_fields)
+        return proposal.validated(max_fields).model_copy(update={"record_kind": record_kind})
 
     @staticmethod
     def _deterministic(llm: LLM) -> LLM:

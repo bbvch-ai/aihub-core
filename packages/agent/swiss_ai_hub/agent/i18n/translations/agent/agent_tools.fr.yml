@@ -4,7 +4,14 @@ tool:
   approval_summary: 'Demander à {agent} : {message}'
   approval_summary_structured: Lancer {agent} avec {event}
   message: 'La demande à l''agent, complète et autonome : l''agent ne voit pas cette conversation,
-    donnez donc tous les détails dont il a besoin.'
+    donnez donc tous les détails dont il a besoin. Pour collecter des valeurs dans des documents,
+    nommez chaque valeur dans sa propre colonne avec son sens exact. Ne demandez jamais simplement «
+    le montant » d''une ligne : demandez le montant avant remise, la remise en pour cent et le
+    montant après remise dans trois colonnes. Une catégorie définie par une règle est rarement
+    imprimée, et l''agent la devinerait pour chaque document séparément : demandez les faits
+    imprimés qui la déterminent, comme l''unité, la période et le genre de travail, et classez
+    vous-même les lignes selon la définition de la règle. Si vous demandez malgré tout la catégorie,
+    mettez la définition de chacune de ses valeurs dans la demande.'
   description: Demander à l'agent %{agent}. %{purpose}
   structured: 'Le lance avec ses propres entrées, remplies exactement comme les paramètres
     les décrivent : %{purpose}'

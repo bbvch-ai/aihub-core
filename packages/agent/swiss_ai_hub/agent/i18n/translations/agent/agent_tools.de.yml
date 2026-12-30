@@ -4,7 +4,14 @@ tool:
   approval_summary: '{agent} fragen: {message}'
   approval_summary_structured: '{agent} mit {event} starten'
   message: 'Die Anfrage an den Agenten, vollständig und für sich verständlich: Der Agent sieht
-    dieses Gespräch nicht, nenne also jedes Detail, das er braucht.'
+    dieses Gespräch nicht, nenne also jedes Detail, das er braucht. Um Werte aus Dokumenten zu
+    sammeln, nenne jeden Wert als eigene Spalte mit seiner genauen Bedeutung. Frage nie nur nach
+    «dem Betrag» einer Position: Frage nach dem Betrag vor Rabatt, dem Rabatt in Prozent und dem
+    Betrag nach Rabatt als drei Spalten. Eine Kategorie, die eine Regel definiert, steht selten in
+    den Dokumenten, und der Agent würde sie für jedes Dokument einzeln erraten: Frage nach den
+    Angaben, die sie bestimmen, etwa Einheit, Zeitraum und Art der Arbeit, und ordne die Zeilen
+    selbst nach der Definition der Regel ein. Fragst du trotzdem nach der Kategorie, gib die
+    Definition jedes ihrer Werte in der Anfrage mit.'
   description: Frage den Agenten %{agent}. %{purpose}
   structured: 'Startet ihn mit seinen eigenen Eingaben, genau so ausgefüllt, wie die Parameter
     sie beschreiben: %{purpose}'

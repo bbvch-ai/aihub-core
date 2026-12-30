@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.generative_ai.document.accessor.s3_anonymous_file_access_service import (
         S3AnonymousFileAccessService,
     )
+    from swiss_ai_hub.core.generative_ai.document.classification.date_precision import DatePrecision
     from swiss_ai_hub.core.generative_ai.document.classification.date_text_parser import DateTextParser
     from swiss_ai_hub.core.generative_ai.document.classification.document_attribute import DocumentAttribute
     from swiss_ai_hub.core.generative_ai.document.classification.document_classification import DocumentClassification
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
         DocumentValueNormalizer,
     )
     from swiss_ai_hub.core.generative_ai.document.classification.normalized_date import NormalizedDate
+    from swiss_ai_hub.core.generative_ai.document.classification.period_text_parser import PeriodTextParser
     from swiss_ai_hub.core.generative_ai.document.extraction.document_extractor import DocumentExtractor
     from swiss_ai_hub.core.generative_ai.document.extraction.document_title_deriver import DocumentTitleDeriver
     from swiss_ai_hub.core.generative_ai.document.extraction.extracted_document import ExtractedDocument
@@ -276,6 +278,7 @@ __all__ = [
     "RecordSchemaBuilder",
     "DocumentIntelligenceLoader",
     "CitationId",
+    "DatePrecision",
     "DateTextParser",
     "DocumentAttribute",
     "DocumentClassification",
@@ -283,6 +286,7 @@ __all__ = [
     "DocumentType",
     "DocumentTypeCatalog",
     "NormalizedDate",
+    "PeriodTextParser",
     "DocumentValueNormalizer",
     "DocumentExtractor",
     "DocumentLoaderSelector",
@@ -376,6 +380,7 @@ _LAZY_IMPORTS = {
     "BucketNamespacePair": "swiss_ai_hub.core.generative_ai.retrievers.bucket_namespace_pair",
     "DocumentIntelligenceLoader": "swiss_ai_hub.core.generative_ai.document.loaders.document_intelligence_loader",
     "CitationId": "swiss_ai_hub.core.generative_ai.citations.citation_id",
+    "DatePrecision": "swiss_ai_hub.core.generative_ai.document.classification.date_precision",
     "DateTextParser": "swiss_ai_hub.core.generative_ai.document.classification.date_text_parser",
     "DocumentAttribute": "swiss_ai_hub.core.generative_ai.document.classification.document_attribute",
     "DocumentClassification": "swiss_ai_hub.core.generative_ai.document.classification.document_classification",
@@ -383,6 +388,7 @@ _LAZY_IMPORTS = {
     "DocumentType": "swiss_ai_hub.core.generative_ai.document.classification.document_type",
     "DocumentTypeCatalog": "swiss_ai_hub.core.generative_ai.document.classification.document_type_catalog",
     "NormalizedDate": "swiss_ai_hub.core.generative_ai.document.classification.normalized_date",
+    "PeriodTextParser": "swiss_ai_hub.core.generative_ai.document.classification.period_text_parser",
     "DocumentValueNormalizer": "swiss_ai_hub.core.generative_ai.document.classification.document_value_normalizer",
     "DocumentExtractor": "swiss_ai_hub.core.generative_ai.document.extraction.document_extractor",
     "DocumentLoaderSelector": "swiss_ai_hub.core.generative_ai.document.loaders.document_loader_selector",

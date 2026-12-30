@@ -21,6 +21,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_
     KnowledgeDocumentRunScope,
 )
 from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
+from swiss_ai_hub.agent.capabilities.record_extraction.collection_boundary import CollectionBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
 from swiss_ai_hub.agent.capabilities.record_extraction.profile_condition import ProfileCondition
@@ -68,6 +69,9 @@ class WholeScopeRequest:
         user_text: Annotated[
             str | None, "What the user wrote, when the history's words are a model's; None: the history's user turns"
         ] = None,
+        written_location: Annotated[
+            str | None, "The Location typed into the form, which replaces any collection the conversation named"
+        ] = None,
     ) -> ExtractionRequestAnswer | None:
         """The conversation's last message read as a table request, with the collections, folders and years in scope
         to name, and the files that message names in place of the places the model made of them. With
@@ -113,6 +117,16 @@ class WholeScopeRequest:
         if named:
             reading = reading.model_copy(update={"locations": WholeScopeRequest._narrowed(reading, named, listing)})
         message = UserText.turns(history)
+        is_typed_location = written_location is not None
+        reading = CollectionBoundary.checked(
+            reading,
+            request=written_location if is_typed_location else ExtractionRequestReading.last_request(history),
+            conversation=written_location if is_typed_location else message,
+            is_typed_location=is_typed_location,
+            named_files=named,
+            scope=scope,
+            listing=listing,
+        )
         reading = reading.with_metadata_the_user_named(message).with_a_conflict_the_user_wrote(message)
         if not widens_period_folders:
             return reading
@@ -167,6 +181,7 @@ class WholeScopeRequest:
         return ExtractRecordsEvent(
             selection=reading.selection,
             fields=reading.fields,
+            record_kind=reading.record_kind,
             instructions=reading.bounded_rows(t),
             row_terms=reading.row_terms,
             document_terms=reading.document_terms,

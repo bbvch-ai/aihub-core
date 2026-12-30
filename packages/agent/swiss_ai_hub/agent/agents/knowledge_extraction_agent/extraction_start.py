@@ -11,6 +11,7 @@ from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_for
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
     KnowledgeDocumentRunScope,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.collection_boundary import CollectionBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
@@ -42,16 +43,22 @@ class ExtractionStart:
         displayer: EventDisplayer,
         t: LocaleHandler,
     ) -> RunToolLoopEvent | ExtractRecordsEvent | str:
-        """The search, the extraction, or the notice that the request's places hold nothing, its types lie outside the
-        profile's or it contradicts the profile's instructions. The search reads the request in its parts after the
-        conversation, as the answer to the form or, unasked, to the request as read."""
+        """The search, the extraction, or the notice that the request's places hold nothing, its collections or types
+        lie outside the profile's or it contradicts the profile's instructions. The search reads the request in its
+        parts after the conversation, as the answer to the form or, unasked, to the request as read."""
+        if (outside := CollectionBoundary.refusal(reading, scope, t)) is not None:
+            return outside
         if (refusal := TypeBoundary.refusal(reading, scope, t)) is not None:
             return refusal
         if (conflict := ProfileBoundary.refusal(reading, t)) is not None:
             return conflict
         await ExtractionRequestForm.confirm(run_context, reading)
         parts = "\n".join(
-            [*ProfileBoundary.lines(reading, t), *ExtractionRequestParts.of(reading, t, searches).lines(t)]
+            [
+                *CollectionBoundary.lines(reading, scope, t),
+                *ProfileBoundary.lines(reading, t),
+                *ExtractionRequestParts.of(reading, t, searches).lines(t),
+            ]
         )
         await displayer.display_thought(parts)
         if searches:

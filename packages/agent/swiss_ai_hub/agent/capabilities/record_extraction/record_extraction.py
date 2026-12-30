@@ -47,6 +47,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import FO
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_planner import ExtractionPlanner
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answers import ExtractionRequestAnswers
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_table import ExtractionTable
+from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import RecordsToolResult
 from swiss_ai_hub.agent.capabilities.record_extraction.understood_request import UnderstoodRequest
@@ -162,10 +163,12 @@ class RecordExtraction(Capability):
         cut_short: bool = False,
         document_terms: str | None = None,
         document_condition: str | None = None,
+        record_kind: str | None = None,
     ) -> ExtractRecordsEvent:
         return ExtractRecordsEvent(
             selection=selection,
             fields=fields,
+            record_kind=record_kind,
             instructions=instructions,
             row_terms=row_terms,
             document_terms=document_terms,
@@ -359,5 +362,7 @@ class RecordExtraction(Capability):
         return ToolResultEvent(
             tool_call_id=extracted.tool_call_id or "",
             name=EXTRACT_RECORDS_TOOL,
-            content=RecordsToolResult.content(extracted, table_tools, changed_in_form=changed),
+            content=await LostTables.noted(
+                RecordsToolResult.content(extracted, table_tools, changed_in_form=changed), run_context
+            ),
         )

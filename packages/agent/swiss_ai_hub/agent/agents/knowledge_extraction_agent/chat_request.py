@@ -65,6 +65,7 @@ class ChatRequest:
         t: LocaleHandler,
         locale: str,
         widens_period_folders: bool = False,
+        written_location: str | None = None,
     ) -> ExtractionRequestAnswer | str | None:
         """`WholeScopeRequest.read` with this profile's model, columns and instructions in the run's locale, or the
         notice that those instructions could not be read: rewording the message would not help."""
@@ -80,6 +81,7 @@ class ChatRequest:
                 user,
                 t,
                 widens_period_folders=widens_period_folders,
+                written_location=written_location,
                 profile_columns=agent_config.record_extraction.profile_columns,
             )
         except UnreadableProfileInstructionsError:

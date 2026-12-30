@@ -108,3 +108,17 @@ def test_the_judged_records_model_puts_the_document_match_first() -> None:
     assert list(judged.model_fields) == ["document_match", "records"]
     assert list(judged.model_json_schema()["properties"]) == ["document_match", "records"]
     assert list(schema.to_records_model().model_fields) == ["records"]
+
+
+def test_a_schema_stored_without_meanings_guards_no_field() -> None:
+    schema = RecordSchema.model_validate({"fields": [{"name": "kind", "type": "string", "description": "Kind"}]})
+
+    assert schema.printed_only_names == frozenset()
+
+
+def test_a_yes_or_no_nobody_defined_is_read_as_the_text_that_stands_there() -> None:
+    """A document never prints "true", so a boolean could not be checked against it."""
+    covered = RecordField(name="covered", type="boolean", description="Covered by the contract", meaning="undefined")
+    signed = RecordField(name="signed", type="boolean", description="Signed", meaning="evident")
+
+    assert (covered.type, signed.type) == ("string", "boolean")

@@ -10,6 +10,7 @@ from pydantic import BaseModel, ValidationError
 
 from swiss_ai_hub.core.generative_ai.structured_extraction.document_match import DocumentMatch
 from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record import RecordValue
+from swiss_ai_hub.core.generative_ai.structured_extraction.printed_text import PrintedText
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_merger import RecordMerger
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema import RecordSchema
 from swiss_ai_hub.core.generative_ai.structured_extraction.text_windows import (
@@ -46,6 +47,7 @@ class ExtractionWindowCall:
         opening: str,
         limiter: asyncio.Semaphore | None,
         token_counter: Callable[[str], list[int]],
+        printed_only_names: frozenset[str] = frozenset(),
     ) -> None:
         self.llm = llm
         self.records_model = records_model
@@ -55,6 +57,8 @@ class ExtractionWindowCall:
         self.opening = opening
         self.limiter = limiter
         self.token_counter = token_counter
+        self.printed_only_names = printed_only_names
+        self.printed_text = PrintedText("\n".join(windows) if printed_only_names else "")
         self.cut_off_tokens: int | None = None
 
     async def records(self, position: int) -> Records | ValueError:
@@ -170,11 +174,25 @@ class ExtractionWindowCall:
             "opening": self.opening if shows_opening else "",
         }
 
-    @staticmethod
-    def _kept(records: list[BaseModel]) -> Records:
+    def _kept(self, records: list[BaseModel]) -> Records:
+        """Rows are dropped on the model's own answer: one left with nothing but an emptied guess is still a row."""
         dumped = [record.model_dump() for record in records]
         return [
-            record
+            self._without_guesses(record)
             for record in dumped
             if any(value is not None for name, value in record.items() if name != RecordSchema.MATCH_FIELD)
         ]
+
+    def _without_guesses(self, record: dict[str, RecordValue]) -> dict[str, RecordValue]:
+        """Empties a value nobody defined unless the document prints it, since the model fills it even when told not to.
+
+        Each document is read alone, so such a guess sorts the same item differently from document to document. Done
+        before the windows are merged, where two guesses for one row would make it two rows.
+        """
+        return {
+            name: None if name in self.printed_only_names and self._unprinted(value) else value
+            for name, value in record.items()
+        }
+
+    def _unprinted(self, value: RecordValue) -> bool:
+        return isinstance(value, str) and not self.printed_text.has(value)

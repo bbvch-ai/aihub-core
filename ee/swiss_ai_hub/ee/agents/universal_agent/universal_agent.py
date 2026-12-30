@@ -1,7 +1,7 @@
 from typing import ClassVar
 
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
-from swiss_ai_hub.agent import Agent, step
+from swiss_ai_hub.agent import Agent, RunContext, step
 from swiss_ai_hub.agent.capabilities import (
     AgentTools,
     AttachedFiles,
@@ -21,6 +21,7 @@ from swiss_ai_hub.agent.capabilities import (
     WebSearch,
 )
 from swiss_ai_hub.core.auth import UserIdentity
+from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import MemoryStorageRequestedEvent, UserMessageEvent
 from swiss_ai_hub.core.generative_ai import limit_chat_history, merge_consecutive_messages
 from swiss_ai_hub.core.i18n import LocaleHandler
@@ -124,18 +125,21 @@ class UniversalAgent(Agent):
         finished: ToolLoop.Finished,
         ctx: Conversation.Contextualized,
         agent_config: UniversalAgentConfig,
+        run_context: RunContext,
+        displayer: EventDisplayer,
         topic: AgentInstanceTopic,
         t: LocaleHandler,
         user: UserIdentity | None = None,
     ) -> list[MemoryStorageRequestedEvent | Conversation.CompleteRequest]:
         """The memory delegation first, so it is published before the run tears down, and the completion last."""
+        answer = await ToolLoop.written_answer(type(self), finished, run_context, agent_config, displayer, t, user)
         remember = Memory.remember(
             query=ctx.query,
-            answer=finished.answer,
+            answer=answer,
             user=user,
             topic=topic,
             agent_config=agent_config,
             memory=agent_config,
             locale=t.locale,
         )
-        return [*([remember] if remember else []), Conversation.complete(answer=finished.answer)]
+        return [*([remember] if remember else []), Conversation.complete(answer=answer)]

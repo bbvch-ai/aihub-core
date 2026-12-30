@@ -11001,6 +11001,19 @@ export const ExtractRecordsEventSchema = {
       description:
         "What each row holds, in the user's words, e.g. 'date, item, amount'.",
     },
+    record_kind: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Record Kind",
+      description:
+        "What one row stands for, e.g. 'invoice' or 'invoice line item'; none when it is left open.",
+    },
     instructions: {
       anyOf: [
         {
@@ -41615,6 +41628,19 @@ export const ExtractRecordsEventWritableSchema = {
       title: "Fields",
       description:
         "What each row holds, in the user's words, e.g. 'date, item, amount'.",
+    },
+    record_kind: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Record Kind",
+      description:
+        "What one row stands for, e.g. 'invoice' or 'invoice line item'; none when it is left open.",
     },
     instructions: {
       anyOf: [

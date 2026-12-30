@@ -22,6 +22,7 @@ class SampleAwaitingConfirmation(BaseModel):
     collections: Annotated[list[BucketNamespacePair], Field(description="The collections the sample was taken from.")]
     record_schema: Annotated[RecordSchema, Field(description="The columns of the sample, kept for the whole table.")]
     fields: Annotated[str, Field(description="The columns in the user's words.")]
+    record_kind: Annotated[str | None, Field(description="What one row stands for.")] = None
     instructions: Annotated[str | None, Field(description="Which records to keep.")] = None
     row_terms: Annotated[str | None, Field(description="What lines holding wanted records usually contain.")] = None
     document_terms: Annotated[str | None, Field(description="What documents holding wanted records contain.")] = None
@@ -40,6 +41,7 @@ class SampleAwaitingConfirmation(BaseModel):
             collections=request.collections,
             record_schema=schema,
             fields=request.fields,
+            record_kind=request.record_kind,
             instructions=request.instructions,
             row_terms=request.row_terms,
             document_terms=request.document_terms,
@@ -61,6 +63,7 @@ class SampleAwaitingConfirmation(BaseModel):
             update={
                 "selection": self.selection,
                 "fields": self.fields,
+                "record_kind": self.record_kind,
                 "instructions": self.instructions,
                 "row_terms": self.row_terms,
                 "document_terms": self.document_terms,

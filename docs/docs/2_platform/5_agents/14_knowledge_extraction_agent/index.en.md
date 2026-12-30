@@ -52,7 +52,11 @@ flowchart LR
    [Periods and dates in paths](#periods-and-dates-in-paths)). With [Discovery mode](#discovery-mode) on, the model
    searches for the documents instead.
 4. **Design the columns.** The columns are designed from the user's words, such as *date, item, amount, currency*. A
-   condition like *"only hardware"* decides which rows are kept and never becomes a column.
+   condition like *"only hardware"* decides which rows are kept and never becomes a column. A category that only a
+   contract or a rule tells apart, such as *subscription or order*, is filled in only where the document prints it and
+   stays empty otherwise, because each document is read alone and a guess would differ from one to the next. Say what
+   falls under each value to have it filled in: *"type (subscription: billed every month, order: the rest)"*. A record
+   that fits none of the values you explained stays empty, unless one of them takes the rest, as here.
 5. **Extract.** Every document is read and its matching records are extracted, many documents at the same time.
    Documents are read in overlapping parts, so a line on the last page is found and a line at the boundary between parts
    is not counted twice. A row that may not meet the condition is kept and marked *unsure* in a **Match** column, so a
@@ -60,7 +64,11 @@ flowchart LR
    example by naming another supplier, is not read further: it gives no rows and is listed with its reason under
    "Skipped". A document whose start does not settle it is read whole, and its rows are marked *unsure, please check*.
    The period is part of that check only where the path leaves it open: a document whose path dates it wholly inside the
-   period is not checked against it.
+   period is not checked against it. An amount the document does not print is left empty rather than worked out. Where a
+   table holds an amount before and after a discount and the two do not fit the discount in percent, the amount before
+   it is left out, and the summary names the document with the figures read: they were misread, there is a further
+   deduction, or the document is wrong. Documents with a row that has no amount after the discount are named too, since
+   a total over them may be too low.
 6. **Answer.** The answer shows the first rows of the table (up to 100), followed by the summary, and the whole table as
    a CSV file: attached to the answer in the chat, a download link through the API. A document that could not be read is
    listed under the table with the reason; the other documents' rows are unaffected. Documents that were read but gave
@@ -166,8 +174,8 @@ then picks the right profile, and can name a collection or folder in its request
 place within the profile's boundary.
 
 One profile per purpose, such as one for invoices and one for contracts, each with a description like the one above,
-lets a Universal Agent ask each for its table in one conversation. A place the request names outside the profile's
-collections reads nothing, and the answer says so, so a description that names the wrong collection shows quickly.
+lets a Universal Agent ask each for its table in one conversation. A collection the request names that the profile does
+not read reads nothing, and the answer says so, so a description that names the wrong collection shows quickly.
 
 ### The request form
 
@@ -179,7 +187,7 @@ part shows before any document is read:
 | **Location**           | The folders or files to read. The hint lists the scope's largest folders with their counts.                                                                                                                                                                 | All documents  |
 | **Document Condition** | Which documents count, such as *from Acme* or *signed versions only*, followed by the period that dates them, such as *dated between 2026-01-01 and 2026-03-31*; checked at each document's start. *Every document*, chosen or typed, drops the period too. | Every document |
 | **Filter Condition**   | Which records the table keeps, such as *only hardware items*, or the lines of one supplier on a statement.                                                                                                                                                  | Every row      |
-| **Values to extract**  | The table's columns, which decide what a row is: an invoice number and a total give one row per invoice.                                                                                                                                                    | —              |
+| **Values to extract**  | The table's columns. [What one row stands for](#what-one-row-stands-for) comes from the request; what you write here is read again and can change it.                                                                                                       | —              |
 
 With **Discovery mode** on, two more parts follow: **Exact keyword(s)**, words the wanted documents literally contain (a
 supplier's name, an invoice number), and **Semantic keyword(s)**, what the documents are about (*supplier invoice with
@@ -233,6 +241,13 @@ Above it nothing is read. By default the answer says how many documents match, w
 matching documents break down by folder, year, type and collection, counted over all of them, so the request can be
 narrowed. With **Confirm the Request Before Reading** on, the answer shows a sample instead and lists the folders and
 years of the first 1000 documents by path without counts, since the rest were not looked at.
+
+### What one row stands for
+
+The request decides it, not the columns alone: *"number, date and amount of all invoices"* gives one row per invoice,
+with its final total including tax, and *"all line items of invoice 4711"* gives one row per line item. The answer names
+it under **Request as understood**, as *One row per*. If it is not what you meant, say so in the request, for example
+*"one row per line item"*.
 
 ### Discovery mode
 
@@ -355,11 +370,16 @@ are not read at all. See the ADR `2026_11_18_document_condition_judged_in_the_fi
 - **It does not compare or reconcile documents.** Matching an invoice line to its contract line, or flagging deviations,
   is a different task.
 - **It does not keep the file forever.** The CSV file is kept for seven days; the copy attached to a chat stays with the
-  chat.
+  chat. When a later question needs a table that is gone, an assistant working on it says so, and says when it extracted
+  the rows again, since the new table can have other rows.
 - **It never reads outside its scope.** Only the profile's collections are used, narrowed to those the asking user may
-  read and to the profile's path filter. A request for other documents, or a `#` reference to a collection the profile
-  does not list, is left out and the answer says so; a file the user names outside the scope is reported as not found,
-  never replaced by a similar one.
+  read and to the profile's path filter. A request that clearly names another collection (*"from the collection
+  contracts"*, *"tangdrive/invoices"*), or that picks only such collections with `#`, reads nothing, and the answer says
+  which collections the agent reads. Named next to a collection or folder it does read (*"from the collections invoices
+  and contracts"*, *"from the folder hooli and the collection contracts"*), the other one is left out and the answer
+  says so. When the wording could as well mean a type of document (*"the amounts from contracts"*), the request goes
+  ahead and a line at the top says where the table comes from; a file the user names outside the scope is reported as
+  not found, never replaced by a similar one.
 
 ## Limits
 

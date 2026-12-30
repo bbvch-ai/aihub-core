@@ -99,6 +99,7 @@ class RecordExtractor:
             opening,
             limiter or asyncio.Semaphore(1),
             llm_config.token_counter,
+            schema.printed_only_names,
         )
         if document_condition and positions:
             return await RecordExtractor._judged_first(
@@ -171,6 +172,7 @@ class RecordExtractor:
         return {
             "fields": schema.fields,
             "field_names": ", ".join(schema.field_names),
+            "record_kind": schema.record_kind or "",
             "instructions": instructions or "",
             "document_condition": document_condition or "",
             "title": document.summary.title,

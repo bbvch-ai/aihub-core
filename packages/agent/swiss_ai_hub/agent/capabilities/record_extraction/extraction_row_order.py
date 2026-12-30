@@ -1,20 +1,15 @@
-import re
 from collections.abc import Callable
 from typing import Annotated
 
-from swiss_ai_hub.core.generative_ai import DateTextParser, RecordValue
+from swiss_ai_hub.core.generative_ai import RecordValue
 
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
+from swiss_ai_hub.agent.capabilities.record_extraction.table_date import TableDate
 from swiss_ai_hub.agent.capabilities.record_extraction.table_number import TableNumber
 
 type _SortKey = tuple[int, float, str]
 
 _READ, _TEXT, _BLANK = range(3)
-_WORD = re.compile(r"[^\W\d_]+")
-_QUARTER_WORDS = {"q", "t", "quartal", "trimestre", "er", "e", "ème", *DateTextParser.ITALIAN_QUARTERS}
-_DATE_WORDS = {*DateTextParser.MONTHS, *_QUARTER_WORDS}
-# Longer than any single date is written, so prose in a cell is never searched for one.
-_DATE_CHARACTERS = 40
 
 
 class ExtractionRowOrder:
@@ -53,13 +48,8 @@ class ExtractionRowOrder:
 
     @staticmethod
     def _day(text: str) -> float | None:
-        """The day a cell that holds only a date stands for; "Hosting January 2025" is text and stays text."""
-        if len(text) > _DATE_CHARACTERS:
-            return None
-        if any(word not in _DATE_WORDS for word in _WORD.findall(DateTextParser.normalized(text))):
-            return None
-        parsed = DateTextParser.parse(text)
-        return parsed.start.toordinal() if parsed is not None else None
+        held = TableDate.parse(text)
+        return held.start.toordinal() if held is not None else None
 
     @staticmethod
     def _text(value: RecordValue) -> str:
