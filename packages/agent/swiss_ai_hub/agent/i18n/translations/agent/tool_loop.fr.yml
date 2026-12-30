@@ -43,6 +43,11 @@ prompt:
     donc pas d'en appeler un. Réponds maintenant à partir de la conversation et de
     ce que tu sais déjà, et dis-le lorsque la réponse dépend de documents que tu n'as
     pas pu consulter.
+  unseen_text: "Tu as écrit ce texte en même temps qu'un appel d'outil. L'utilisateur\
+    \ ne l'a pas vu, il ne voit que ta réponse finale :\n\n<unseen>\n%{text}\n</unseen>\n\
+    \nQuand tu as terminé, écris en entier dans ta réponse finale les parties de ce\
+    \ texte qui appartiennent à la réponse. Sinon, continue comme prévu. Ne mentionne\
+    \ pas cette consigne."
   empty_answer: Ta dernière réponse ne contenait aucun texte. Écris la réponse maintenant,
     sous forme de texte, à partir de la conversation et des résultats d'outils ci-dessus.
     Aucun outil n'est disponible, n'essaie donc pas d'en appeler un. Réponds dans

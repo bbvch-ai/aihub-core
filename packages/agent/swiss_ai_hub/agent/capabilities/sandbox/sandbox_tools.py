@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import posixpath
@@ -22,6 +23,7 @@ from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 logger = logging.getLogger(__name__)
 
 RUN_COMMAND_TOOL = "run_command"
+ATTACHED_KEY = "sandbox:attached:{path}"
 
 
 def _options(tool: str, default_approval: ToolApprovalPolicy = ToolApprovalPolicy.NEVER) -> dict[str, Any]:
@@ -220,8 +222,17 @@ class SandboxTools(BaseToolSpec):
         download link is added below your answer by itself; never write a link or a path to it yourself, since such
         links do not work."""
         workspace = await self._workspace()
-        displayed = await workspace.keep(path)
+        resolved = workspace.path(path)
+        content, content_type = await workspace.client.view(resolved)
+        attached_key, digest = ATTACHED_KEY.format(path=resolved), hashlib.sha256(content).hexdigest()
+        run_context = self.context.run_context
+        # Told not to, models still attach a file again while they write the answer out; the user got two links to it.
+        if run_context and await run_context.get(attached_key) == digest:
+            return f"{posixpath.basename(path)} is already attached to your answer, unchanged; do not attach it again."
+        displayed = await workspace.keep_content(path, content, content_type)
         await self.context.displayer.display_event(displayed)
+        if run_context:
+            await run_context.set(attached_key, digest)
         return (
             f"Attached {displayed.filename} ({displayed.size} bytes) to your answer; the user gets it with a download "
             "link, so do not attach it again. The user sees only what you write after your last tool call as your "

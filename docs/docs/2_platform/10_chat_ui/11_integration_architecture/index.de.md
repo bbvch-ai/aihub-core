@@ -178,6 +178,8 @@ Wenn ein Agent das Modell seine Tools auswählen lässt (siehe [Agents-Übersich
 erscheint jeder Aufruf in Open WebUI als eigener aufklappbarer Tool-Block mit einer verständlichen Beschriftung wie
 „Unser Wissen durchsuchen“. Darin steht das Ergebnis, wie das Modell es erhalten hat. Text, den das Modell vor einem
 Aufruf gestreamt hat, wird in einen eingeklappten Denkabschnitt verschoben, sodass die Antwort nach der Arbeit beginnt.
+Das Modell erfährt, dass der Benutzer diesen Text nicht gesehen hat. Eine Antwort, die es beim Anhängen einer Datei
+geschrieben hat, gibt es deshalb noch einmal vollständig.
 Während der Agent Informationen sammelt, zeigt der Chat seine Tätigkeit, auch wenn eine lange Konversation für das
 Modell verdichtet wird.
 
