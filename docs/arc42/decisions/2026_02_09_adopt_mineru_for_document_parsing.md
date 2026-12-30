@@ -142,10 +142,14 @@ already holds.
 
 `MineruLoader` therefore compares MinerU's markdown with the PDF's text layer (`PdfTextLayer`, read with pypdf, which is
 already a dependency) before it is cached. `MineruTextLayerRepair` fills the empty cells at the end of a row only when a
-line of the PDF starts with the row's own text and holds exactly as many values as cells are empty; it corrects a word
-only when the PDF spells it one way. Everything else stays as MinerU wrote it.
+line of the PDF starts with the row's own text, a letter included, and holds exactly as many values as cells are empty.
+It takes capital I and small l from that same line. Everything else stays as MinerU wrote it.
 
 - *Not chosen*: another OCR model, because Swiss LLM Cloud serves only this one; asking a language model to fill the
   cells, because it can invent an amount.
+- *Not chosen*: correcting I and l in all text by the PDF's words. In a file with scanned and native pages, a correct
+  "Il contratto" became "II contratto" because another page held "II". The mix-up therefore stays in text outside
+  tables.
+- A table MinerU continues on the next page without its header is not filled, nor is a row whose cells span columns.
 - Scans gain nothing: they have no text layer, and text drawn invisibly over a scan is ignored, as it is OCR too.
 - The parse cache starts fresh, and documents already ingested keep their old text until they are ingested again.

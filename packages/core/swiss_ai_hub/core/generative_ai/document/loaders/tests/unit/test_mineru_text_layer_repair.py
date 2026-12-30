@@ -87,17 +87,52 @@ def test_a_row_known_by_one_cell_only_stays_as_it_is() -> None:
     assert repaired(markdown, "Subtotal   12.00") == markdown
 
 
+def test_figures_alone_do_not_identify_a_row() -> None:
+    markdown = table(["Pos.", "Qty", "Price", "Amount"], ["1", "2", "", ""])
+
+    assert repaired(markdown, "12   34   56") == markdown
+
+
 def test_a_misread_capital_i_is_corrected_and_does_not_hide_the_row() -> None:
     result = repaired(
-        table(["Pos.", "Description", "Amount"], ["1", "Al on Demand: all models", ""]) + "\n\nAl on Demand",
+        table(["Pos.", "Description", "Amount"], ["1", "Al on Demand: all models", ""]),
         "1   AI on Demand:   14.29",
     )
 
-    assert result == (
-        table(["Pos.", "Description", "Amount"], ["1", "AI on Demand: all models", "14.29"]) + "\n\nAI on Demand"
+    assert result == table(["Pos.", "Description", "Amount"], ["1", "AI on Demand: all models", "14.29"])
+
+
+def test_a_misread_capital_i_is_corrected_in_a_complete_row() -> None:
+    result = repaired(
+        table(["Pos.", "Description", "Amount"], ["1", "Al on Demand &amp; more: all models", "14.29"]),
+        "1   AI on Demand &   14.29",
     )
 
+    assert result == table(["Pos.", "Description", "Amount"], ["1", "AI on Demand &amp; more: all models", "14.29"])
 
-def test_a_word_the_pdf_spells_both_ways_stays_as_it_is() -> None:
-    assert repaired("Al Smith sells AI", "Al Smith sells AI") == "Al Smith sells AI"
-    assert repaired("lll", "IlI   llI") == "lll"
+
+@pytest.mark.parametrize(
+    ("markdown", "line"),
+    [
+        pytest.param("Il contratto", "Capitolo   II", id="prose on a scanned page"),
+        pytest.param(table(["Pos.", "Material"], ["7", "Al 6060"]), "1   AI on Demand", id="a row of a scanned page"),
+        pytest.param(table(["Pos.", "Material"], ["7", "Al 6060"]), "7   AI on Demand", id="another row's line"),
+    ],
+)
+def test_a_correct_word_is_not_changed_to_one_from_elsewhere_in_the_pdf(markdown: str, line: str) -> None:
+    assert repaired(markdown, line) == markdown
+
+
+def test_the_spelling_stops_where_the_cell_and_the_line_part() -> None:
+    result = repaired(
+        table(["Pos.", "Description", "Unit", "Note"], ["1", "Al A&amp;I", "l", "Il"]),
+        "1   AI A&I   l   II",
+    )
+
+    assert result == table(["Pos.", "Description", "Unit", "Note"], ["1", "AI A&amp;I", "l", "Il"])
+
+
+def test_a_row_the_pdf_spells_both_ways_stays_as_it_is() -> None:
+    markdown = table(["Pos.", "Name"], ["1", "Al Smith"])
+
+    assert repaired(markdown, "1   AI Smith", "1   Al Smith") == markdown

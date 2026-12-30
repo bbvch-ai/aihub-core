@@ -180,9 +180,14 @@ class ExtractionWindowCall:
         return [
             self._without_guesses(record)
             for record in dumped
-            if record.get(RecordSchema.MATCH_FIELD) != RecordSchema.MATCH_NO
+            if not self._ruled_out(record)
             and any(value is not None for name, value in record.items() if name != RecordSchema.MATCH_FIELD)
         ]
+
+    @staticmethod
+    def _ruled_out(record: dict[str, RecordValue]) -> bool:
+        """The field is free text to the model, which may answer "No." as well."""
+        return str(record.get(RecordSchema.MATCH_FIELD)).strip(" .").casefold() == RecordSchema.MATCH_NO
 
     def _without_guesses(self, record: dict[str, RecordValue]) -> dict[str, RecordValue]:
         """Empties a value nobody defined unless the document prints it, since the model fills it even when told not to.

@@ -494,11 +494,12 @@ async def test_a_record_carrying_only_its_match_mark_is_dropped() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_record_marked_as_not_matching_is_dropped() -> None:
+@pytest.mark.parametrize("no", ["no", "No."])
+async def test_a_record_marked_as_not_matching_is_dropped(no: str) -> None:
     llm = Mock()
 
     def answer(records_model: type[BaseModel], _prompt: Any, **_window_args: Any) -> BaseModel:
-        other = {"position": 1, "amount": 4.93, "record_match": "no"}
+        other = {"position": 1, "amount": 4.93, "record_match": no}
         asked = {"position": 2, "amount": 14.29, "record_match": "yes"}
         return records_model(records=[other, asked])
 
@@ -536,6 +537,13 @@ def test_the_prompt_without_a_condition_equals_main(locale: str, variant: str, i
     expected = (_FIXTURES / f"extraction_prompt_{locale}_{variant}.txt").read_text()
 
     assert _rendered_prompt(locale, instructions, document_condition="") == expected
+
+
+@pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+def test_the_prompt_for_a_part_with_a_condition_equals_its_fixture(locale: str) -> None:
+    expected = (_FIXTURES / f"extraction_prompt_{locale}_part_instructions.txt").read_text()
+
+    assert _rendered_prompt(locale, "only hosting", document_condition="", record_kind="line item") == expected
 
 
 @pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])

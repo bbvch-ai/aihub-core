@@ -1,24 +1,25 @@
 import html
 import re
+from itertools import count
 from typing import ClassVar
 
+from swiss_ai_hub.core.generative_ai.document.loaders.pdf_line_index import PdfLineIndex
 from swiss_ai_hub.core.generative_ai.document.loaders.pdf_text_layer import PdfTextLayer
 
 
 class MineruTextLayerRepair:
-    """Puts back what MinerU's model loses although the PDF holds it as text.
+    """Puts back what MinerU's model loses in table rows although the PDF holds it as text.
 
-    In a table row whose description runs over many lines, the model tends to leave the cells after it empty, so an
-    invoice position loses its price and amount. It also mixes up capital I and small l, which look alike: "AI" comes
-    back as "Al". Both are taken from the PDF's text layer, and only where that leaves no doubt.
+    In a row whose description runs over many lines, the model tends to leave the cells after it empty, so an invoice
+    position loses its price and amount. It also mixes up capital I and small l, which look alike: "AI" comes back as
+    "Al". Both are taken from the PDF's line that opens the row, and only where that leaves no doubt. Text outside
+    tables stays as read: without a line of its own, a correct "Al" could be changed to an "AI" from another page.
     """
 
     TABLE: ClassVar[re.Pattern[str]] = re.compile(r"<table>.*?</table>", re.DOTALL)
     ROW: ClassVar[re.Pattern[str]] = re.compile(r"<tr>(.*?)</tr>", re.DOTALL)
     CELL: ClassVar[re.Pattern[str]] = re.compile(r"<td>(.*?)</td>", re.DOTALL)
-    COLUMN_GAP: ClassVar[re.Pattern[str]] = re.compile(r"\s{2,}")
     NUMBER: ClassVar[re.Pattern[str]] = re.compile(r"-?\d[\d.,'’]*")
-    WORD: ClassVar[re.Pattern[str]] = re.compile(r"[^\W\d_]+")
     # A single cell, such as "Total", is too little to tell a row by.
     CELLS_THAT_IDENTIFY_A_ROW: ClassVar[int] = 2
 
@@ -26,50 +27,54 @@ class MineruTextLayerRepair:
     def repair(markdown: str, text_layer: PdfTextLayer) -> str:
         if not text_layer.lines:
             return markdown
-        filled = MineruTextLayerRepair.TABLE.sub(
-            lambda table: MineruTextLayerRepair._fill_table(table.group(0), text_layer.lines), markdown
+        index = PdfLineIndex(text_layer.lines)
+        return MineruTextLayerRepair.TABLE.sub(
+            lambda table: MineruTextLayerRepair._repair_table(table.group(0), index), markdown
         )
-        return MineruTextLayerRepair._correct_lookalikes(filled, text_layer.lines)
 
     @staticmethod
-    def _fill_table(table: str, lines: list[str]) -> str:
+    def _repair_table(table: str, index: PdfLineIndex) -> str:
         header = MineruTextLayerRepair.ROW.search(table)
         if header is None:
             return table
         columns = MineruTextLayerRepair._cells(header.group(1))
         return MineruTextLayerRepair.ROW.sub(
-            lambda row: MineruTextLayerRepair._fill_row(row.group(0), columns, lines), table
+            lambda row: MineruTextLayerRepair._repair_row(row.group(0), columns, index), table
         )
 
     @staticmethod
-    def _fill_row(row: str, columns: list[str], lines: list[str]) -> str:
+    def _repair_row(row: str, columns: list[str], index: PdfLineIndex) -> str:
         cells = MineruTextLayerRepair._cells(row)
-        last_filled = max((index for index, cell in enumerate(cells) if cell), default=-1)
-        known = [cell for cell in cells[: last_filled + 1] if cell]
-        empty = [index for index in range(last_filled + 1, min(len(cells), len(columns))) if columns[index]]
-        if len(known) < MineruTextLayerRepair.CELLS_THAT_IDENTIFY_A_ROW or not empty:
+        last_filled = max((position for position, cell in enumerate(cells) if cell), default=-1)
+        known = [PdfLineIndex.comparable(cell) for cell in cells[: last_filled + 1] if cell]
+        if len(known) < MineruTextLayerRepair.CELLS_THAT_IDENTIFY_A_ROW:
             return row
+        lines = index.opening("".join(known))
+        empty = [position for position in range(last_filled + 1, min(len(cells), len(columns))) if columns[position]]
+        respelled = MineruTextLayerRepair._respelled(row, known, lines)
+        return MineruTextLayerRepair._filled(respelled, known, empty, lines) if empty else respelled
+
+    @staticmethod
+    def _filled(row: str, known: list[str], empty: list[int], lines: list[list[str]]) -> str:
         readings = {
-            tuple(values)
-            for line in lines
-            if (values := MineruTextLayerRepair._values_after(known, line, expected=len(empty)))
+            tuple(values) for line in lines if (values := MineruTextLayerRepair._values_after(known, line, len(empty)))
         }
         if len(readings) != 1:
             return row
         values = readings.pop()
         if len(values) != len(empty):
             return row
-        by_index = dict(zip(empty, values, strict=True))
-        position = iter(range(len(cells)))
+        by_position = dict(zip(empty, values, strict=True))
+        positions = count()
 
         def filled(cell: re.Match[str]) -> str:
-            index = next(position)
-            return f"<td>{html.escape(by_index[index])}</td>" if index in by_index else cell.group(0)
+            position = next(positions)
+            return f"<td>{html.escape(by_position[position])}</td>" if position in by_position else cell.group(0)
 
         return MineruTextLayerRepair.CELL.sub(filled, row)
 
     @staticmethod
-    def _values_after(known: list[str], line: str, expected: int) -> list[str]:
+    def _values_after(known: list[str], line: list[str], expected: int) -> list[str]:
         """What the line holds after the row's own text; empty when it is not the row's first line.
 
         The row's text is followed as far as it goes, so a word of a widely spaced description is never taken for a
@@ -77,45 +82,58 @@ class MineruTextLayerRepair:
         read like the description going on ("Hosting", quantity 1, over "1 x 4.00 CHF"), so when exactly one value is
         missing, a number at that point is the value.
         """
-        row_text = MineruTextLayerRepair._comparable("".join(known))
-        needed = len(MineruTextLayerRepair._comparable("".join(known[:-1])))
-        parts = MineruTextLayerRepair.COLUMN_GAP.split(line)
-        matched, read, before = 0, "", ""
-        for part in parts:
-            extended = read + MineruTextLayerRepair._comparable(part)
-            if not row_text.startswith(extended):
-                break
-            matched, read, before = matched + 1, extended, read
+        matched = MineruTextLayerRepair._matched_columns("".join(known), line)
         if (
-            len(parts) - matched == expected - 1
+            len(line) - matched == expected - 1
             and matched
-            and MineruTextLayerRepair.NUMBER.fullmatch(parts[matched - 1])
+            and MineruTextLayerRepair.NUMBER.fullmatch(line[matched - 1])
         ):
-            matched, read = matched - 1, before
-        return parts[matched:] if len(read) > needed else []
+            matched -= 1
+        read = PdfLineIndex.comparable("".join(line[:matched]))
+        return line[matched:] if MineruTextLayerRepair._identifies(read, known[:-1]) else []
 
     @staticmethod
-    def _correct_lookalikes(markdown: str, lines: list[str]) -> str:
-        words = {word for line in lines for word in MineruTextLayerRepair.WORD.findall(line)}
-        spellings: dict[str, set[str]] = {}
-        for word in words:
-            spellings.setdefault(MineruTextLayerRepair._lookalike(word), set()).add(word)
+    def _matched_columns(row_text: str, line: list[str]) -> int:
+        read = ""
+        for position, column in enumerate(line):
+            read += PdfLineIndex.comparable(column)
+            if not row_text.startswith(read):
+                return position
+        return len(line)
 
-        def corrected(match: re.Match[str]) -> str:
-            word = match.group(0)
-            candidates = spellings.get(MineruTextLayerRepair._lookalike(word), set())
-            return next(iter(candidates)) if word not in words and len(candidates) == 1 else word
+    @staticmethod
+    def _identifies(read: str, cells_before: list[str]) -> bool:
+        """Goes past the given cells and holds a letter: "1" and "2" also open a date or another table's figures."""
+        return len(read) > len("".join(cells_before)) and any(character.isalpha() for character in read)
 
-        return MineruTextLayerRepair.WORD.sub(corrected, markdown)
+    @staticmethod
+    def _respelled(row: str, known: list[str], lines: list[list[str]]) -> str:
+        """Takes capital I and small l from the line that opens the row, letter by letter as far as that line goes."""
+        spellings: set[str] = set()
+        for line in lines:
+            matched = line[: MineruTextLayerRepair._matched_columns("".join(known), line)]
+            if MineruTextLayerRepair._identifies(PdfLineIndex.comparable("".join(matched)), known[:1]):
+                spellings.add("".join("".join(matched).split()))
+        longest = max(spellings, key=len, default="")
+        if not all(longest.startswith(spelling) for spelling in spellings):
+            return row
+        letters = iter(longest)
+
+        def respelled(cell: re.Match[str]) -> str:
+            nonlocal letters
+            text = list(cell.group(1))
+            for position, character in enumerate(text):
+                if character.isspace():
+                    continue
+                letter = next(letters, None)
+                if letter is None or PdfLineIndex.comparable(letter) != PdfLineIndex.comparable(character):
+                    letters = iter("")
+                    break
+                text[position] = letter
+            return f"<td>{''.join(text)}</td>"
+
+        return MineruTextLayerRepair.CELL.sub(respelled, row)
 
     @staticmethod
     def _cells(row: str) -> list[str]:
         return [html.unescape(cell).strip() for cell in MineruTextLayerRepair.CELL.findall(row)]
-
-    @staticmethod
-    def _comparable(text: str) -> str:
-        return MineruTextLayerRepair._lookalike("".join(text.split()))
-
-    @staticmethod
-    def _lookalike(text: str) -> str:
-        return text.replace("I", "l")

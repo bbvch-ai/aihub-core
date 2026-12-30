@@ -231,8 +231,11 @@ class MineruLoader(BaseReader):
     async def _repaired_from_text_layer(result: MineruFileResult, file_bytes: bytes, filename: str) -> MineruFileResult:
         if os.path.splitext(filename)[1].lower() != ".pdf":
             return result
-        text_layer = await asyncio.to_thread(PdfTextLayer.from_pdf, file_bytes, filename)
-        return result.model_copy(update={"md_content": MineruTextLayerRepair.repair(result.md_content, text_layer)})
+
+        def repaired() -> str:
+            return MineruTextLayerRepair.repair(result.md_content, PdfTextLayer.from_pdf(file_bytes, filename))
+
+        return result.model_copy(update={"md_content": await asyncio.to_thread(repaired)})
 
     async def _convert_uncached(
         self,

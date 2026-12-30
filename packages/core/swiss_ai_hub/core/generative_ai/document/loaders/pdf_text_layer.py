@@ -5,7 +5,6 @@ from typing import ClassVar, Self
 
 from pydantic import BaseModel
 from pypdf import PageObject, PdfReader
-from pypdf.errors import PyPdfError
 
 logger = logging.getLogger(__name__)
 
@@ -20,11 +19,12 @@ class PdfTextLayer(BaseModel):
 
     @classmethod
     def from_pdf(cls, file_bytes: bytes, filename: str) -> Self:
-        """Empty for a scan, and for a PDF pypdf cannot read: MinerU may still have parsed it."""
+        """Empty for a scan, and for a PDF pypdf cannot read: MinerU may still have parsed it. Any error counts, since
+        malformed files make pypdf raise far more than its own errors."""
         try:
             pages = list(PdfReader(BytesIO(file_bytes)).pages)
-        except PyPdfError as e:
-            logger.warning(f"[PdfTextLayer] {filename} has no readable text layer: {e}")
+        except Exception as e:
+            logger.warning(f"[PdfTextLayer] {filename} has no readable text layer: {type(e).__name__}: {e}")
             return cls(lines=[])
         return cls(
             lines=[line for number, page in enumerate(pages, start=1) for line in cls._lines(page, number, filename)]
@@ -32,8 +32,7 @@ class PdfTextLayer(BaseModel):
 
     @staticmethod
     def _lines(page: PageObject, number: int, filename: str) -> list[str]:
-        """Any error skips the page: malformed fonts make pypdf raise far more than its own errors, and a document
-        MinerU could parse must not fail over a check of its text."""
+        """Any error skips the page: a document MinerU could parse must not fail over a check of its text."""
         try:
             contents = page.get_contents()
             if contents is None or PdfTextLayer.INVISIBLE_TEXT.search(contents.get_data()):
