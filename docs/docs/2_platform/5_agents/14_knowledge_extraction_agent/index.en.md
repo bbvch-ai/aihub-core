@@ -52,7 +52,11 @@ flowchart LR
    [Periods and dates in paths](#periods-and-dates-in-paths)). With [Discovery mode](#discovery-mode) on, the model
    searches for the documents instead.
 4. **Design the columns.** The columns are designed from the user's words, such as *date, item, amount, currency*. A
-   condition like *"only hardware"* decides which rows are kept and never becomes a column.
+   condition like *"only hardware"* decides which rows are kept and never becomes a column. A category that only a
+   contract or a rule tells apart, such as *subscription or order*, is filled in only where the document prints it and
+   stays empty otherwise, because each document is read alone and a guess would differ from one to the next. Say what
+   falls under each value to have it filled in: *"type (subscription: billed every month, order: the rest)"*. A record
+   that fits none of the values you explained stays empty, unless one of them takes the rest, as here.
 5. **Extract.** Every document is read and its matching records are extracted, many documents at the same time.
    Documents are read in overlapping parts, so a line on the last page is found and a line at the boundary between parts
    is not counted twice. A row that may not meet the condition is kept and marked *unsure* in a **Match** column, so a
@@ -60,7 +64,11 @@ flowchart LR
    example by naming another supplier, is not read further: it gives no rows and is listed with its reason under
    "Skipped". A document whose start does not settle it is read whole, and its rows are marked *unsure, please check*.
    The period is part of that check only where the path leaves it open: a document whose path dates it wholly inside the
-   period is not checked against it.
+   period is not checked against it. An amount the document does not print is left empty rather than worked out. Where a
+   table holds an amount before and after a discount and the two do not fit the discount in percent, the amount before
+   it is left out, and the summary names the document with the figures read: they were misread, there is a further
+   deduction, or the document is wrong. Documents with a row that has no amount after the discount are named too, since
+   a total over them may be too low.
 6. **Answer.** The answer shows the first rows of the table (up to 100), followed by the summary, and the whole table as
    a CSV file: attached to the answer in the chat, a download link through the API. A document that could not be read is
    listed under the table with the reason; the other documents' rows are unaffected. Documents that were read but gave

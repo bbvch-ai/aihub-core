@@ -224,7 +224,8 @@ class SandboxTools(BaseToolSpec):
         await self.context.displayer.display_event(displayed)
         return (
             f"Attached {displayed.filename} ({displayed.size} bytes) to your answer; the user gets it with a download "
-            "link, so do not attach it again."
+            "link, so do not attach it again. The user sees only what you write after your last tool call as your "
+            "answer: write the whole answer then, also what you already wrote before this call."
         )
 
     async def _workspace(self) -> SandboxWorkspace:
