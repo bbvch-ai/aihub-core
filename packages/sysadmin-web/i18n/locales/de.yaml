@@ -84,6 +84,12 @@ tenant_admin:
     review_subtitle: 'Wählen Sie, welche Unterschiede für {tenant} übernommen werden.'
     search: 'Rollen suchen'
     no_role_found: 'Keine Rolle mit diesem Namen'
+    no_changed_role_found: 'Keine geänderte Rolle mit diesem Namen'
+    no_changes: 'Keine Änderungen'
+    views:
+      label: 'Angezeigte Regeln'
+      changes: 'Nur Änderungen'
+      all: 'Alle'
     tenant_rules: 'Mandantenregeln'
     role: 'Rolle'
     new: 'Neu'
@@ -114,16 +120,17 @@ tenant_admin:
       action: 'Importaktion'
     presence:
       present: 'Vorhanden'
-      missing: 'Fehlt'
+      missing: 'Nicht vorhanden'
       not_in_file: 'Nicht in Datei'
     actions:
       add: 'Hinzufügen'
+      add_all: 'Alle hinzufügen'
       remove: 'Entfernen'
       skip: 'Überspringen'
+      skip_all: 'Alle überspringen'
     hints:
       tenant_rules: 'Rollen können nicht mehr Zugriff geben, als diese Regeln erlauben.'
       tenant_not_in_file: 'Die Datei enthält keine Mandantenregeln, daher ändern sich diese nicht.'
-      role_same: 'Die Rolle ist in beiden Mandanten identisch.'
       role_not_in_file: 'Nur {tenant} hat diese Rolle, daher ändert der Import sie nicht.'
   title: Systemverwaltung
   exit: Beenden
