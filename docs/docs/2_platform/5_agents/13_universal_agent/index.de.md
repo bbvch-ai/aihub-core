@@ -1,7 +1,7 @@
 ---
 title: Universal Agent
 description: Ein Assistent, der selbst entscheidet, ob er Ihr Wissen durchsucht, angehängte Dateien liest oder sich an Gespeichertes erinnert, und so lange weitermacht, bis er antworten kann.
-source_sha: dc93f17381dc2b65c607ef5396c4dff608bcaeb3b8e90d0d0a2a3fcb6de5ee24
+source_sha: ac01b5cbabfb1604859e85803c70d324f06d577c602dad96acb0c052b95b0f8e
 ---
 
 # Universal Agent
@@ -39,9 +39,10 @@ flowchart LR
     C -->|kann antworten| E[Antwort streamen]
 ```
 
-1. **Unterhaltung vorbereiten.** Die eingebauten Anweisungen des Agenten zum Einsatz seiner Werkzeuge und danach die
-   eigenen Anweisungen Ihres Profils werden an den Anfang der Unterhaltung gestellt, und der Verlauf wird auf das
-   Eingabebudget gekürzt.
+1. **Unterhaltung vorbereiten.** Die eingebauten Anweisungen des Agenten zum Einsatz seiner Werkzeuge, das heutige Datum
+   und das [Land, für das das Deployment da ist](../../3_deployment_guide/8_web_search/), und danach die eigenen
+   Anweisungen Ihres Profils werden an den Anfang der Unterhaltung gestellt, und der Verlauf wird auf das Eingabebudget
+   gekürzt.
 2. **Entscheiden und Werkzeuge nutzen.** Das Modell wählt, welche Werkzeuge es aufruft, die Plattform führt sie aus und
    gibt die Ergebnisse zurück, und das Modell entscheidet erneut. Es kann in einer Runde mehrere unabhängige Werkzeuge
    aufrufen.
@@ -53,16 +54,17 @@ drei Suchen braucht, bekommt drei.
 
 ### Die Werkzeuge
 
-| Werkzeug                      | Was es tut                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Angeboten, wenn                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| **Unser Wissen durchsuchen**  | Durchsucht die Wissenssammlungen, die das Profil erlaubt, sortiert die Ergebnisse neu und liefert die besten Abschnitte mit zitierbaren IDs. Die eigenen `#`-Verweise des Benutzers werden ebenfalls angeboten. Durchsucht werden immer nur Sammlungen, die der fragende Benutzer lesen darf.                                                                                                                                                                                  | Das Profil listet Sammlungen auf oder erlaubt jede Sammlung, die der Benutzer lesen kann.    |
-| **Angehängte Dateien lesen**  | Liest die an die Unterhaltung angehängten Dateien. Das Modell sieht, welche Dateien angehängt sind, und liest die, die es braucht; eine Datei, die zu lang ist, um sie ganz zu lesen, liefert die Abschnitte, die für das Gesuchte am relevantesten sind.                                                                                                                                                                                                                      | Der Benutzer hat ein Dokument angehängt (Bilder erreichen das Modell direkt).                |
-| **Gedächtnis abrufen**        | Durchsucht, was über den Benutzer und die Organisation gespeichert ist: Vorlieben, Fakten und Entscheidungen aus früheren Unterhaltungen.                                                                                                                                                                                                                                                                                                                                      | Benutzer- oder Organisationsgedächtnis ist im Profil aktiviert.                              |
-| **Code-Sandbox**              | Führt Befehle aus und liest und schreibt Dateien in der eigenen Code-Sandbox des Benutzers, in einem Ordner pro Unterhaltung, der die angehängten Dateien der Unterhaltung enthält. Eine Datei, die der Agent dem Benutzer zeigt, etwa ein Diagramm oder ein Spreadsheet, wird an die Antwort angehängt und bleibt herunterladbar.                                                                                                                                             | Der Benutzer hat im Chat den **Code Interpreter** eingeschaltet.                             |
-| **Meine Dateien**             | Listet und liest die eigenen Dateien des Benutzers in [My Files](../../10_chat_ui/14_my_files/): seine Uploads, Chat-Anhänge und Dateien, die Agents für ihn erstellt haben. Nur lesend.                                                                                                                                                                                                                                                                                       | Der Benutzer hat im Chat **My Files** eingeschaltet.                                         |
-| **Verlinkte Webseiten lesen** | Liest die Webseiten, die der Benutzer in der Nachricht verlinkt oder mit `#` angehängt hat, und nur diese: Ein Aufruf, der eine andere Adresse nennt, wird abgelehnt, sodass eine in einer Seite oder Datei versteckte Anweisung die Unterhaltung nicht anderswohin lenken kann. Siehe [Verlinkte Webseiten](../../10_chat_ui/15_linked_web_pages/).                                                                                                                           | **Read Linked Web Pages** ist im Profil eingeschaltet und die Nachricht verlinkt eine Seite. |
-| **Wissensdokumente**          | Listet die Dokumente der Wissenssammlungen nach Pfad auf, findet jedes Dokument, dessen Text einen exakten Begriff oder ein Muster enthält, ordnet die Dokumente nach Bedeutung, um jene zu finden, die andere Wörter oder eine andere Sprache verwenden, und liest ein ganzes Dokument Teil für Teil. Anders als die Wissenssuche findet es jeden Treffer, nicht die ähnlichsten Abschnitte. Es verlässt nie die Sammlungen des Profils oder dessen Filter für Dokumentpfade. | **Mit ganzen Dokumenten arbeiten** ist im Profil eingeschaltet.                              |
-| **Tabelle extrahieren**       | Sammelt Datensätze aus vielen Dokumenten in einer Tabelle, jede Zeile mit ihrer Datei, wie es der [Wissensextraktions-Agent](../14_knowledge_extraction_agent/) tut. Das Modell prüft zuerst, welche Dokumente eine Auswahl umfasst; der Benutzer sieht die Tabelle direkt, mit ihrer Zusammenfassung, und das Modell beschreibt sie. Lässt den Benutzer jede neue Extraktion in einem Anfrageformular bestätigen.                                                             | **Mit ganzen Dokumenten arbeiten** ist im Profil eingeschaltet.                              |
+| Werkzeug                      | Was es tut                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Angeboten, wenn                                                                                       |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Unser Wissen durchsuchen**  | Durchsucht die Wissenssammlungen, die das Profil erlaubt, sortiert die Ergebnisse neu und liefert die besten Abschnitte mit zitierbaren IDs. Die eigenen `#`-Verweise des Benutzers werden ebenfalls angeboten. Durchsucht werden immer nur Sammlungen, die der fragende Benutzer lesen darf.                                                                                                                                                                                                                                                 | Das Profil listet Sammlungen auf oder erlaubt jede Sammlung, die der Benutzer lesen kann.             |
+| **Angehängte Dateien lesen**  | Liest die an die Unterhaltung angehängten Dateien. Das Modell sieht, welche Dateien angehängt sind, und liest die, die es braucht; eine Datei, die zu lang ist, um sie ganz zu lesen, liefert die Abschnitte, die für das Gesuchte am relevantesten sind.                                                                                                                                                                                                                                                                                     | Der Benutzer hat ein Dokument angehängt (Bilder erreichen das Modell direkt).                         |
+| **Gedächtnis abrufen**        | Durchsucht, was über den Benutzer und die Organisation gespeichert ist: Vorlieben, Fakten und Entscheidungen aus früheren Unterhaltungen.                                                                                                                                                                                                                                                                                                                                                                                                     | Benutzer- oder Organisationsgedächtnis ist im Profil aktiviert.                                       |
+| **Code-Sandbox**              | Führt Befehle aus und liest und schreibt Dateien in der eigenen Code-Sandbox des Benutzers, in einem Ordner pro Unterhaltung, der die angehängten Dateien der Unterhaltung enthält, und entpackt angehängte Zip- und 7z-Archive dort. Eine Datei, die der Agent dem Benutzer zeigt, etwa ein Diagramm oder ein Spreadsheet, wird an die Antwort angehängt und bleibt herunterladbar.                                                                                                                                                          | Der Benutzer hat im Chat den **Code Interpreter** eingeschaltet.                                      |
+| **Meine Dateien**             | Listet und liest die eigenen Dateien des Benutzers in [My Files](../../10_chat_ui/14_my_files/): seine Uploads, Chat-Anhänge und Dateien, die Agents für ihn erstellt haben. Nur lesend.                                                                                                                                                                                                                                                                                                                                                      | Der Benutzer hat im Chat **My Files** eingeschaltet.                                                  |
+| **Verlinkte Webseiten lesen** | Liest die Webseiten, die der Benutzer in der Nachricht verlinkt oder mit `#` angehängt hat, und nur diese: Ein Aufruf, der eine andere Adresse nennt, wird abgelehnt, sodass eine in einer Seite oder Datei versteckte Anweisung die Unterhaltung nicht anderswohin lenken kann. Siehe [Verlinkte Webseiten](../../10_chat_ui/15_linked_web_pages/).                                                                                                                                                                                          | **Read Linked Web Pages** ist im Profil eingeschaltet und die Nachricht verlinkt eine Seite.          |
+| **Im Web suchen**             | Sucht im Web über [Staan](../../3_deployment_guide/8_web_search/), wo das Deployment einen Schlüssel dafür hat, sonst über das plattformeigene SearXNG. Liest die besten Treffer ganz und behält von den übrigen passende Abschnitte oder das Snippet der Suchmaschine, alle als Quellen zitiert. Das Modell sucht nur, wenn es entscheidet, dass die Antwort es braucht. Siehe [Websuche](../../10_chat_ui/5_websearch/).                                                                                                                    | **Web Search** ist im Profil eingeschaltet und der Benutzer hat im Chat **Web Search** eingeschaltet. |
+| **Wissensdokumente**          | Listet die Dokumente der Wissenssammlungen nach Pfad auf, findet jedes Dokument, dessen Text einen exakten Begriff oder ein Muster enthält, ordnet die Dokumente nach Bedeutung, um jene zu finden, die andere Wörter oder eine andere Sprache verwenden, und liest ein ganzes Dokument Teil für Teil. Anders als die Wissenssuche findet es jeden Treffer, nicht die ähnlichsten Abschnitte. Es verlässt nie die Sammlungen des Profils oder dessen Filter für Dokumentpfade.                                                                | **Mit ganzen Dokumenten arbeiten** ist im Profil eingeschaltet.                                       |
+| **Tabelle extrahieren**       | Sammelt Datensätze aus vielen Dokumenten in einer Tabelle, jede Zeile mit ihrer Datei, wie es der [Wissensextraktions-Agent](../14_knowledge_extraction_agent/) tut. Das Modell übergibt die ganze Anfrage in Worten, die gleich gelesen wird wie eine Nachricht an den Wissensextraktions-Agenten; der Benutzer sieht die Tabelle direkt, mit ihrer Zusammenfassung, und das Modell beschreibt sie. Mit eingeschaltetem **Anfrage vor dem Lesen bestätigen** lässt es den Benutzer jede neue Extraktion in einem Anfrageformular bestätigen. | **Mit ganzen Dokumenten arbeiten** ist im Profil eingeschaltet.                                       |
 
 Weitere Werkzeuge folgen, sobald die Plattform sie hinzufügt: Websuche und Bildgenerierung fügen diesem Agenten jeweils
 ihr Werkzeug hinzu.
@@ -128,8 +130,8 @@ Profils auf **Bei jedem Aufruf fragen**; der Dialog fragt dann ein einfaches Ja 
 - **Seine Code-Sandbox ist geteilte Hardware.** Das Sandbox-Home jedes Benutzers ist getrennt, aber alle Benutzer teilen
   sich einen Container, daher ist sie keine harte Grenze zwischen Benutzern; siehe
   [Programmierung](../../10_chat_ui/6_coding/).
-- **Noch keine Werkzeuge aus externen Systemen.** MCP-Werkzeugserver und die Übergabe an andere Agenten sind geplante
-  Folgeschritte; verwenden Sie dafür heute den MCP Tool Agent.
+- **Noch keine Werkzeuge aus externen Systemen.** MCP-Werkzeugserver sind ein geplanter Folgeschritt; verwenden Sie
+  dafür heute den MCP Tool Agent.
 
 ## Einrichtung
 
@@ -143,7 +145,7 @@ Profils auf **Bei jedem Aufruf fragen**; der Dialog fragt dann ein einfaches Ja 
    werden nach den eingebauten Anweisungen zum Werkzeugeinsatz hinzugefügt, Sie müssen die Werkzeuge also nicht
    erklären.
 4. **Wissen wählen.** Listen Sie unter **Wissenswerkzeug** entweder die Datenbanken und Sammlungen auf, die durchsucht
-   werden dürfen, oder aktivieren Sie **Jede Sammlung, die der Benutzer lesen kann**.
+   werden dürfen, oder aktivieren Sie **Alle Sammlungen durchsuchen, auf die der Benutzer Zugriff hat**.
 5. **Modell wählen.** Wählen Sie ein Chat-Modell, das Werkzeugaufrufe unterstützt. Das **Task-LLM** verdichtet lange
    Unterhaltungen und schreibt Titel und Folgefragen, dafür genügt ein kleineres Modell.
 6. **Grenzen und Freigaben prüfen** unter **Werkzeuge**, dann speichern.
@@ -152,17 +154,17 @@ Profils auf **Bei jedem Aufruf fragen**; der Dialog fragt dann ein einfaches Ja 
 
 ### Verhalten
 
-| Feld                        | Standard | Beschreibung                                                                                           |
-| --------------------------- | -------- | ------------------------------------------------------------------------------------------------------ |
-| **Anweisungen**             | *(leer)* | Wofür dieser Assistent da ist und wie er antworten soll, nach den eingebauten Anweisungen hinzugefügt. |
-| **Maximale Eingabe-Tokens** | `128000` | Das Eingabebudget. Die Unterhaltung wird darauf gekürzt und in der Werkzeugschleife darauf verdichtet. |
+| Feld                        | Standard             | Beschreibung                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Anweisungen**             | *(leer)*             | Wofür dieser Assistent da ist und wie er antworten soll, nach den eingebauten Anweisungen hinzugefügt.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **Maximale Eingabe-Tokens** | Modellfenster (85 %) | Das Eingabebudget. Die Unterhaltung wird darauf gekürzt und in der Werkzeugschleife darauf verdichtet. Optional. Standardmässig nicht angekreuzt: Der Agent füllt etwa 85 % des Eingabefensters des gewählten Chat-Modells, das im deaktivierten Feld angezeigt wird (z. B. 78,050 für gemma auf Infomaniak), und folgt dem Modell, wenn Sie das Modell wechseln. Die Marge von 15 % deckt Unterschiede zwischen dem Token-Zähler und dem Tokenizer des Modells ab. Kreuzen Sie **Eigene Eingabegrenze setzen** an, um eine tiefere Grenze zu setzen und Kosten zu sparen: mindestens 1,024, höchstens dieselben 85 %, die der Hinweis unter dem Feld neben dem vollen Fenster des Modells nennt; ein höherer Wert wird im Formular blockiert und von der API abgelehnt. Bei Profilen, die eine Grenze über diesem Wert gespeichert haben, wird sie beim Upgrade der Plattform automatisch entfernt. |
 
 ### Wissenswerkzeug
 
-| Feld                                           | Standard | Beschreibung                                                                                               |
-| ---------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
-| **Jede Sammlung, die der Benutzer lesen kann** | Aus      | Jede Wissenssammlung anbieten, die der fragende Benutzer lesen darf, statt der aufgelisteten.              |
-| **Sammlungen**                                 | —        | Datenbanken, die das Modell durchsuchen darf, jeweils ganz oder auf einige ihrer Sammlungen eingeschränkt. |
+| Feld                                                              | Standard | Beschreibung                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Alle Sammlungen durchsuchen, auf die der Benutzer Zugriff hat** | Aus      | Ein: jede Sammlung durchsuchen, auf die der Benutzer Zugriff hat, und die Liste ignorieren. Aus: nur die aufgeführten Sammlungen durchsuchen, auf die der Benutzer Zugriff hat. Sammlungen, die der Benutzer im Chat mit `#` auswählt, kommen immer hinzu, sofern er Zugriff darauf hat. Läufe ohne Benutzer verwenden immer die Liste. |
+| **Sammlungen**                                                    | —        | Datenbanken, die das Modell durchsuchen darf, jeweils ganz oder auf einige ihrer Sammlungen eingeschränkt.                                                                                                                                                                                                                              |
 
 Unter **Wissenssuche** legen **Dokumente pro Datenbank** und das **Reranking-Modell** fest, wie die Suche ihre Funde
 ordnet. Jedes Dokument liefert höchstens so viele Abschnitte, wie das Reranking behält, damit ein langes Dokument die
@@ -186,30 +188,79 @@ einschalten: Der Assistent liest das Dokument dann selbst.
 | **Mit ganzen Dokumenten arbeiten** | Aus      | Die Dokumentwerkzeuge und die Tabellenextraktion anbieten. Profile, die gespeichert wurden, bevor es diese Werkzeuge gab, lassen sie ausgeschaltet. |
 | **Filter für Dokumentpfade**       | *(leer)* | Nur Dokumente, deren Pfad diesem Muster entspricht, z. B. `invoices/**`. Er begrenzt die Dokumentwerkzeuge, nicht die Suche.                        |
 
+Ein Zeitraum in einer Anfrage (*«liste die Rechnungen von 2025 auf»*) wird mit den Daten in den Pfaden der Dokumente
+abgeglichen, nicht als Ordner verstanden. Die Liste lässt die Dokumente weg, deren Pfad sie ausserhalb des Zeitraums
+datiert, und sagt, wie viele; Dokumente ohne Datum im Pfad behält sie, und der Assistent nennt sie gesondert. Um nur
+einen Ordner aufzulisten, schreiben Sie ihn als Pfad, etwa `invoices/2025`. Wie Daten in Pfaden gelesen werden, steht
+unter [Zeiträume und Daten in Pfaden](../14_knowledge_extraction_agent/#zeitr%C3%A4ume-und-daten-in-pfaden).
+
+In Datenbanken, die [Dokumenttypen und Attribute](../../8_knowledges/3_document_types/) erfassen, kann eine Anfrage auch
+eine Art von Dokument oder einen erfassten Wert nennen: *«welche Verträge haben wir mit Hooli?»* listet die Verträge
+auf, bei denen Hooli als Partei erfasst ist, egal wie ihre Dateien heissen. Ein Zeitraum gilt dann auch für das erfasste
+Datum des Dokuments. Dokumente ohne erfassten Typ oder Wert oder mit einem nahe verwandten Typ (eine Rechnung, wenn Sie
+nach Offerten fragen) bleiben in der Liste, stehen nach den passenden und sind als unbekannt markiert; der Assistent
+liest sie, um es zu klären, oder nennt sie gesondert als unbestätigt. Passt kein Dokument, erfährt der Assistent das und
+wie viele weggelassen wurden. In Datenbanken, in denen kein Dokument einen erfassten Typ hat, erfährt er auch das und
+sucht stattdessen nach Text oder Bedeutung.
+
 ### Tabellenextraktion
 
-| Feld                                        | Standard    | Beschreibung                                                                                      |
-| ------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------- |
-| **Extraktionsmodell**                       | Hauptmodell | Das Modell, das jedes Dokument liest und seine Zeilen extrahiert.                                 |
-| **Höchstens Dokumente pro Tabelle**         | `1000`      | Darüber wird der Benutzer nur gebeten, die Anfrage einzugrenzen.                                  |
-| **Längstes vollständig gelesenes Dokument** | `500000`    | Längere Dokumente (in Zeichen) werden in ihren relevanten Teilen gelesen und als solche markiert. |
-| **Gleichzeitige Modellaufrufe**             | `4`         | Extraktionsaufrufe, die eine Agenteninstanz gleichzeitig macht.                                   |
+| Feld                                        | Standard    | Beschreibung                                                                                                    |
+| ------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------- |
+| **Extraktionsmodell**                       | Hauptmodell | Das Modell, das jedes Dokument liest und seine Zeilen extrahiert.                                               |
+| **Anfrage vor dem Lesen bestätigen**        | aus         | Den Benutzer jede neue Extraktion in einem Formular bestätigen lassen, und eine Stichprobe über 100 Dokumenten. |
+| **Höchstens Dokumente pro Tabelle**         | `1000`      | Darüber wird nichts gelesen, und die Antwort sagt, wie sich die Anfrage eingrenzen lässt.                       |
+| **Längstes vollständig gelesenes Dokument** | `500000`    | Längere Dokumente (in Zeichen) werden in ihren relevanten Teilen gelesen und als solche markiert.               |
+| **Gleichzeitige Modellaufrufe**             | `12`        | Extraktionsaufrufe, die eine Agenteninstanz gleichzeitig macht.                                                 |
 
-Die Extraktion verhält sich wie beim [Wissensextraktions-Agenten](../14_knowledge_extraction_agent/): Eine Antwort
-extrahiert jedes ausgewählte Dokument, der Chat zeigt die ersten 100 Zeilen, und die ganze Tabelle ist eine CSV-Datei,
-die an die Antwort angehängt ist (über die API ein Download-Link). Eine Auswahl von mehr als 100 Dokumenten erhält
-zuerst eine Stichprobe, und das Modell fragt den Benutzer, bevor es alle extrahiert; eine Antwort mit Stichprobe
-extrahiert nichts weiter, sodass der Benutzer immer erst bestätigt, nachdem er sie gesehen hat.
+Die Extraktion verhält sich wie beim [Wissensextraktions-Agenten](../14_knowledge_extraction_agent/) und liest die
+Anfrage auf dieselbe Weise. Das Modell übergibt die ganze Anfrage in Worten, etwa *«Sammlung Finance: Rechnungen von
+Hooli datiert 2025, nur Hardware-Positionen; Spalten: Rechnungsnummer, Datum, Position, Betrag»*. Derselbe Leseschritt
+wie beim Wissensextraktions-Agenten macht daraus die Orte, die Art des Dokuments, den Zeitraum, die Bedingung an ganze
+Dokumente, die Bedingung an Zeilen und die Spalten, sodass eine Anfrage über beide Agenten dieselben Kriterien erhält.
+Jedes Dokument im Bereich an den genannten Orten wird gelesen; keine Suche entscheidet, welche Dokumente zählen, daher
+muss das Modell sie nicht zuerst finden oder auswählen. Eine Antwort extrahiert jedes ausgewählte Dokument, der Chat
+zeigt die ersten 100 Zeilen, und die ganze Tabelle ist eine CSV-Datei, die an die Antwort angehängt ist (über die API
+ein Download-Link). Die Zusammenfassung beginnt mit der Anfrage wie verstanden, sodass sich eine falsche Lesung zeigt.
+Standardmässig läuft die Extraktion ohne Rückfrage; eine Auswahl über **Höchstens Dokumente pro Tabelle** wird nicht
+gelesen, und das Modell erfährt, wie es sie eingrenzen kann. Dasselbe gilt, wenn ein anderer Agent diesen fragt,
+unabhängig davon, was das Profil sagt.
 
-Bevor eine neue Extraktion läuft, bestätigt der Benutzer sie im selben
-[Anfrageformular](../14_knowledge_extraction_agent/#das-anfrageformular) wie beim Wissensextraktions-Agenten, in drei
-Teilen, die aus dem Aufruf des Modells ausgefüllt sind: **Ablageort**, **Filterbedingung** und **Zu extrahierende
-Werte**. Es fragt nicht nach Stichwörtern, da das Modell bereits gesucht hat. In OpenWebUI ist es ein Dialog; jeder
-andere Client zeigt es als Chat-Nachricht, die die nächste Nachricht beantwortet. Ein Ablageort, den der Benutzer
-schreibt, wird mit den Ordnern, Dateien und Jahren im Bereich abgeglichen. Ein *ja* startet die Extraktion, ein *nein*
-teilt dem Modell mit, dass der Benutzer abgelehnt hat, und jede andere Antwort, oder ein geschriebener Ablageort, der
-nichts im Bereich nennt, geht an das Modell zurück, dessen korrigierte Extraktion dann ohne zweites Formular läuft. Das
-Bestätigen einer Stichprobe wird nicht erneut gefragt.
+Um stattdessen ein Profil des Wissensextraktions-Agenten zu fragen, etwa eines pro Zweck für Rechnungen und eines für
+Verträge, sieht das Modell nur den Namen und die Beschreibung dieses Profils. Beschreiben Sie dort, was das Profil
+liest, mit den Namen seiner Sammlungen; siehe
+[Vom Universal Agent gefragt](../14_knowledge_extraction_agent/#vom-universal-agent-gefragt).
+
+Zwei Einstellungen des Werkzeugs **Einen Agenten fragen** im Profil legen fest, wie lange der Assistent auf einen
+Agenten wartet, den er fragt:
+
+| Feld                                   | Standard | Beschreibung                                                                                                                    |
+| -------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Auf eine Antwort warten (Sekunden)** | `180`    | Wie lange der Agent keinen Fortschritt zeigen darf. Jedes Dokument, das er abschliesst, startet die Wartezeit zum Beispiel neu. |
+| **Längste Wartezeit (Minuten)**        | `10`     | Wie lange der Assistent insgesamt wartet, auch wenn der Agent weiter Fortschritt zeigt.                                         |
+
+Endet eine Wartezeit ohne Antwort, sagt der Assistent, welcher Agent nicht fertig wurde und was hilft. Ein Agent, der
+viele Hundert Dokumente liest, kann mehr als 10 Minuten brauchen: Erhöhen Sie **Längste Wartezeit** oder **Gleichzeitige
+Modellaufrufe** im Profil dieses Agenten.
+
+Mit eingeschaltetem **Tabellenextraktion > Anfrage vor dem Lesen bestätigen** erhält eine Auswahl von mehr als 100
+Dokumenten zuerst eine Stichprobe, und das Modell fragt den Benutzer, bevor es alle extrahiert; eine Antwort mit
+Stichprobe extrahiert nichts weiter, sodass der Benutzer immer erst bestätigt, nachdem er sie gesehen hat. Bevor eine
+neue Extraktion läuft, bestätigt der Benutzer sie im selben
+[Anfrageformular](../14_knowledge_extraction_agent/#das-anfrageformular) wie beim Wissensextraktions-Agenten, in vier
+Teilen, die aus der gelesenen Anfrage ausgefüllt sind: **Ablageort**, **Dokumentbedingung** mit dem Zeitraum in Worten,
+**Filterbedingung** und **Zu extrahierende Werte**. In OpenWebUI ist es ein Dialog; jeder andere Client zeigt es als
+Chat-Nachricht, die die nächste Nachricht beantwortet. Ein *ja* startet die Extraktion, und ein *nein* teilt dem Modell
+mit, dass der Benutzer abgelehnt hat. Wer als Dokumentbedingung *Jedes Dokument* wählt oder *Dokumentbedingung: Jedes
+Dokument* schreibt, entfernt damit auch den Zeitraum. Alles andere, was der Benutzer schreibt, etwa *Dokumentbedingung:
+datiert 2024*, wird noch einmal gelesen und ohne zweites Formular extrahiert; eine Antwort, die die Tabellenanfrage
+nicht ändert, geht an das Modell zurück. Eine Korrektur ändert nur diese Tabelle: Der Assistent arbeitet mit der
+korrigierten Tabelle weiter, beantwortet auch den Rest der Nachricht und berücksichtigt jeden weiteren Wunsch aus dem
+Formular, etwa ein Total pro Lieferant. Das Bestätigen einer Stichprobe wird nicht erneut gefragt.
+
+Ein Ordner, den der Benutzer unter Ablageort schreibt, wird wie geschrieben gelesen. Nennt die Dokumentbedingung noch
+einen anderen Zeitraum, etwa den Ordner `invoices/2024` neben dem Zeitraum 2025, schliessen sich beide aus, und es wird
+nichts gelesen; ändern Sie auch die Dokumentbedingung.
 
 Das Formular ersetzt die Ja/Nein-Freigabe, daher braucht **Tabelle extrahieren** standardmässig keine Freigabe (*nie*);
 ein Profil, das eine setzt, fragt zusätzlich danach. Die Vorlage **Arbeitsplatz-Assistent** lässt die Dokumentwerkzeuge

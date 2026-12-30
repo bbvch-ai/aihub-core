@@ -64,6 +64,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { showApiError } = useApiErrorToast()
 const toast = useToast()
 const confirm = useConfirm()
 const { tenantId } = useTenant()
@@ -167,12 +168,7 @@ async function submitSource(
   }
   catch (error) {
     console.error('Failed to update the knowledge database source:', error)
-    toast.add({
-      severity: 'error',
-      summary: t('knowledge.form.edit_source.error'),
-      detail: error instanceof Error ? error.message : String(error),
-      life: 5000,
-    })
+    showApiError(t('knowledge.form.edit_source.error'), error)
   }
   finally {
     isSubmitting.value = false

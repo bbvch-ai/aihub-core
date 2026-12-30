@@ -32,6 +32,7 @@ async def api_client():
         ({"Accept-Language": "en-US"}, None, "en"),
         ({"Accept-Language": "fr, en"}, None, "fr"),
         ({"Accept-Language": "es"}, None, "de"),
+        ({"Accept-Language": "es-ES, en-US,en;q=0.9"}, None, "en"),
         ({"lang": "it"}, None, "it"),
         ({"locale": "fr"}, None, "fr"),
         (None, {"locale": "it"}, "it"),

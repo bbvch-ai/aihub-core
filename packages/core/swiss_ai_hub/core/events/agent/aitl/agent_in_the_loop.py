@@ -50,6 +50,7 @@ class AgentInTheLoop:
         share_thread_id: bool = True,
         share_display_id: bool = True,
         timeout_seconds: float | None = None,
+        max_timeout_seconds: float | None = None,
         tool_call_id: str | None = None,
     ):
         """
@@ -81,6 +82,7 @@ class AgentInTheLoop:
             share_thread_id=share_thread_id,
             share_display_id=share_display_id,
             timeout_seconds=timeout_seconds,
+            max_timeout_seconds=max_timeout_seconds,
             tool_call_id=tool_call_id,
             response=cls.response,
             exception=cls.exception,

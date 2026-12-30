@@ -65,5 +65,5 @@ run-anonymiser-agent:
 run-imap-agent:
 	uv run python app/imap_agent/main.py
 
-run-release-notes-agent:
-	uv run python app/release_notes_agent/main.py
+run-jira-agent:
+	uv run python app/jira_agent/main.py

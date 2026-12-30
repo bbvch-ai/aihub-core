@@ -11,6 +11,7 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.agent_tools.pending_agent_call import PendingAgentCall
 from swiss_ai_hub.agent.capabilities.record_extraction.aggregatable_tables import AggregatableTables
+from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import RecordsToolResult
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
@@ -78,10 +79,10 @@ class HandedBackTables:
             )
             return None
         extracted = handed.to_extracted(call.tool_call_id)
-        aggregatable = await AggregatableTables.keep(extracted, agent, agent_config, run_context, thread, t.locale)
+        table_tools = await AggregatableTables.keep(extracted, agent, agent_config, run_context, thread, t.locale)
         await displayer.display_event(extracted, content=extracted.summary)
         return ToolResultEvent(
             tool_call_id=call.tool_call_id,
             name=call.tool_name,
-            content=RecordsToolResult.content(extracted, aggregatable),
+            content=await LostTables.noted(RecordsToolResult.content(extracted, table_tools), run_context),
         )

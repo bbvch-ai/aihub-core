@@ -7,11 +7,14 @@ from httpx import HTTPError
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from pydantic import ValidationError
 from swiss_ai_hub.core.auth import UserIdentity
+from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
     AttachedFileEvent,
     AttachedFilesReadEvent,
     AttachedFileStatus,
     ChatFeature,
+    NoticeKind,
+    NoticeSeverity,
     ReadAttachedFilesEvent,
     RunToolLoopEvent,
     ToolCallApprovedEvent,
@@ -50,6 +53,7 @@ from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.context.run.run_context import RunContext
+from swiss_ai_hub.agent.context.run.run_notice import RunNotice
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 from swiss_ai_hub.agent.workflow.decorators.precondition import precondition
 from swiss_ai_hub.agent.workflow.decorators.step import step
@@ -175,9 +179,12 @@ class AttachedFiles(Capability):
         conversation: ConversationFields,
         files_config: AttachedFilesFields,
         t: LocaleHandler,
+        displayer: EventDisplayer,
+        run_context: RunContext,
         user: UserIdentity | None = None,
     ) -> list[AttachedFileEvent | AttachedFilesReadEvent]:
-        """Read every attached document, size the texts to the room left, and answer with them as one block."""
+        """Read every attached document, size the texts to the room left, and answer with them as one block. The user
+        is shown the files that could not be read as a notice."""
         files = [file for file in request.files if AttachedFileReader.is_readable_attachment(file)]
         if not files:
             return [AttachedFilesReadEvent(tool_call_id=request.tool_call_id)]
@@ -189,6 +196,9 @@ class AttachedFiles(Capability):
         )
         outcomes = await AttachedFileReader.read_all(files, topic.agent_class, topic.agent_id, embedding_budget, cache)
         readable = {event.file_id: text for text, event in outcomes if text is not None}
+        await AttachedFiles._note_unreadable(
+            [event.filename for text, event in outcomes if text is None], displayer, t, run_context
+        )
         pages = AttachedFilePageRange.of(request.first_page, request.last_page)
         by_page = {file_id for file_id, text in readable.items() if pages and text.is_paged}
         sections = AttachedFiles._on_pages(
@@ -356,7 +366,7 @@ class AttachedFiles(Capability):
         pages: AttachedFilePageRange | None,
         cut: AttachedFileCutNote,
     ) -> list[ChatMessage]:
-        """The files as retrieved knowledge is rendered, followed by what the model must tell the user about them."""
+        """The files as retrieved knowledge is rendered, followed by what the model must know about them."""
         chosen = [section for sections, _ in fitted.values() for section in sections]
         block = []
         if chosen:
@@ -371,6 +381,21 @@ class AttachedFiles(Capability):
         if any(notes):
             block.append(ChatMessage(role=MessageRole.SYSTEM, content="\n".join(note for note in notes if note)))
         return block
+
+    @staticmethod
+    async def _note_unreadable(
+        filenames: list[str], displayer: EventDisplayer, t: LocaleHandler, run_context: RunContext | None
+    ) -> None:
+        if filenames:
+            await RunNotice.show_once(
+                run_context,
+                displayer,
+                NoticeKind.UNREADABLE_FILES,
+                t("agent.base_agent.notice.unreadable_files"),
+                filenames,
+                severity=NoticeSeverity.WARNING,
+                hint=t("agent.base_agent.notice.unreadable_files_hint"),
+            )
 
     @staticmethod
     def _note(

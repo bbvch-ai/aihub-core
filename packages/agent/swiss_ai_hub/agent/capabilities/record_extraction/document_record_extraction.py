@@ -3,6 +3,7 @@ import re
 
 from redis.asyncio import Redis
 from swiss_ai_hub.core.auth import UserIdentity
+from swiss_ai_hub.core.dispatcher import StepStore
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.generative_ai import (
     ExtractionFileStore,
@@ -61,6 +62,8 @@ class DocumentRecordExtraction:
         settings = config.record_extraction
         rows: list[dict[str, RecordValue]] = []
         async with ExtractionSlots.documents(config.agent_id, settings.max_parallel_extractions):
+            if await DocumentRecordExtraction._run_ended(displayer, redis):
+                return DocumentRecordExtraction._failed(request, "the run ended before this document was read")
             try:
                 result, rows = await DocumentRecordExtraction._extract(request, config, displayer, t, user)
             except Exception as error:
@@ -74,6 +77,13 @@ class DocumentRecordExtraction:
             # Progress only: the result must still reach the join, or the table waits for this document forever.
             logger.warning("[record-extraction] could not report %s", request.document.path, exc_info=True)
         return result
+
+    @staticmethod
+    async def _run_ended(displayer: EventDisplayer, redis: Redis) -> bool:
+        """Whether nobody waits for this document any more: all documents of an extraction are requested at once, so
+        those of a stopped run would otherwise be read in full and keep the next extraction out of the slots."""
+        steps, run_id = StepStore(redis), displayer.topic_manager.run_id
+        return await steps.is_execution_context_crashed(run_id) or await steps.is_execution_context_completed(run_id)
 
     @staticmethod
     async def _done(result: DocumentExtractedEvent, redis: Redis) -> int:

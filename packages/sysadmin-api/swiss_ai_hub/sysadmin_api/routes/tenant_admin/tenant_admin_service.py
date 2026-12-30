@@ -197,16 +197,14 @@ class TenantAdminService:
         return TenantResponse.from_entity(entity, state=TenantState.ACTIVE)
 
     @staticmethod
-    @trace_fn
-    async def update_tenant_metadata(tenant_id: str, data: UpdateTenantMetadataRequest) -> TenantResponse:
-        """Updates MongoDB metadata for an active tenant.
+    async def editable_tenant(tenant_id: str) -> TenantMetadataEntity:
+        """The tenant's metadata, or 404 when there is none and 409 when it is orphaned and therefore read-only.
 
-        Orphaned tenants are read-only (409). ``KeycloakGetError`` signals the orphan.
+        ``KeycloakGetError`` signals the orphan.
         """
-        existing = TenantMetadataEntity.get_metadata_by_tenant_id(tenant_id)
-        if not existing:
+        tenant = TenantMetadataEntity.get_metadata_by_tenant_id(tenant_id)
+        if not tenant:
             raise HTTPException(status_code=404, detail=_TENANT_NOT_FOUND)
-
         try:
             await KeycloakAdminService.get_tenant_group(tenant_id)
         except KeycloakGetError:
@@ -214,7 +212,16 @@ class TenantAdminService:
                 status_code=409,
                 detail=f"Tenant '{tenant_id}' is orphaned (Keycloak group missing) and cannot be edited.",
             )
+        return tenant
 
+    @staticmethod
+    @trace_fn
+    async def update_tenant_metadata(tenant_id: str, data: UpdateTenantMetadataRequest) -> TenantResponse:
+        """Updates MongoDB metadata for an active tenant.
+
+        Orphaned tenants are read-only (409). ``KeycloakGetError`` signals the orphan.
+        """
+        await TenantAdminService.editable_tenant(tenant_id)
         entity = TenantMetadataEntity.update_tenant_metadata(
             tenant_id=tenant_id,
             name=data.name,

@@ -45,6 +45,26 @@ class KnowledgeToolScope:
         ]
 
     @staticmethod
+    def refused(
+        config: KnowledgeToolConfig,
+        access: AccessChecker | None,
+        namespaces_of: Callable[[str], list[str]] | None = None,
+    ) -> list[KnowledgeReference]:
+        """The collections the profile lists that the asking user may not read, which `collections` drops silently.
+
+        "Every readable collection" lists nothing the user cannot read, and a run without a user is refused nothing.
+        """
+        if access is None or config.every_readable_collection:
+            return []
+        listed = KnowledgeToolScope._listed(config, namespaces_of or UserScopedRetrievers.namespaces_of)
+        unique = {(reference.database, reference.namespace): reference for reference in listed}
+        return [
+            reference
+            for reference in unique.values()
+            if not access.has_access_to_knowledge_namespace(reference.database, reference.namespace)
+        ]
+
+    @staticmethod
     def narrowed_collections(
         config: KnowledgeToolConfig,
         references: list[KnowledgeReference],

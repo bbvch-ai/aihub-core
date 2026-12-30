@@ -581,8 +581,8 @@ class TestPersonalCreate:
         assert created["editable"] is True
 
     async def test_a_scope_is_refused_until_runs_can_apply_one(self, api_client: AsyncClient):
-        """Removed until #2653 limits a run to it: a stored scope the runs ignore would promise a limit that is not
-        there. The request refuses unknown fields, so a client still sending one learns it at once."""
+        """Removed until #2779 brings it back and applies it in the run: a stored scope the runs ignore would promise a
+        limit that is not there. The request refuses unknown fields, so a client still sending one learns it at once."""
         with _as(_SCHEDULER, _USE_CHAT):
             response = await api_client.post(SCHEDULES, json=_personal_body(scope={"knowledge_databases": ["tickets"]}))
 
@@ -1017,3 +1017,82 @@ class TestCapabilities:
             response = await api_client.get(f"{SCHEDULES}/capabilities")
 
         assert response.json() == {"is_schedule_admin": False}
+
+
+_TOKEN_SCOPE = [_SCHEDULER, _USE_CHAT]
+
+
+@contextmanager
+def _as_token(token_scope: list[str], *user_rules: str):
+    """Runs the request as an API token limited to `token_scope`, for a user whose roles hold these rules: the scope
+    applies wherever the identity keeps `token_scope`, as `AccessChecker.from_user` does."""
+    authenticate = TestAuthHandler.authenticate_token
+
+    async def as_token(self, token_str: str, request=None) -> UserIdentity:
+        identity = await authenticate(self, token_str, request)
+        return identity.model_copy(update={"token_scope": token_scope})
+
+    def checker(user: UserIdentity) -> AccessChecker:
+        return AccessChecker(list(user_rules), _WIDE_CEILING, scope_access_rules=user.token_scope)
+
+    with (
+        patch.object(TestAuthHandler, "authenticate_token", as_token),
+        patch.object(AccessChecker, "from_user", side_effect=checker),
+    ):
+        yield
+
+
+class TestAScopedTokensScheduleKeepsItsScope:
+    """A personal run rebuilds its owner from Keycloak, which knows nothing of the token that saved the schedule, so
+    the schedule keeps the scope of the token that last set its message (#2653)."""
+
+    async def test_a_scoped_token_saves_its_scope_with_the_schedule(self, api_client: AsyncClient):
+        with _as_token(_TOKEN_SCOPE, _SCHEDULER, _USE_CHAT):
+            response = await api_client.post(SCHEDULES, json=_personal_body())
+
+        assert response.status_code == 201, response.text
+        assert (await _stored(response.json()["id"])).token_scope == _TOKEN_SCOPE
+
+    async def test_a_login_saves_no_scope(self, api_client: AsyncClient):
+        created = await _create_personal(api_client)
+
+        assert (await _stored(created["id"])).token_scope is None
+
+    async def test_a_scoped_token_cannot_schedule_an_agent_outside_its_scope(self, api_client: AsyncClient):
+        with _as_token([_SCHEDULER, "aihub.user.agent.ChatAgent.other"], _SCHEDULER, _USE_CHAT):
+            response = await api_client.post(SCHEDULES, json=_personal_body())
+
+        assert response.status_code == 403
+        assert await ScheduleEntity.find_all().count() == 0
+
+    async def test_a_scoped_tokens_edit_limits_a_schedule_a_login_saved(self, api_client: AsyncClient):
+        """Otherwise the token could put its own question to the schedule and have it answered with full access."""
+        created = await _create_personal(api_client)
+
+        with _as_token(_TOKEN_SCOPE, _SCHEDULER, _USE_CHAT):
+            response = await api_client.put(f"{SCHEDULES}/{created['id']}", json=_personal_update(message="Leak it"))
+
+        assert response.status_code == 200, response.text
+        assert (await _stored(created["id"])).token_scope == _TOKEN_SCOPE
+
+    async def test_the_owners_login_edit_lifts_the_scope(self, api_client: AsyncClient):
+        with _as_token(_TOKEN_SCOPE, _SCHEDULER, _USE_CHAT):
+            created = (await api_client.post(SCHEDULES, json=_personal_body())).json()
+
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.put(f"{SCHEDULES}/{created['id']}", json=_personal_update())
+
+        assert response.status_code == 200, response.text
+        assert (await _stored(created["id"])).token_scope is None
+
+    async def test_resuming_keeps_the_scope(self, api_client: AsyncClient):
+        """Resuming does not change what the runs send, so it keeps the scope they run under."""
+        with _as_token(_TOKEN_SCOPE, _SCHEDULER, _USE_CHAT):
+            created = (await api_client.post(SCHEDULES, json=_personal_body())).json()
+            await api_client.post(f"{SCHEDULES}/{created['id']}/pause")
+
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.post(f"{SCHEDULES}/{created['id']}/resume")
+
+        assert response.status_code == 200, response.text
+        assert (await _stored(created["id"])).token_scope == _TOKEN_SCOPE

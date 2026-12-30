@@ -33,6 +33,9 @@ tool_loop_condensed_event:
 conversation_title_event:
   name: Titre de la Conversation
   description: L'agent a généré un titre résumant le sujet de la conversation.
+notice_event:
+  name: Remarque
+  description: "Une remarque sur l'élaboration de la réponse a été affichée à l'utilisateur."
 follow_up_questions_event:
   name: Questions de Suivi
   description: L'agent a suggéré des questions de suivi que l'utilisateur pourrait
@@ -287,9 +290,9 @@ context_composed_event:
   description: L'historique de chat que le modèle reçoit, avec tous les blocs de contexte
     récupérés
 refusal_stop_event:
-  name: Tour refusé
-  description: L'assistant a refusé ce tour à cause de l'entrée et en a expliqué la
-    raison à l'utilisateur.
+  name: Tour sans réponse
+  description: L'assistant a terminé ce tour sans réponse, à cause de l'entrée ou
+    de la réponse d'une source qu'il lit, et en a expliqué la raison à l'utilisateur.
 contextualize_conversation_event:
   name: Contextualiser la conversation
   description: Compréhension de la question

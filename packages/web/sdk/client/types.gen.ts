@@ -581,6 +581,8 @@ export type AgentClassDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -724,6 +726,8 @@ export type AgentConfigDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -799,6 +803,59 @@ export type AgentDelegation = {
    * The caller's tool call, under which this run's progress is shown.
    */
   tool_call_id?: string | null;
+  /**
+   * The caller's deadline, when this run's progress pushes it back; None when it is fixed.
+   */
+  deadline?: AgentDelegationDeadline | null;
+};
+
+/**
+ * AgentDelegationDeadline
+ *
+ * The caller's deadline on a delegated run that may push it back while it makes progress.
+ *
+ * Carried to the delegated run because only that run knows it is progressing. The timeout event travels as data, since
+ * its class may be the caller's own and unknown to the delegate.
+ */
+export type AgentDelegationDeadline = {
+  /**
+   * Subject
+   *
+   * Schedule subject of the deadline; a new message on it replaces it.
+   */
+  subject: string;
+  /**
+   * Target Subject
+   *
+   * Control subject of the caller the timeout is delivered to.
+   */
+  target_subject: string;
+  /**
+   * Timeout Event
+   *
+   * The serialized timeout event of the request.
+   */
+  timeout_event: {
+    [key: string]: unknown;
+  };
+  /**
+   * Timeout Seconds
+   *
+   * How long the run may go without progress.
+   */
+  timeout_seconds: number;
+  /**
+   * Max Timeout Seconds
+   *
+   * How long the caller waits in total.
+   */
+  max_timeout_seconds: number;
+  /**
+   * Latest At
+   *
+   * When the wait ends whatever the progress.
+   */
+  latest_at: Date;
 };
 
 /**
@@ -1128,6 +1185,12 @@ export type AgentInTheLoopRequestEvent = {
    */
   timeout_seconds?: number | null;
   /**
+   * Max Timeout Seconds
+   *
+   * When set, everything the delegated agent shows while it works starts `timeout_seconds` anew, up to this long in total: an agent with much to do is waited for, one that hangs is not. `None` (the default) keeps `timeout_seconds` fixed.
+   */
+  max_timeout_seconds?: number | null;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -1202,6 +1265,9 @@ export type AgentInTheLoopResponseEvent = {
  * AgentInTheLoopTimeoutEvent
  *
  * The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.
+ *
+ * With a `max_timeout_seconds` on the request, it showed no progress for that long, or was still working when that
+ * maximum was reached.
  */
 export type AgentInTheLoopTimeoutEvent = {
   /**
@@ -1234,6 +1300,12 @@ export type AgentInTheLoopTimeoutEvent = {
    * How long the run waited before giving up.
    */
   timeout_seconds: number;
+  /**
+   * Max Timeout Seconds
+   *
+   * The request's maximum, when that ended the wait rather than a lack of progress.
+   */
+  max_timeout_seconds?: number | null;
   /**
    * Event Name
    *
@@ -3471,6 +3543,12 @@ export type ChatCompletionRequest = {
    * User
    */
   user?: string | null;
+  /**
+   * Locale
+   *
+   * Language of the texts AI Hub adds to the answer, in the format of `Accept-Language`. For clients that cannot send that header; it takes precedence over it.
+   */
+  locale?: string | null;
   audio?: ChatCompletionAudioParam | null;
   /**
    * Frequency Penalty
@@ -4299,6 +4377,154 @@ export type ColorPicker = {
 };
 
 /**
+ * ColumnSelect
+ *
+ * A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another
+ * field of the same form, plus any the admin types in.
+ *
+ * Picking a type fills in its columns while none are picked yet or the previous type's are still all there, so a
+ * type change never throws away columns the admin chose. The value is the list of column names in the admin's
+ * language, as a table's header shows them.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * columns=ColumnSelect(
+ * label=LocaleString(en="Columns"),
+ * type_ref="instruction.document_type",
+ * columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},
+ * ),
+ * )
+ * ```
+ */
+export type ColumnSelect = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Column select element.
+   */
+  formkit?: "columnSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Typeref
+   *
+   * Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.
+   */
+  typeRef?: string | null;
+  /**
+   * Columnsbytype
+   *
+   * The columns offered for each type, by the type's name, in table order.
+   */
+  columnsByType?: {
+    [key: string]: Array<LocaleString | string>;
+  };
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
+  /**
+   * Validation
+   */
+  readonly validation: string;
+  [key: string]: unknown;
+};
+
+/**
  * CompleteConversationEvent
  *
  * Asks the conversation capability to end the turn: generate the follow-up questions from the answer, then
@@ -4666,7 +4892,7 @@ export type ContextualizeConversationEvent = {
   /**
    * User Query
    *
-   * The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.
+   * The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.
    */
   user_query?: string | null;
   /**
@@ -4834,6 +5060,7 @@ export type ContextualizedAgentEvent = {
     | SandboxFileDisplayedEvent
     | ConversationTitleEvent
     | FollowUpQuestionsEvent
+    | NoticeEvent
     | GuardEvent
     | RouterEvent
     | GuardRejectionEvent
@@ -6459,6 +6686,9 @@ export type DocumentIngestionState =
  * classified, whose value is empty, whose type is next to a wanted one or whose text only resembles the wanted one is
  * unknown and kept, so the judge reads it. A document counts as a type when that is its primary or one of its
  * secondary types.
+ *
+ * `strict` is a profile's choice of exactly its types: a related type, an unclassified document and `OTHER` are then
+ * excluded instead of unknown, so nothing is opened only to judge its type.
  */
 export type DocumentMetadataFilter = {
   /**
@@ -6467,6 +6697,12 @@ export type DocumentMetadataFilter = {
    * The document is one of these types; empty when any type counts.
    */
   types?: Array<DocumentType>;
+  /**
+   * Strict
+   *
+   * Only documents classified as one of `types`; no related or unclassified document.
+   */
+  strict?: boolean;
   /**
    * Conditions
    *
@@ -6548,6 +6784,187 @@ export const DocumentType = {
  * backfill re-classifies only the documents marked `OTHER`.
  */
 export type DocumentType = (typeof DocumentType)[keyof typeof DocumentType];
+
+/**
+ * DocumentTypeCountDTO
+ */
+export type DocumentTypeCountDto = {
+  /**
+   * Document Type
+   *
+   * The type ingestion classified the documents as; None for documents without one.
+   */
+  document_type: string | null;
+  /**
+   * Count
+   *
+   * How many fully ingested documents of the collections have it.
+   */
+  count: number;
+};
+
+/**
+ * DocumentTypeCountsRequest
+ */
+export type DocumentTypeCountsRequest = {
+  /**
+   * Collections
+   *
+   * The collections whose documents are counted by type.
+   */
+  collections: Array<BucketNamespacePair>;
+};
+
+/**
+ * DocumentTypeSelect
+ *
+ * A FormKit element for picking one document type among those ingestion classified in the collections chosen
+ * elsewhere on the same form.
+ *
+ * The options come from the documents rather than from the whole type catalogue, each with how many documents of
+ * the chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a
+ * type are counted apart. The value is the type's name, as `DocumentType` stores it.
+ *
+ * `options` name every type the blueprint offers, each with its label: the counts come from the documents at
+ * runtime, the words from the blueprint, so the platform needs no translation of either.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * document_type=DocumentTypeSelect(
+ * label=LocaleString(en="Document type"),
+ * options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],
+ * collections_ref="knowledge_tool.sources",
+ * ),
+ * )
+ * ```
+ */
+export type DocumentTypeSelect = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Document type select element.
+   */
+  formkit?: "documentTypeSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Collectionsref
+   *
+   * Dot path, from the form root, of the list of knowledge sources whose collections supply the options, e.g. 'knowledge_tool.sources'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. While no collection is chosen there is nothing to offer.
+   */
+  collectionsRef?: string | null;
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
+  /**
+   * Options
+   *
+   * Every offered type: `value` (its name) and `label`.
+   */
+  options?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Validation
+   */
+  readonly validation: string;
+  [key: string]: unknown;
+};
 
 /**
  * DocumentUploadRequest
@@ -7139,6 +7556,12 @@ export type ExtractRecordsEvent = {
    */
   fields: string;
   /**
+   * Record Kind
+   *
+   * What one row stands for, e.g. 'invoice' or 'invoice line item'; none when it is left open.
+   */
+  record_kind?: string | null;
+  /**
    * Instructions
    *
    * Which records to keep, e.g. 'only hardware'; never turned into a column.
@@ -7569,6 +7992,12 @@ export type FolderListingDto = {
    * The title of the chat, when the folder is a conversation's own.
    */
   folder_title?: string | null;
+  /**
+   * Max Upload Bytes
+   *
+   * Largest file an upload to this file space takes, in bytes.
+   */
+  max_upload_bytes: number;
 };
 
 /**
@@ -7780,6 +8209,8 @@ export type FullProcessInstanceDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -7982,6 +8413,8 @@ export type Group = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -8232,6 +8665,12 @@ export type HandedBackTable = {
    */
   sums?: string;
   /**
+   * Unit Columns
+   *
+   * The columns naming the currency or unit, when the rows hold several of them.
+   */
+  unit_columns?: Array<string>;
+  /**
    * File Count
    *
    * Documents extracted from.
@@ -8447,6 +8886,8 @@ export type HumanInDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -8531,6 +8972,8 @@ export type HumanInSpecs = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -9998,6 +10441,8 @@ export type IncidentFormDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -10293,6 +10738,8 @@ export type IngestorDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -11874,6 +12321,12 @@ export type LlmEvent = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -12053,6 +12506,12 @@ export type LlmStopEvent = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -12068,6 +12527,12 @@ export type LlmStopEvent = {
   structured_output?: {
     [key: string]: unknown;
   } | null;
+  /**
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
   /**
    * Event Name
    *
@@ -13478,6 +13943,12 @@ export type Message = {
    * The ID of the tool call, if applicable.
    */
   tool_call_id?: string | null;
+  /**
+   * Reasoning Content
+   *
+   * The model's thinking behind its tool calls, sent back to it while the tool loop runs.
+   */
+  reasoning_content?: string | null;
   /**
    * Contents
    *
@@ -15125,6 +15596,36 @@ export type MultiSelect = {
 };
 
 /**
+ * MyAccessLevelsRequest
+ *
+ * The permission templates one page needs resolved against the caller's own access, sent in a single call.
+ */
+export type MyAccessLevelsRequest = {
+  /**
+   * Permission Templates
+   *
+   * Permission templates to resolve, each naming concrete resources or ending in the `?*`/`?>` existence wildcards. Fill in every placeholder such as `{bucket_id}` before sending.
+   */
+  permission_templates: Array<string>;
+};
+
+/**
+ * MyAccessLevelsResponse
+ *
+ * The caller's access level for each requested permission template.
+ */
+export type MyAccessLevelsResponse = {
+  /**
+   * Levels
+   *
+   * Access level per permission template, keyed by the template as sent, so a template sent twice is answered once. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.
+   */
+  levels: {
+    [key: string]: AccessMatrixLevel;
+  };
+};
+
+/**
  * MyLocaleDTO
  *
  * The UI language the user wants persisted against their account.
@@ -15363,6 +15864,115 @@ export type NotAMetaQuestionEvent = {
   readonly _parent_event_names: Array<string>;
   [key: string]: unknown;
 };
+
+/**
+ * NoticeEvent
+ *
+ * Something the user must know about how an answer came about, such as knowledge left out for lack of access.
+ *
+ * Chat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the
+ * model said, and the answer then repeated it in other words.
+ */
+export type NoticeEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * What the notice is about.
+   */
+  kind: NoticeKind;
+  /**
+   * How a client styles the notice.
+   */
+  severity?: NoticeSeverity;
+  /**
+   * Message
+   *
+   * One line in the run's locale saying what happened.
+   */
+  message: string;
+  /**
+   * Items
+   *
+   * The resources concerned, by the names the user knows them by.
+   */
+  items?: Array<string>;
+  /**
+   * Hint
+   *
+   * What the user can do about it, in the run's locale.
+   */
+  hint?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * NoticeKind
+ *
+ * What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.
+ */
+export const NoticeKind = {
+  ANONYMISED: "anonymised",
+  ANSWER_CUT_SHORT: "answer_cut_short",
+  FIELDS_NOT_READ: "fields_not_read",
+  NO_ACCESSIBLE_KNOWLEDGE: "no_accessible_knowledge",
+  PARTLY_READ_DOCUMENTS: "partly_read_documents",
+  QUERY_READING: "query_reading",
+  SKIPPED_KNOWLEDGE: "skipped_knowledge",
+  STOPPED_EARLY: "stopped_early",
+  UNREADABLE_FILES: "unreadable_files",
+  UNREADABLE_WEB_PAGES: "unreadable_web_pages",
+} as const;
+
+/**
+ * NoticeKind
+ *
+ * What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.
+ */
+export type NoticeKind = (typeof NoticeKind)[keyof typeof NoticeKind];
+
+/**
+ * NoticeSeverity
+ *
+ * How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.
+ */
+export const NoticeSeverity = { INFO: "info", WARNING: "warning" } as const;
+
+/**
+ * NoticeSeverity
+ *
+ * How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.
+ */
+export type NoticeSeverity =
+  (typeof NoticeSeverity)[keyof typeof NoticeSeverity];
 
 /**
  * NotificationDTO
@@ -16079,6 +16689,8 @@ export type ProcessClassDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -16509,7 +17121,8 @@ export type PromptTokensDetails = {
 /**
  * RAGFailureReason
  *
- * Why a RAG run failed to produce a useful answer. Input refusals live on `RefusalStopEvent`.
+ * Why a RAG run failed to produce a useful answer. Refusals because of the input or a live source's answer live
+ * on `RefusalStopEvent`.
  */
 export const RagFailureReason = {
   CONTEXT_INSUFFICIENT: "context_insufficient",
@@ -16522,7 +17135,8 @@ export const RagFailureReason = {
 /**
  * RAGFailureReason
  *
- * Why a RAG run failed to produce a useful answer. Input refusals live on `RefusalStopEvent`.
+ * Why a RAG run failed to produce a useful answer. Refusals because of the input or a live source's answer live
+ * on `RefusalStopEvent`.
  */
 export type RagFailureReason =
   (typeof RagFailureReason)[keyof typeof RagFailureReason];
@@ -17250,6 +17864,12 @@ export type RecordsExtractedEvent = {
    */
   sums?: string;
   /**
+   * Unit Columns
+   *
+   * The columns naming the currency or unit of the amounts, when the rows hold several of them; empty for a sample. A model is told, since the first rows it reads can all be in one currency.
+   */
+  unit_columns?: Array<string>;
+  /**
    * File Count
    *
    * Documents extracted from.
@@ -17322,7 +17942,9 @@ export type RecordsExtractedEvent = {
 /**
  * RefusalReason
  *
- * Why a conversational turn was refused before any answer was attempted.
+ * Why a conversational turn ended without an answer: because of its input, or because of what a live source it
+ * reads answered. Named for the outcome, not the source, so a caller can act on it whichever blueprint it called.
+ * RAG's retrieval outcomes stay on `RAGFailureStopEvent`.
  */
 export const RefusalReason = {
   CONDENSATION_EMPTY: "condensation_empty",
@@ -17330,23 +17952,36 @@ export const RefusalReason = {
   INPUT_TOO_LARGE: "input_too_large",
   OUT_OF_SCOPE: "out_of_scope",
   TOO_MANY_IMAGES: "too_many_images",
+  INVALID_CONFIGURATION: "invalid_configuration",
+  ACCESS_DENIED: "access_denied",
+  INVALID_QUERY: "invalid_query",
+  UNKNOWN_VALUE: "unknown_value",
+  SOURCE_ANSWER_MALFORMED: "source_answer_malformed",
+  SOURCE_UNAVAILABLE: "source_unavailable",
+  NO_MATCHES: "no_matches",
+  TOO_MANY_RESULTS: "too_many_results",
+  SELECTION_TOO_LARGE: "selection_too_large",
+  ITEM_TOO_LARGE: "item_too_large",
 } as const;
 
 /**
  * RefusalReason
  *
- * Why a conversational turn was refused before any answer was attempted.
+ * Why a conversational turn ended without an answer: because of its input, or because of what a live source it
+ * reads answered. Named for the outcome, not the source, so a caller can act on it whichever blueprint it called.
+ * RAG's retrieval outcomes stay on `RAGFailureStopEvent`.
  */
 export type RefusalReason = (typeof RefusalReason)[keyof typeof RefusalReason];
 
 /**
  * RefusalStopEvent
  *
- * Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.
+ * Stop event for a turn that ended without an answer because of its input or because of what a live source
+ * answered, not because of what RAG retrieved.
  *
  * Shaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through
- * `output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The
- * retrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
+ * `output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes
+ * stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
  */
 export type RefusalStopEvent = {
   /**
@@ -17448,6 +18083,12 @@ export type RefusalStopEvent = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -17464,7 +18105,13 @@ export type RefusalStopEvent = {
     [key: string]: unknown;
   } | null;
   /**
-   * What about the input made the turn unanswerable.
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
+  /**
+   * Why the turn has no answer: its input, or what a live source answered.
    */
   reason: RefusalReason;
   /**
@@ -17632,6 +18279,8 @@ export type Repeater = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -19872,6 +20521,8 @@ export type SourcePipelineDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -23050,6 +23701,12 @@ export type UserIdentity = {
    * Whether the user has the AIHubSysAdmin realm role but arrived through OpenWebUI's signed headers. Grants user access in the acting tenant instead of the sysadmin bypass.
    */
   openwebui_sys_admin?: boolean;
+  /**
+   * Token Scope
+   *
+   * The access rules the authenticating API token is limited to, or None when the credential is not limited. Serialized with the identity, so the agent runs a token starts, and every run they delegate to, stay within it.
+   */
+  token_scope?: Array<string> | null;
 };
 
 /**
@@ -24076,6 +24733,8 @@ export type AgentClassDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -24219,6 +24878,8 @@ export type AgentConfigDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -24385,6 +25046,12 @@ export type AgentInTheLoopRequestEventWritable = {
    * How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.
    */
   timeout_seconds?: number | null;
+  /**
+   * Max Timeout Seconds
+   *
+   * When set, everything the delegated agent shows while it works starts `timeout_seconds` anew, up to this long in total: an agent with much to do is waited for, one that hangs is not. `None` (the default) keeps `timeout_seconds` fixed.
+   */
+  max_timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 
@@ -24434,6 +25101,9 @@ export type AgentInTheLoopResponseEventWritable = {
  * AgentInTheLoopTimeoutEvent
  *
  * The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.
+ *
+ * With a `max_timeout_seconds` on the request, it showed no progress for that long, or was still working when that
+ * maximum was reached.
  */
 export type AgentInTheLoopTimeoutEventWritable = {
   /**
@@ -24466,6 +25136,12 @@ export type AgentInTheLoopTimeoutEventWritable = {
    * How long the run waited before giving up.
    */
   timeout_seconds: number;
+  /**
+   * Max Timeout Seconds
+   *
+   * The request's maximum, when that ended the wait rather than a lack of progress.
+   */
+  max_timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 
@@ -25828,6 +26504,150 @@ export type ColorPickerWritable = {
 };
 
 /**
+ * ColumnSelect
+ *
+ * A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another
+ * field of the same form, plus any the admin types in.
+ *
+ * Picking a type fills in its columns while none are picked yet or the previous type's are still all there, so a
+ * type change never throws away columns the admin chose. The value is the list of column names in the admin's
+ * language, as a table's header shows them.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * columns=ColumnSelect(
+ * label=LocaleString(en="Columns"),
+ * type_ref="instruction.document_type",
+ * columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},
+ * ),
+ * )
+ * ```
+ */
+export type ColumnSelectWritable = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Column select element.
+   */
+  formkit?: "columnSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Typeref
+   *
+   * Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.
+   */
+  typeRef?: string | null;
+  /**
+   * Columnsbytype
+   *
+   * The columns offered for each type, by the type's name, in table order.
+   */
+  columnsByType?: {
+    [key: string]: Array<LocaleString | string>;
+  };
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
+  [key: string]: unknown;
+};
+
+/**
  * CompleteConversationEvent
  *
  * Asks the conversation capability to end the turn: generate the follow-up questions from the answer, then
@@ -26057,7 +26877,7 @@ export type ContextualizeConversationEventWritable = {
   /**
    * User Query
    *
-   * The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.
+   * The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.
    */
   user_query?: string | null;
   /**
@@ -26212,6 +27032,7 @@ export type ContextualizedAgentEventWritable = {
     | SandboxFileDisplayedEventWritable
     | ConversationTitleEventWritable
     | FollowUpQuestionsEventWritable
+    | NoticeEventWritable
     | GuardEventWritable
     | RouterEventWritable
     | GuardRejectionEventWritable
@@ -26778,6 +27599,153 @@ export type DisplayStatisticsWritable = {
 };
 
 /**
+ * DocumentTypeSelect
+ *
+ * A FormKit element for picking one document type among those ingestion classified in the collections chosen
+ * elsewhere on the same form.
+ *
+ * The options come from the documents rather than from the whole type catalogue, each with how many documents of
+ * the chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a
+ * type are counted apart. The value is the type's name, as `DocumentType` stores it.
+ *
+ * `options` name every type the blueprint offers, each with its label: the counts come from the documents at
+ * runtime, the words from the blueprint, so the platform needs no translation of either.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * document_type=DocumentTypeSelect(
+ * label=LocaleString(en="Document type"),
+ * options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],
+ * collections_ref="knowledge_tool.sources",
+ * ),
+ * )
+ * ```
+ */
+export type DocumentTypeSelectWritable = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Document type select element.
+   */
+  formkit?: "documentTypeSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Collectionsref
+   *
+   * Dot path, from the form root, of the list of knowledge sources whose collections supply the options, e.g. 'knowledge_tool.sources'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. While no collection is chosen there is nothing to offer.
+   */
+  collectionsRef?: string | null;
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
+  /**
+   * Options
+   *
+   * Every offered type: `value` (its name) and `label`.
+   */
+  options?: Array<{
+    [key: string]: unknown;
+  }>;
+  [key: string]: unknown;
+};
+
+/**
  * EmbeddingEvent
  */
 export type EmbeddingEventWritable = {
@@ -26914,6 +27882,12 @@ export type ExtractRecordsEventWritable = {
    * What each row holds, in the user's words, e.g. 'date, item, amount'.
    */
   fields: string;
+  /**
+   * Record Kind
+   *
+   * What one row stands for, e.g. 'invoice' or 'invoice line item'; none when it is left open.
+   */
+  record_kind?: string | null;
   /**
    * Instructions
    *
@@ -27291,6 +28265,8 @@ export type FullProcessInstanceDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -27432,6 +28408,8 @@ export type GroupWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -27639,6 +28617,8 @@ export type HumanInDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -27723,6 +28703,8 @@ export type HumanInSpecsWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -28519,6 +29501,8 @@ export type IncidentFormDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -28808,6 +29792,8 @@ export type IngestorDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -30197,6 +31183,12 @@ export type LlmEventWritable = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -30310,6 +31302,12 @@ export type LlmStopEventWritable = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -30325,6 +31323,12 @@ export type LlmStopEventWritable = {
   structured_output?: {
     [key: string]: unknown;
   } | null;
+  /**
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
   [key: string]: unknown;
 };
 
@@ -31080,6 +32084,12 @@ export type MessageWritable = {
    * The ID of the tool call, if applicable.
    */
   tool_call_id?: string | null;
+  /**
+   * Reasoning Content
+   *
+   * The model's thinking behind its tool calls, sent back to it while the tool loop runs.
+   */
+  reasoning_content?: string | null;
   /**
    * Contents
    *
@@ -32005,6 +33015,62 @@ export type NotAMetaQuestionEventWritable = {
 };
 
 /**
+ * NoticeEvent
+ *
+ * Something the user must know about how an answer came about, such as knowledge left out for lack of access.
+ *
+ * Chat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the
+ * model said, and the answer then repeated it in other words.
+ */
+export type NoticeEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * What the notice is about.
+   */
+  kind: NoticeKind;
+  /**
+   * How a client styles the notice.
+   */
+  severity?: NoticeSeverity;
+  /**
+   * Message
+   *
+   * One line in the run's locale saying what happened.
+   */
+  message: string;
+  /**
+   * Items
+   *
+   * The resources concerned, by the names the user knows them by.
+   */
+  items?: Array<string>;
+  /**
+   * Hint
+   *
+   * What the user can do about it, in the run's locale.
+   */
+  hint?: string | null;
+  [key: string]: unknown;
+};
+
+/**
  * OpenChatHitlResponse
  *
  * Response indicating whether there's an open chat HITL request for a thread.
@@ -32304,6 +33370,8 @@ export type ProcessClassDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -33095,6 +34163,12 @@ export type RecordsExtractedEventWritable = {
    */
   sums?: string;
   /**
+   * Unit Columns
+   *
+   * The columns naming the currency or unit of the amounts, when the rows hold several of them; empty for a sample. A model is told, since the first rows it reads can all be in one currency.
+   */
+  unit_columns?: Array<string>;
+  /**
    * File Count
    *
    * Documents extracted from.
@@ -33154,11 +34228,12 @@ export type RecordsExtractedEventWritable = {
 /**
  * RefusalStopEvent
  *
- * Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.
+ * Stop event for a turn that ended without an answer because of its input or because of what a live source
+ * answered, not because of what RAG retrieved.
  *
  * Shaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through
- * `output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The
- * retrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
+ * `output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes
+ * stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
  */
 export type RefusalStopEventWritable = {
   /**
@@ -33260,6 +34335,12 @@ export type RefusalStopEventWritable = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -33276,7 +34357,13 @@ export type RefusalStopEventWritable = {
     [key: string]: unknown;
   } | null;
   /**
-   * What about the input made the turn unanswerable.
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
+  /**
+   * Why the turn has no answer: its input, or what a live source answered.
    */
   reason: RefusalReason;
   [key: string]: unknown;
@@ -33431,6 +34518,8 @@ export type RepeaterWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -34847,6 +35936,8 @@ export type SourcePipelineDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -37444,6 +38535,40 @@ export type GetMyIdentityResponses = {
 
 export type GetMyIdentityResponse =
   GetMyIdentityResponses[keyof GetMyIdentityResponses];
+
+export type ResolveMyAccessLevelsData = {
+  body: MyAccessLevelsRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/my-account/access-levels";
+};
+
+export type ResolveMyAccessLevelsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ResolveMyAccessLevelsError =
+  ResolveMyAccessLevelsErrors[keyof ResolveMyAccessLevelsErrors];
+
+export type ResolveMyAccessLevelsResponses = {
+  /**
+   * Successful Response
+   */
+  200: MyAccessLevelsResponse;
+};
+
+export type ResolveMyAccessLevelsResponse =
+  ResolveMyAccessLevelsResponses[keyof ResolveMyAccessLevelsResponses];
 
 export type GetMyDashboardData = {
   body?: never;
@@ -41194,6 +42319,42 @@ export type GetDatabasesResponses = {
 
 export type GetDatabasesResponse =
   GetDatabasesResponses[keyof GetDatabasesResponses];
+
+export type CountDocumentTypesData = {
+  body: DocumentTypeCountsRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/knowledge/document-types";
+};
+
+export type CountDocumentTypesErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type CountDocumentTypesError =
+  CountDocumentTypesErrors[keyof CountDocumentTypesErrors];
+
+export type CountDocumentTypesResponses = {
+  /**
+   * Response Count Document Types
+   *
+   * Successful Response
+   */
+  200: Array<DocumentTypeCountDto>;
+};
+
+export type CountDocumentTypesResponse =
+  CountDocumentTypesResponses[keyof CountDocumentTypesResponses];
 
 export type ResolveOpenwebuiReferencesData = {
   body: ResolveKnowledgeReferencesRequest;

@@ -46,8 +46,10 @@ class ScheduleOwnerResolver:
         owner = await self._owner(schedule.owner.user_id, schedule.tenant_id)
         if isinstance(owner, ScheduleBlockReason):
             return owner
-        # The name the schedule was saved with, which is what its earlier runs showed.
-        owner = owner.model_copy(update={"name": schedule.owner.display_name})
+        # The name the schedule was saved with, which is what its earlier runs showed, and the scope of the token that
+        # set its message: Keycloak knows nothing of a token, so the rebuilt owner would otherwise run with full access.
+        # Per schedule, since one owner's schedules may each have been saved under a different scope.
+        owner = owner.model_copy(update={"name": schedule.owner.display_name, "token_scope": schedule.token_scope})
         # Reads the roles' rules from MongoEngine, so off the event loop the API's requests share.
         reason = await asyncio.to_thread(
             ScheduleOwnerResolver.block_reason, owner, schedule.agent_class, schedule.agent_id

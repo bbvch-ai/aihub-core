@@ -3,7 +3,14 @@ from unittest.mock import Mock, patch
 
 import pytest
 from fastapi import HTTPException
-from swiss_ai_hub.core.events.agent import ChunkEvent, ExceptionEvent, StopEvent
+from swiss_ai_hub.core.events.agent import (
+    ChunkEvent,
+    ExceptionEvent,
+    NoticeEvent,
+    NoticeKind,
+    NoticeSeverity,
+    StopEvent,
+)
 from swiss_ai_hub.core.generative_ai import LLMCosts
 
 from swiss_ai_hub.api.routes.openai.openai_service import OpenaiService
@@ -11,12 +18,12 @@ from swiss_ai_hub.api.routes.openai.openai_service import OpenaiService
 _SERVICE = "swiss_ai_hub.api.routes.openai.openai_service"
 
 
-async def _agent_stream(contents: list[str]) -> list[str]:
+async def _agent_stream(contents: list[str], notices: list[NoticeEvent] | None = None) -> list[str]:
     async def events(_resources):
         for content in contents:
             yield ChunkEvent(content=content, model_name="text-generation/some-llm")
 
-    resources = Mock(stop_event=StopEvent())
+    resources = Mock(stop_event=StopEvent(), notices=notices or [])
     with patch(f"{_SERVICE}.ChatService.iter_streamed_display_events", events):
         return [line async for line in OpenaiService._sse_event_generator(resources, model="UniversalAgent/assistant")]
 
@@ -55,6 +62,40 @@ async def test_an_answer_streamed_in_one_final_chunk_still_carries_the_role():
     assert chunks[0]["choices"][0]["delta"]["role"] == "assistant"
 
 
+SKIPPED = NoticeEvent(
+    kind=NoticeKind.SKIPPED_KNOWLEDGE,
+    severity=NoticeSeverity.WARNING,
+    message="Not searched, because you do not have access:",
+    items=["HR / Salaries"],
+    hint="Ask an administrator for access if you need it.",
+)
+
+
+@pytest.mark.asyncio
+async def test_notices_ride_on_the_final_chunk_and_never_in_the_answer():
+    chunks = _chunks(await _agent_stream(["The answer."], notices=[SKIPPED]))
+
+    assert chunks[-1]["aihub_notices"] == [
+        {
+            "kind": "skipped_knowledge",
+            "severity": "warning",
+            "message": "Not searched, because you do not have access:",
+            "items": ["HR / Salaries"],
+            "hint": "Ask an administrator for access if you need it.",
+        }
+    ]
+    answer = "".join(chunk["choices"][0]["delta"].get("content") or "" for chunk in chunks)
+    assert answer == "The answer."
+    assert all("aihub_notices" not in chunk for chunk in chunks[:-1])
+
+
+@pytest.mark.asyncio
+async def test_a_stream_without_notices_is_exactly_openais():
+    chunks = _chunks(await _agent_stream(["The answer."]))
+
+    assert all("aihub_notices" not in chunk for chunk in chunks)
+
+
 @pytest.mark.parametrize(
     "model_name",
     ["gpt-4o", "/assistant", "UniversalAgent/", "a/b/c", "UniversalAgent/a.b", "UniversalAgent/*", "Universal.Agent/x"],
@@ -74,7 +115,7 @@ async def _agent_stream_ending_with(stop_event, *, include_usage: bool = False, 
     async def events(_resources):
         yield ChunkEvent(content="Partial", model_name="text-generation/some-llm")
 
-    resources = Mock(stop_event=stop_event, costs=costs)
+    resources = Mock(stop_event=stop_event, costs=costs, notices=[])
     with patch(f"{_SERVICE}.ChatService.iter_streamed_display_events", events):
         return [
             line

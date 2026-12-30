@@ -6,6 +6,10 @@ write_answer_based_on_few_shot_examples: Schreibe eine Antwort basierend auf vor
 searching_knowledge: Suche nach Wissen
 retrieving_from: Abrufen von %{source}
 preparing_knowledge: Wissen wird aufbearbeitet
+knowledge_outside_token_scope: Keines der Wissensgebiete dieses Agenten liegt im Geltungsbereich
+  des API-Tokens, mit dem dieser Lauf gestartet wurde, daher wurde nichts durchsucht.
+  Nehmen Sie das Wissen in den Geltungsbereich des Tokens auf, damit es durchsucht
+  wird.
 test: Test
 no_context_sufficiency_check: Es wurde keine Kontext-Prüfung konfiguriert und durchgeführt.
 no_few_shot_examples: Es wurden keine Few-Shot-Beispiele konfiguriert und verwendet.

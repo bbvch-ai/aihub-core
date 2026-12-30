@@ -30,7 +30,7 @@ class ConversationAttachments:
         if not files:
             await self._client.mkdir(self.folder)
             return {}
-        placed = await self._placed()
+        placed = await self.placed()
         new_files = {file_id: name for file_id, name in files.items() if file_id not in placed}
         if new_files:
             taken = await self._present_names() | set(placed.values())
@@ -42,7 +42,8 @@ class ConversationAttachments:
             await self._client.write_file(posixpath.join(self.folder, self.RECORD), json.dumps(placed))
         return {file_id: posixpath.join(self.folder, placed[file_id]) for file_id in files}
 
-    async def _placed(self) -> dict[str, str]:
+    async def placed(self) -> dict[str, str]:
+        """The files placed so far, file id to name, so a caller can skip what needs no fetching."""
         try:
             content, _ = await self._client.view(posixpath.join(self.folder, self.RECORD))
         except OpenTerminalError as error:

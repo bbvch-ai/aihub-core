@@ -28,8 +28,8 @@ class UserIdentity(BaseModel):
     token_scope: Annotated[
         list[str] | None,
         Field(
-            exclude=True,
             description="The access rules the authenticating API token is limited to, or None when the credential "
-            "is not limited. Kept out of serialized identities, so it does not travel into agent runs.",
+            "is not limited. Serialized with the identity, so the agent runs a token starts, and every run they "
+            "delegate to, stay within it.",
         ),
     ] = None

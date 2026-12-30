@@ -693,6 +693,12 @@ export const AgentClassDTOSchema = {
             $ref: "#/components/schemas/DatePicker",
           },
           {
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
+          },
+          {
             $ref: "#/components/schemas/Group",
           },
           {
@@ -940,6 +946,12 @@ export const AgentConfigDTOSchema = {
                 $ref: "#/components/schemas/DatePicker",
               },
               {
+                $ref: "#/components/schemas/DocumentTypeSelect",
+              },
+              {
+                $ref: "#/components/schemas/ColumnSelect",
+              },
+              {
                 $ref: "#/components/schemas/Group",
               },
               {
@@ -1092,6 +1104,18 @@ export const AgentDelegationSchema = {
       description:
         "The caller's tool call, under which this run's progress is shown.",
     },
+    deadline: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegationDeadline",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The caller's deadline, when this run's progress pushes it back; None when it is fixed.",
+    },
   },
   type: "object",
   required: [
@@ -1104,6 +1128,58 @@ export const AgentDelegationSchema = {
   title: "AgentDelegation",
   description:
     "Who started a run through `AgentInTheLoop`, carried on the delegated run's start event.\n\nThe delegated run's dispatcher answers the caller from it when the run stops or fails, through JetStream, so the\nanswer survives a restart of either side. Its `depth` lets a caller stop a chain of delegations from growing;\nnothing here enforces a limit, so a step that delegates by hand bounds its own chain.",
+} as const;
+
+export const AgentDelegationDeadlineSchema = {
+  properties: {
+    subject: {
+      type: "string",
+      title: "Subject",
+      description:
+        "Schedule subject of the deadline; a new message on it replaces it.",
+    },
+    target_subject: {
+      type: "string",
+      title: "Target Subject",
+      description: "Control subject of the caller the timeout is delivered to.",
+    },
+    timeout_event: {
+      additionalProperties: true,
+      type: "object",
+      title: "Timeout Event",
+      description: "The serialized timeout event of the request.",
+    },
+    timeout_seconds: {
+      type: "number",
+      exclusiveMinimum: 0,
+      title: "Timeout Seconds",
+      description: "How long the run may go without progress.",
+    },
+    max_timeout_seconds: {
+      type: "number",
+      exclusiveMinimum: 0,
+      title: "Max Timeout Seconds",
+      description: "How long the caller waits in total.",
+    },
+    latest_at: {
+      type: "string",
+      format: "date-time",
+      title: "Latest At",
+      description: "When the wait ends whatever the progress.",
+    },
+  },
+  type: "object",
+  required: [
+    "subject",
+    "target_subject",
+    "timeout_event",
+    "timeout_seconds",
+    "max_timeout_seconds",
+    "latest_at",
+  ],
+  title: "AgentDelegationDeadline",
+  description:
+    "The caller's deadline on a delegated run that may push it back while it makes progress.\n\nCarried to the delegated run because only that run knows it is progressing. The timeout event travels as data, since\nits class may be the caller's own and unknown to the delegate.",
 } as const;
 
 export const AgentEventSchema = {
@@ -1532,6 +1608,21 @@ export const AgentInTheLoopRequestEventSchema = {
       description:
         "How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.",
     },
+    max_timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Max Timeout Seconds",
+      description:
+        "When set, everything the delegated agent shows while it works starts `timeout_seconds` anew, up to this long in total: an agent with much to do is waited for, one that hangs is not. `None` (the default) keeps `timeout_seconds` fixed.",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -1683,6 +1774,19 @@ export const AgentInTheLoopTimeoutEventSchema = {
       title: "Timeout Seconds",
       description: "How long the run waited before giving up.",
     },
+    max_timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Max Timeout Seconds",
+      description:
+        "The request's maximum, when that ended the wait rather than a lack of progress.",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -1711,7 +1815,7 @@ export const AgentInTheLoopTimeoutEventSchema = {
   ],
   title: "AgentInTheLoopTimeoutEvent",
   description:
-    "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.",
+    "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.\n\nWith a `max_timeout_seconds` on the request, it showed no progress for that long, or was still working when that\nmaximum was reached.",
 } as const;
 
 export const AgentInstanceTopicSchema = {
@@ -4843,6 +4947,19 @@ export const ChatCompletionRequestSchema = {
       ],
       title: "User",
     },
+    locale: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Locale",
+      description:
+        "Language of the texts AI Hub adds to the answer, in the format of `Accept-Language`. For clients that cannot send that header; it takes precedence over it.",
+    },
     audio: {
       anyOf: [
         {
@@ -6381,6 +6498,251 @@ export const ColorPickerSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/ColorPicker",
 } as const;
 
+export const ColumnSelectSchema = {
+  properties: {
+    is_formkit_element: {
+      type: "boolean",
+      const: true,
+      title: "Is Formkit Element",
+      description: "Indicates that this element is a FormKit element",
+      default: true,
+    },
+    if: {
+      anyOf: [
+        {
+          type: "string",
+          pattern: "^\\$.+",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "If",
+      description: "Conditional expression to show this element",
+    },
+    id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Id",
+      description: "Unique identifier for this element",
+    },
+    nullable: {
+      type: "boolean",
+      title: "Nullable",
+      description:
+        "Render with a sibling toggle that sets this field to null when off",
+      default: false,
+    },
+    defaultEnabled: {
+      anyOf: [
+        {
+          type: "boolean",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Defaultenabled",
+      description:
+        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
+    },
+    toggleLabel: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglelabel",
+      description:
+        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
+    },
+    toggleHelp: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglehelp",
+      description:
+        "For a nullable element, the help text shown under its toggle.",
+    },
+    formkit: {
+      type: "string",
+      const: "columnSelect",
+      title: "Formkit",
+      description: "Column select element.",
+      default: "columnSelect",
+    },
+    name: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Name",
+      description: "Name of this field",
+    },
+    label: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+      ],
+      title: "Label",
+      description: "Label of this field",
+    },
+    help: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Help",
+      description: "Help text of this field",
+    },
+    value: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "integer",
+        },
+        {
+          type: "number",
+        },
+        {
+          type: "boolean",
+        },
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          additionalProperties: {
+            type: "string",
+          },
+          type: "object",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Value",
+      description: "Default value for this field",
+    },
+    required: {
+      type: "boolean",
+      title: "Required",
+      description: "Whether this field is required",
+      default: false,
+    },
+    additional_validation_rules: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Additional Validation Rules",
+      description: "Validation expression",
+    },
+    typeRef: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Typeref",
+      description:
+        "Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.",
+    },
+    columnsByType: {
+      additionalProperties: {
+        items: {
+          anyOf: [
+            {
+              $ref: "#/components/schemas/LocaleString",
+            },
+            {
+              type: "string",
+            },
+          ],
+        },
+        type: "array",
+      },
+      type: "object",
+      title: "Columnsbytype",
+      description:
+        "The columns offered for each type, by the type's name, in table order.",
+      default: {},
+    },
+    placeholder: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Placeholder",
+      description: "Placeholder for the select",
+    },
+    validation: {
+      type: "string",
+      title: "Validation",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["label", "validation"],
+  title: "ColumnSelect",
+  description:
+    'A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another\nfield of the same form, plus any the admin types in.\n\nPicking a type fills in its columns while none are picked yet or the previous type\'s are still all there, so a\ntype change never throws away columns the admin chose. The value is the list of column names in the admin\'s\nlanguage, as a table\'s header shows them.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            columns=ColumnSelect(\n                label=LocaleString(en="Columns"),\n                type_ref="instruction.document_type",\n                columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},\n            ),\n        )\n```',
+} as const;
+
 export const CompleteConversationEventSchema = {
   properties: {
     event_id: {
@@ -6908,7 +7270,7 @@ export const ContextualizeConversationEventSchema = {
       ],
       title: "User Query",
       description:
-        "The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.",
+        "The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.",
     },
     attached_file_names: {
       items: {
@@ -7192,6 +7554,9 @@ export const ContextualizedAgentEventSchema = {
         },
         {
           $ref: "#/components/schemas/FollowUpQuestionsEvent",
+        },
+        {
+          $ref: "#/components/schemas/NoticeEvent",
         },
         {
           $ref: "#/components/schemas/GuardEvent",
@@ -9476,6 +9841,13 @@ export const DocumentMetadataFilterSchema = {
         "The document is one of these types; empty when any type counts.",
       default: [],
     },
+    strict: {
+      type: "boolean",
+      title: "Strict",
+      description:
+        "Only documents classified as one of `types`; no related or unclassified document.",
+      default: false,
+    },
     conditions: {
       items: {
         $ref: "#/components/schemas/DocumentAttributeCondition",
@@ -9489,7 +9861,7 @@ export const DocumentMetadataFilterSchema = {
   type: "object",
   title: "DocumentMetadataFilter",
   description:
-    "The documents a request wants by the type and attributes ingestion classified them with (#2348).\n\nMatched by code against the stored values, never by a model, and never narrowing on doubt: a document that was not\nclassified, whose value is empty, whose type is next to a wanted one or whose text only resembles the wanted one is\nunknown and kept, so the judge reads it. A document counts as a type when that is its primary or one of its\nsecondary types.",
+    "The documents a request wants by the type and attributes ingestion classified them with (#2348).\n\nMatched by code against the stored values, never by a model, and never narrowing on doubt: a document that was not\nclassified, whose value is empty, whose type is next to a wanted one or whose text only resembles the wanted one is\nunknown and kept, so the judge reads it. A document counts as a type when that is its primary or one of its\nsecondary types.\n\n`strict` is a profile's choice of exactly its types: a related type, an unclassified document and `OTHER` are then\nexcluded instead of unknown, so nothing is opened only to judge its type.",
 } as const;
 
 export const DocumentParsingMetadataSchema = {
@@ -9555,6 +9927,285 @@ export const DocumentTypeSchema = {
   title: "DocumentType",
   description:
     "The closed set of document types ingestion classifies into.\n\nClosed on purpose: a filter over a fixed vocabulary is reliable, an open one the model invents per document is not.\n`OTHER` is everything outside the set: adding a type raises `OTHER`'s version in `DocumentTypeCatalog`, so a\nbackfill re-classifies only the documents marked `OTHER`.",
+} as const;
+
+export const DocumentTypeCountDTOSchema = {
+  properties: {
+    document_type: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Document Type",
+      description:
+        "The type ingestion classified the documents as; None for documents without one.",
+    },
+    count: {
+      type: "integer",
+      title: "Count",
+      description:
+        "How many fully ingested documents of the collections have it.",
+    },
+  },
+  type: "object",
+  required: ["document_type", "count"],
+  title: "DocumentTypeCountDTO",
+} as const;
+
+export const DocumentTypeCountsRequestSchema = {
+  properties: {
+    collections: {
+      items: {
+        $ref: "#/components/schemas/BucketNamespacePair",
+      },
+      type: "array",
+      maxItems: 100,
+      title: "Collections",
+      description: "The collections whose documents are counted by type.",
+    },
+  },
+  type: "object",
+  required: ["collections"],
+  title: "DocumentTypeCountsRequest",
+} as const;
+
+export const DocumentTypeSelectSchema = {
+  properties: {
+    is_formkit_element: {
+      type: "boolean",
+      const: true,
+      title: "Is Formkit Element",
+      description: "Indicates that this element is a FormKit element",
+      default: true,
+    },
+    if: {
+      anyOf: [
+        {
+          type: "string",
+          pattern: "^\\$.+",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "If",
+      description: "Conditional expression to show this element",
+    },
+    id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Id",
+      description: "Unique identifier for this element",
+    },
+    nullable: {
+      type: "boolean",
+      title: "Nullable",
+      description:
+        "Render with a sibling toggle that sets this field to null when off",
+      default: false,
+    },
+    defaultEnabled: {
+      anyOf: [
+        {
+          type: "boolean",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Defaultenabled",
+      description:
+        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
+    },
+    toggleLabel: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglelabel",
+      description:
+        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
+    },
+    toggleHelp: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglehelp",
+      description:
+        "For a nullable element, the help text shown under its toggle.",
+    },
+    formkit: {
+      type: "string",
+      const: "documentTypeSelect",
+      title: "Formkit",
+      description: "Document type select element.",
+      default: "documentTypeSelect",
+    },
+    name: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Name",
+      description: "Name of this field",
+    },
+    label: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+      ],
+      title: "Label",
+      description: "Label of this field",
+    },
+    help: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Help",
+      description: "Help text of this field",
+    },
+    value: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "integer",
+        },
+        {
+          type: "number",
+        },
+        {
+          type: "boolean",
+        },
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          additionalProperties: {
+            type: "string",
+          },
+          type: "object",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Value",
+      description: "Default value for this field",
+    },
+    required: {
+      type: "boolean",
+      title: "Required",
+      description: "Whether this field is required",
+      default: false,
+    },
+    additional_validation_rules: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Additional Validation Rules",
+      description: "Validation expression",
+    },
+    collectionsRef: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Collectionsref",
+      description:
+        "Dot path, from the form root, of the list of knowledge sources whose collections supply the options, e.g. 'knowledge_tool.sources'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. While no collection is chosen there is nothing to offer.",
+    },
+    placeholder: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Placeholder",
+      description: "Placeholder for the select",
+    },
+    options: {
+      items: {
+        additionalProperties: true,
+        type: "object",
+      },
+      type: "array",
+      title: "Options",
+      description: "Every offered type: `value` (its name) and `label`.",
+      default: [],
+    },
+    validation: {
+      type: "string",
+      title: "Validation",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["label", "validation"],
+  title: "DocumentTypeSelect",
+  description:
+    'A FormKit element for picking one document type among those ingestion classified in the collections chosen\nelsewhere on the same form.\n\nThe options come from the documents rather than from the whole type catalogue, each with how many documents of\nthe chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a\ntype are counted apart. The value is the type\'s name, as `DocumentType` stores it.\n\n`options` name every type the blueprint offers, each with its label: the counts come from the documents at\nruntime, the words from the blueprint, so the platform needs no translation of either.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            document_type=DocumentTypeSelect(\n                label=LocaleString(en="Document type"),\n                options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],\n                collections_ref="knowledge_tool.sources",\n            ),\n        )\n```',
 } as const;
 
 export const DocumentUploadRequestSchema = {
@@ -10350,6 +11001,19 @@ export const ExtractRecordsEventSchema = {
       description:
         "What each row holds, in the user's words, e.g. 'date, item, amount'.",
     },
+    record_kind: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Record Kind",
+      description:
+        "What one row stands for, e.g. 'invoice' or 'invoice line item'; none when it is left open.",
+    },
     instructions: {
       anyOf: [
         {
@@ -10915,9 +11579,14 @@ export const FolderListingDTOSchema = {
       description:
         "The title of the chat, when the folder is a conversation's own.",
     },
+    max_upload_bytes: {
+      type: "integer",
+      title: "Max Upload Bytes",
+      description: "Largest file an upload to this file space takes, in bytes.",
+    },
   },
   type: "object",
-  required: ["folder", "entries"],
+  required: ["folder", "entries", "max_upload_bytes"],
   title: "FolderListingDTO",
 } as const;
 
@@ -11190,6 +11859,12 @@ export const FullProcessInstanceDTOSchema = {
           },
           {
             $ref: "#/components/schemas/DatePicker",
+          },
+          {
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -11529,6 +12204,12 @@ export const GroupSchema = {
           },
           {
             $ref: "#/components/schemas/DatePicker",
+          },
+          {
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -11890,6 +12571,16 @@ export const HandedBackTableSchema = {
         "The sum of every numeric column over all rows, for a model only.",
       default: "",
     },
+    unit_columns: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Unit Columns",
+      description:
+        "The columns naming the currency or unit, when the rows hold several of them.",
+      default: [],
+    },
     file_count: {
       type: "integer",
       minimum: 0,
@@ -12173,6 +12864,12 @@ export const HumanInDTOSchema = {
             $ref: "#/components/schemas/DatePicker",
           },
           {
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
+          },
+          {
             $ref: "#/components/schemas/Group",
           },
           {
@@ -12329,6 +13026,12 @@ export const HumanInSpecsSchema = {
           },
           {
             $ref: "#/components/schemas/DatePicker",
+          },
+          {
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -14660,6 +15363,12 @@ export const IncidentFormDTOSchema = {
             $ref: "#/components/schemas/DatePicker",
           },
           {
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
+          },
+          {
             $ref: "#/components/schemas/Group",
           },
           {
@@ -15184,6 +15893,12 @@ export const IngestorDTOSchema = {
           },
           {
             $ref: "#/components/schemas/DatePicker",
+          },
+          {
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -17862,6 +18577,19 @@ export const LLMEventSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -18167,6 +18895,19 @@ export const LLMStopEventSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -18197,6 +18938,16 @@ export const LLMStopEventSchema = {
       title: "Structured Output",
       description:
         "The answer parsed and validated against the `response_schema` the run was started with. The answer text holds the same JSON, so clients that read text only keep working.",
+    },
+    notes: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Notes",
+      description:
+        "What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.",
+      default: [],
     },
     _event_name: {
       type: "string",
@@ -20127,6 +20878,19 @@ export const MessageSchema = {
       ],
       title: "Tool Call Id",
       description: "The ID of the tool call, if applicable.",
+    },
+    reasoning_content: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Reasoning Content",
+      description:
+        "The model's thinking behind its tool calls, sent back to it while the tool loop runs.",
     },
     contents: {
       anyOf: [
@@ -22738,6 +23502,56 @@ export const MultiSelectSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/MultiSelect",
 } as const;
 
+export const MyAccessLevelsRequestSchema = {
+  properties: {
+    permission_templates: {
+      items: {
+        type: "string",
+        maxLength: 255,
+      },
+      type: "array",
+      maxItems: 100,
+      minItems: 1,
+      title: "Permission Templates",
+      description:
+        "Permission templates to resolve, each naming concrete resources or ending in the `?*`/`?>` existence wildcards. Fill in every placeholder such as `{bucket_id}` before sending.",
+      examples: [
+        ["aihub.user.service.knowledge", "aihub.user.knowledge.my-database.?>"],
+      ],
+    },
+  },
+  type: "object",
+  required: ["permission_templates"],
+  title: "MyAccessLevelsRequest",
+  description:
+    "The permission templates one page needs resolved against the caller's own access, sent in a single call.",
+} as const;
+
+export const MyAccessLevelsResponseSchema = {
+  properties: {
+    levels: {
+      additionalProperties: {
+        $ref: "#/components/schemas/AccessMatrixLevel",
+      },
+      type: "object",
+      title: "Levels",
+      description:
+        "Access level per permission template, keyed by the template as sent, so a template sent twice is answered once. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.",
+      examples: [
+        {
+          "aihub.user.knowledge.my-database.?>": "admin",
+          "aihub.user.service.knowledge": "user",
+        },
+      ],
+    },
+  },
+  type: "object",
+  required: ["levels"],
+  title: "MyAccessLevelsResponse",
+  description:
+    "The caller's access level for each requested permission template.",
+} as const;
+
 export const MyLocaleDTOSchema = {
   properties: {
     locale: {
@@ -23042,6 +23856,129 @@ export const NotAMetaQuestionEventSchema = {
   title: "NotAMetaQuestionEvent",
   description:
     "Internal \"all-clear\" gate signal: the user's message is a normal task, not a meta\nquestion about the agent. It releases the agent's normal entry steps, which depend\non it so they cannot start until meta-question detection has cleared the message.",
+} as const;
+
+export const NoticeEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    kind: {
+      $ref: "#/components/schemas/NoticeKind",
+      description: "What the notice is about.",
+    },
+    severity: {
+      $ref: "#/components/schemas/NoticeSeverity",
+      description: "How a client styles the notice.",
+      default: "info",
+    },
+    message: {
+      type: "string",
+      title: "Message",
+      description: "One line in the run's locale saying what happened.",
+    },
+    items: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Items",
+      description:
+        "The resources concerned, by the names the user knows them by.",
+      default: [],
+    },
+    hint: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Hint",
+      description: "What the user can do about it, in the run's locale.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["kind", "message", "_event_name", "_parent_event_names"],
+  title: "NoticeEvent",
+  description:
+    "Something the user must know about how an answer came about, such as knowledge left out for lack of access.\n\nChat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the\nmodel said, and the answer then repeated it in other words.",
+} as const;
+
+export const NoticeKindSchema = {
+  type: "string",
+  enum: [
+    "anonymised",
+    "answer_cut_short",
+    "fields_not_read",
+    "no_accessible_knowledge",
+    "partly_read_documents",
+    "query_reading",
+    "skipped_knowledge",
+    "stopped_early",
+    "unreadable_files",
+    "unreadable_web_pages",
+  ],
+  title: "NoticeKind",
+  description:
+    "What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.",
+} as const;
+
+export const NoticeSeveritySchema = {
+  type: "string",
+  enum: ["info", "warning"],
+  title: "NoticeSeverity",
+  description:
+    "How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.",
 } as const;
 
 export const NotificationDTOSchema = {
@@ -24021,6 +24958,12 @@ export const ProcessClassDTOSchema = {
             $ref: "#/components/schemas/DatePicker",
           },
           {
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
+          },
+          {
             $ref: "#/components/schemas/Group",
           },
           {
@@ -24658,7 +25601,7 @@ export const RAGFailureReasonSchema = {
   ],
   title: "RAGFailureReason",
   description:
-    "Why a RAG run failed to produce a useful answer. Input refusals live on `RefusalStopEvent`.",
+    "Why a RAG run failed to produce a useful answer. Refusals because of the input or a live source's answer live\non `RefusalStopEvent`.",
 } as const;
 
 export const RAGFailureStopEventSchema = {
@@ -25830,6 +26773,16 @@ export const RecordsExtractedEventSchema = {
         "The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.",
       default: "",
     },
+    unit_columns: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Unit Columns",
+      description:
+        "The columns naming the currency or unit of the amounts, when the rows hold several of them; empty for a sample. A model is told, since the first rows it reads can all be in one currency.",
+      default: [],
+    },
     file_count: {
       type: "integer",
       minimum: 0,
@@ -25934,10 +26887,20 @@ export const RefusalReasonSchema = {
     "input_too_large",
     "out_of_scope",
     "too_many_images",
+    "invalid_configuration",
+    "access_denied",
+    "invalid_query",
+    "unknown_value",
+    "source_answer_malformed",
+    "source_unavailable",
+    "no_matches",
+    "too_many_results",
+    "selection_too_large",
+    "item_too_large",
   ],
   title: "RefusalReason",
   description:
-    "Why a conversational turn was refused before any answer was attempted.",
+    "Why a conversational turn ended without an answer: because of its input, or because of what a live source it\nreads answered. Named for the outcome, not the source, so a caller can act on it whichever blueprint it called.\nRAG's retrieval outcomes stay on `RAGFailureStopEvent`.",
 } as const;
 
 export const RefusalStopEventSchema = {
@@ -26141,6 +27104,19 @@ export const RefusalStopEventSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -26172,9 +27148,20 @@ export const RefusalStopEventSchema = {
       description:
         "The answer parsed and validated against the `response_schema` the run was started with. The answer text holds the same JSON, so clients that read text only keep working.",
     },
+    notes: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Notes",
+      description:
+        "What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.",
+      default: [],
+    },
     reason: {
       $ref: "#/components/schemas/RefusalReason",
-      description: "What about the input made the turn unanswerable.",
+      description:
+        "Why the turn has no answer: its input, or what a live source answered.",
     },
     _event_name: {
       type: "string",
@@ -26199,7 +27186,7 @@ export const RefusalStopEventSchema = {
   required: ["reason", "_event_name", "_parent_event_names"],
   title: "RefusalStopEvent",
   description:
-    "Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The\nretrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
+    "Stop event for a turn that ended without an answer because of its input or because of what a live source\nanswered, not because of what RAG retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes\nstay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
 } as const;
 
 export const RepeaterSchema = {
@@ -26444,6 +27431,12 @@ export const RepeaterSchema = {
           },
           {
             $ref: "#/components/schemas/DatePicker",
+          },
+          {
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -29740,6 +30733,12 @@ export const SourcePipelineDTOSchema = {
           },
           {
             $ref: "#/components/schemas/DatePicker",
+          },
+          {
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -34348,6 +35347,22 @@ export const UserIdentitySchema = {
         "Whether the user has the AIHubSysAdmin realm role but arrived through OpenWebUI's signed headers. Grants user access in the acting tenant instead of the sysadmin bypass.",
       default: false,
     },
+    token_scope: {
+      anyOf: [
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Token Scope",
+      description:
+        "The access rules the authenticating API token is limited to, or None when the credential is not limited. Serialized with the identity, so the agent runs a token starts, and every run they delegate to, stay within it.",
+    },
   },
   type: "object",
   required: ["id", "name", "email", "roles"],
@@ -35741,6 +36756,12 @@ export const AgentClassDTOWritableSchema = {
             $ref: "#/components/schemas/DatePickerWritable",
           },
           {
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
+          },
+          {
             $ref: "#/components/schemas/GroupWritable",
           },
           {
@@ -35986,6 +37007,12 @@ export const AgentConfigDTOWritableSchema = {
               },
               {
                 $ref: "#/components/schemas/DatePickerWritable",
+              },
+              {
+                $ref: "#/components/schemas/DocumentTypeSelectWritable",
+              },
+              {
+                $ref: "#/components/schemas/ColumnSelectWritable",
               },
               {
                 $ref: "#/components/schemas/GroupWritable",
@@ -36286,6 +37313,21 @@ export const AgentInTheLoopRequestEventWritableSchema = {
       description:
         "How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.",
     },
+    max_timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Max Timeout Seconds",
+      description:
+        "When set, everything the delegated agent shows while it works starts `timeout_seconds` anew, up to this long in total: an agent with much to do is waited for, one that hangs is not. `None` (the default) keeps `timeout_seconds` fixed.",
+    },
   },
   additionalProperties: true,
   type: "object",
@@ -36393,13 +37435,26 @@ export const AgentInTheLoopTimeoutEventWritableSchema = {
       title: "Timeout Seconds",
       description: "How long the run waited before giving up.",
     },
+    max_timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Max Timeout Seconds",
+      description:
+        "The request's maximum, when that ended the wait rather than a lack of progress.",
+    },
   },
   additionalProperties: true,
   type: "object",
   required: ["request_event_id", "timeout_seconds"],
   title: "AgentInTheLoopTimeoutEvent",
   description:
-    "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.",
+    "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.\n\nWith a `max_timeout_seconds` on the request, it showed no progress for that long, or was still working when that\nmaximum was reached.",
 } as const;
 
 export const AgentProcessStepDTOWritableSchema = {
@@ -38502,6 +39557,246 @@ export const ColorPickerWritableSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/ColorPicker",
 } as const;
 
+export const ColumnSelectWritableSchema = {
+  properties: {
+    is_formkit_element: {
+      type: "boolean",
+      const: true,
+      title: "Is Formkit Element",
+      description: "Indicates that this element is a FormKit element",
+      default: true,
+    },
+    if: {
+      anyOf: [
+        {
+          type: "string",
+          pattern: "^\\$.+",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "If",
+      description: "Conditional expression to show this element",
+    },
+    id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Id",
+      description: "Unique identifier for this element",
+    },
+    nullable: {
+      type: "boolean",
+      title: "Nullable",
+      description:
+        "Render with a sibling toggle that sets this field to null when off",
+      default: false,
+    },
+    defaultEnabled: {
+      anyOf: [
+        {
+          type: "boolean",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Defaultenabled",
+      description:
+        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
+    },
+    toggleLabel: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglelabel",
+      description:
+        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
+    },
+    toggleHelp: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglehelp",
+      description:
+        "For a nullable element, the help text shown under its toggle.",
+    },
+    formkit: {
+      type: "string",
+      const: "columnSelect",
+      title: "Formkit",
+      description: "Column select element.",
+      default: "columnSelect",
+    },
+    name: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Name",
+      description: "Name of this field",
+    },
+    label: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+      ],
+      title: "Label",
+      description: "Label of this field",
+    },
+    help: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Help",
+      description: "Help text of this field",
+    },
+    value: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "integer",
+        },
+        {
+          type: "number",
+        },
+        {
+          type: "boolean",
+        },
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          additionalProperties: {
+            type: "string",
+          },
+          type: "object",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Value",
+      description: "Default value for this field",
+    },
+    required: {
+      type: "boolean",
+      title: "Required",
+      description: "Whether this field is required",
+      default: false,
+    },
+    additional_validation_rules: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Additional Validation Rules",
+      description: "Validation expression",
+    },
+    typeRef: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Typeref",
+      description:
+        "Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.",
+    },
+    columnsByType: {
+      additionalProperties: {
+        items: {
+          anyOf: [
+            {
+              $ref: "#/components/schemas/LocaleString",
+            },
+            {
+              type: "string",
+            },
+          ],
+        },
+        type: "array",
+      },
+      type: "object",
+      title: "Columnsbytype",
+      description:
+        "The columns offered for each type, by the type's name, in table order.",
+      default: {},
+    },
+    placeholder: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Placeholder",
+      description: "Placeholder for the select",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["label"],
+  title: "ColumnSelect",
+  description:
+    'A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another\nfield of the same form, plus any the admin types in.\n\nPicking a type fills in its columns while none are picked yet or the previous type\'s are still all there, so a\ntype change never throws away columns the admin chose. The value is the list of column names in the admin\'s\nlanguage, as a table\'s header shows them.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            columns=ColumnSelect(\n                label=LocaleString(en="Columns"),\n                type_ref="instruction.document_type",\n                columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},\n            ),\n        )\n```',
+} as const;
+
 export const CompleteConversationEventWritableSchema = {
   properties: {
     event_id: {
@@ -38826,7 +40121,7 @@ export const ContextualizeConversationEventWritableSchema = {
       ],
       title: "User Query",
       description:
-        "The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.",
+        "The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.",
     },
     attached_file_names: {
       items: {
@@ -39093,6 +40388,9 @@ export const ContextualizedAgentEventWritableSchema = {
         },
         {
           $ref: "#/components/schemas/FollowUpQuestionsEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/NoticeEventWritable",
         },
         {
           $ref: "#/components/schemas/GuardEventWritable",
@@ -39970,6 +41268,236 @@ export const DisplayStatisticsWritableSchema = {
     "Statistics for a display, including its runs, intended for API response.",
 } as const;
 
+export const DocumentTypeSelectWritableSchema = {
+  properties: {
+    is_formkit_element: {
+      type: "boolean",
+      const: true,
+      title: "Is Formkit Element",
+      description: "Indicates that this element is a FormKit element",
+      default: true,
+    },
+    if: {
+      anyOf: [
+        {
+          type: "string",
+          pattern: "^\\$.+",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "If",
+      description: "Conditional expression to show this element",
+    },
+    id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Id",
+      description: "Unique identifier for this element",
+    },
+    nullable: {
+      type: "boolean",
+      title: "Nullable",
+      description:
+        "Render with a sibling toggle that sets this field to null when off",
+      default: false,
+    },
+    defaultEnabled: {
+      anyOf: [
+        {
+          type: "boolean",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Defaultenabled",
+      description:
+        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
+    },
+    toggleLabel: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglelabel",
+      description:
+        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
+    },
+    toggleHelp: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglehelp",
+      description:
+        "For a nullable element, the help text shown under its toggle.",
+    },
+    formkit: {
+      type: "string",
+      const: "documentTypeSelect",
+      title: "Formkit",
+      description: "Document type select element.",
+      default: "documentTypeSelect",
+    },
+    name: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Name",
+      description: "Name of this field",
+    },
+    label: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+      ],
+      title: "Label",
+      description: "Label of this field",
+    },
+    help: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Help",
+      description: "Help text of this field",
+    },
+    value: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "integer",
+        },
+        {
+          type: "number",
+        },
+        {
+          type: "boolean",
+        },
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          additionalProperties: {
+            type: "string",
+          },
+          type: "object",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Value",
+      description: "Default value for this field",
+    },
+    required: {
+      type: "boolean",
+      title: "Required",
+      description: "Whether this field is required",
+      default: false,
+    },
+    additional_validation_rules: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Additional Validation Rules",
+      description: "Validation expression",
+    },
+    collectionsRef: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Collectionsref",
+      description:
+        "Dot path, from the form root, of the list of knowledge sources whose collections supply the options, e.g. 'knowledge_tool.sources'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. While no collection is chosen there is nothing to offer.",
+    },
+    placeholder: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Placeholder",
+      description: "Placeholder for the select",
+    },
+    options: {
+      items: {
+        additionalProperties: true,
+        type: "object",
+      },
+      type: "array",
+      title: "Options",
+      description: "Every offered type: `value` (its name) and `label`.",
+      default: [],
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["label"],
+  title: "DocumentTypeSelect",
+  description:
+    'A FormKit element for picking one document type among those ingestion classified in the collections chosen\nelsewhere on the same form.\n\nThe options come from the documents rather than from the whole type catalogue, each with how many documents of\nthe chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a\ntype are counted apart. The value is the type\'s name, as `DocumentType` stores it.\n\n`options` name every type the blueprint offers, each with its label: the counts come from the documents at\nruntime, the words from the blueprint, so the platform needs no translation of either.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            document_type=DocumentTypeSelect(\n                label=LocaleString(en="Document type"),\n                options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],\n                collections_ref="knowledge_tool.sources",\n            ),\n        )\n```',
+} as const;
+
 export const EmbeddingEventWritableSchema = {
   properties: {
     event_id: {
@@ -40164,6 +41692,19 @@ export const ExtractRecordsEventWritableSchema = {
       title: "Fields",
       description:
         "What each row holds, in the user's words, e.g. 'date, item, amount'.",
+    },
+    record_kind: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Record Kind",
+      description:
+        "What one row stands for, e.g. 'invoice' or 'invoice line item'; none when it is left open.",
     },
     instructions: {
       anyOf: [
@@ -40692,6 +42233,12 @@ export const FullProcessInstanceDTOWritableSchema = {
             $ref: "#/components/schemas/DatePickerWritable",
           },
           {
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
+          },
+          {
             $ref: "#/components/schemas/GroupWritable",
           },
           {
@@ -40959,6 +42506,12 @@ export const GroupWritableSchema = {
           },
           {
             $ref: "#/components/schemas/DatePickerWritable",
+          },
+          {
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -41272,6 +42825,12 @@ export const HumanInDTOWritableSchema = {
             $ref: "#/components/schemas/DatePickerWritable",
           },
           {
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
+          },
+          {
             $ref: "#/components/schemas/GroupWritable",
           },
           {
@@ -41428,6 +42987,12 @@ export const HumanInSpecsWritableSchema = {
           },
           {
             $ref: "#/components/schemas/DatePickerWritable",
+          },
+          {
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -42730,6 +44295,12 @@ export const IncidentFormDTOWritableSchema = {
             $ref: "#/components/schemas/DatePickerWritable",
           },
           {
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
+          },
+          {
             $ref: "#/components/schemas/GroupWritable",
           },
           {
@@ -43246,6 +44817,12 @@ export const IngestorDTOWritableSchema = {
           },
           {
             $ref: "#/components/schemas/DatePickerWritable",
+          },
+          {
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -45655,6 +47232,19 @@ export const LLMEventWritableSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -45879,6 +47469,19 @@ export const LLMStopEventWritableSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -45909,6 +47512,16 @@ export const LLMStopEventWritableSchema = {
       title: "Structured Output",
       description:
         "The answer parsed and validated against the `response_schema` the run was started with. The answer text holds the same JSON, so clients that read text only keep working.",
+    },
+    notes: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Notes",
+      description:
+        "What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.",
+      default: [],
     },
   },
   additionalProperties: true,
@@ -47036,6 +48649,19 @@ export const MessageWritableSchema = {
       ],
       title: "Tool Call Id",
       description: "The ID of the tool call, if applicable.",
+    },
+    reasoning_content: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Reasoning Content",
+      description:
+        "The model's thinking behind its tool calls, sent back to it while the tool loop runs.",
     },
     contents: {
       anyOf: [
@@ -48506,6 +50132,85 @@ export const NotAMetaQuestionEventWritableSchema = {
     "Internal \"all-clear\" gate signal: the user's message is a normal task, not a meta\nquestion about the agent. It releases the agent's normal entry steps, which depend\non it so they cannot start until meta-question detection has cleared the message.",
 } as const;
 
+export const NoticeEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    kind: {
+      $ref: "#/components/schemas/NoticeKind",
+      description: "What the notice is about.",
+    },
+    severity: {
+      $ref: "#/components/schemas/NoticeSeverity",
+      description: "How a client styles the notice.",
+      default: "info",
+    },
+    message: {
+      type: "string",
+      title: "Message",
+      description: "One line in the run's locale saying what happened.",
+    },
+    items: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Items",
+      description:
+        "The resources concerned, by the names the user knows them by.",
+      default: [],
+    },
+    hint: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Hint",
+      description: "What the user can do about it, in the run's locale.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["kind", "message"],
+  title: "NoticeEvent",
+  description:
+    "Something the user must know about how an answer came about, such as knowledge left out for lack of access.\n\nChat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the\nmodel said, and the answer then repeated it in other words.",
+} as const;
+
 export const OpenChatHitlResponseWritableSchema = {
   properties: {
     has_open_chat_hitl: {
@@ -48966,6 +50671,12 @@ export const ProcessClassDTOWritableSchema = {
           },
           {
             $ref: "#/components/schemas/DatePickerWritable",
+          },
+          {
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -50295,6 +52006,16 @@ export const RecordsExtractedEventWritableSchema = {
         "The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.",
       default: "",
     },
+    unit_columns: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Unit Columns",
+      description:
+        "The columns naming the currency or unit of the amounts, when the rows hold several of them; empty for a sample. A model is told, since the first rows it reads can all be in one currency.",
+      default: [],
+    },
     file_count: {
       type: "integer",
       minimum: 0,
@@ -50575,6 +52296,19 @@ export const RefusalStopEventWritableSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -50606,9 +52340,20 @@ export const RefusalStopEventWritableSchema = {
       description:
         "The answer parsed and validated against the `response_schema` the run was started with. The answer text holds the same JSON, so clients that read text only keep working.",
     },
+    notes: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Notes",
+      description:
+        "What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.",
+      default: [],
+    },
     reason: {
       $ref: "#/components/schemas/RefusalReason",
-      description: "What about the input made the turn unanswerable.",
+      description:
+        "Why the turn has no answer: its input, or what a live source answered.",
     },
   },
   additionalProperties: true,
@@ -50616,7 +52361,7 @@ export const RefusalStopEventWritableSchema = {
   required: ["reason"],
   title: "RefusalStopEvent",
   description:
-    "Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The\nretrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
+    "Stop event for a turn that ended without an answer because of its input or because of what a live source\nanswered, not because of what RAG retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes\nstay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
 } as const;
 
 export const RepeaterWritableSchema = {
@@ -50861,6 +52606,12 @@ export const RepeaterWritableSchema = {
           },
           {
             $ref: "#/components/schemas/DatePickerWritable",
+          },
+          {
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -53145,6 +54896,12 @@ export const SourcePipelineDTOWritableSchema = {
           },
           {
             $ref: "#/components/schemas/DatePickerWritable",
+          },
+          {
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",

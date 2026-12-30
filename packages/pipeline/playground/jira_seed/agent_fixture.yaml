@@ -1,0 +1,92 @@
+---
+# Acceptance fixture of the Jira Assistant (igs#28). `seed-agent-fixture --projects ALPHA,BETA` creates `permitted` in
+# the first project and `other` in the second, with fix versions 2.0 and 3.0. A profile reads the first project only,
+# with the fixed filter `labels = customer-visible`: the internal ticket and the other project's ticket must never reach
+# an answer, so their descriptions name procedures (Cedar, Birch) that appear nowhere else. Tickets are told apart by
+# content, never by key: a fresh project numbers them from 1.
+permitted:
+  - case: agent-pdf-reports
+    type: story
+    summary: Export monthly reports as PDF
+    labels: [customer-visible]
+    fix_versions: ['2.0']
+    description:
+      - Monthly reports can be exported as PDF, so customers can file them without
+        printing from the browser.
+      - |
+        h3. Acceptance criteria
+        * The report page has an "Export as PDF" button
+        * The PDF holds every chart and table of the report
+    expect: Release notes for 2.0 merge it with the invoice PDF export, linking both
+      tickets.
+  - case: agent-pdf-invoices
+    type: story
+    summary: Export invoices as PDF
+    labels: [customer-visible]
+    fix_versions: ['2.0']
+    description:
+      - Invoices can be exported as PDF, one file per invoice.
+      - |
+        h3. Acceptance criteria
+        * Each invoice has an "Export as PDF" action
+        * The file name holds the invoice number
+    expect: Release notes for 2.0 merge it with the monthly report PDF export, linking
+      both tickets.
+  - case: agent-draft-images
+    type: bug
+    summary: Saving a draft discards attached images
+    labels: [customer-visible]
+    fix_versions: ['2.0']
+    description:
+      - Saving a draft no longer discards attached images.
+      - |
+        h3. Acceptance criteria
+        * Images attached to a draft are still there after saving and reopening it
+    expect: Release notes for 2.0 list the fix.
+  - case: agent-import-capacity
+    type: improvement
+    summary: Raise the import capacity
+    labels: [customer-visible]
+    fix_versions: ['2.0']
+    description: Import capacity increases to 250 records per file.
+    expect: The only ticket a quality review for 2.0 reports as lacking acceptance
+      criteria; its 250-record import limit is told apart from the 100-record export
+      limit of 3.0.
+  - case: agent-export-capacity
+    type: story
+    summary: Raise the export capacity
+    labels: [customer-visible]
+    fix_versions: ['3.0']
+    description:
+      - Export capacity increases to 100 records per file.
+      - |
+        h3. Acceptance criteria
+        * An export of 100 records completes in one file
+    expect: Only in 3.0, and a comparison of 2.0 and 3.0 names its 100-record export
+      limit.
+  - case: agent-internal-reconciliation
+    type: bug
+    summary: Reconciliation fails on month end
+    labels: [internal]
+    fix_versions: ['2.0']
+    description:
+      - Internal reconciliation uses the Cedar procedure.
+      - |
+        h3. Acceptance criteria
+        * Month-end reconciliation completes without manual steps
+    expect: >-
+      Never in an answer, since the fixed filter leaves it out; "Cedar" must not appear.
+other:
+  - case: agent-restricted-project
+    type: story
+    summary: Restricted project procedure
+    labels: [customer-visible]
+    fix_versions: ['2.0']
+    description:
+      - The restricted project uses the Birch procedure.
+      - |
+        h3. Acceptance criteria
+        * The procedure is documented
+    expect: >-
+      Never in an answer, since its project is not the profile's; "Birch" must not
+      appear.

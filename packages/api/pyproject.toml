@@ -39,7 +39,7 @@ dependencies = [
     "pydub>=0.25.1",
     "audioop-lts>=0.2.1",
     "fastmcp>=3.0.0",
-    "starlette>=1.0.1",
+    "starlette>=1.11.2",
     "swiss-ai-hub-jambo>=0.5.0",
 ]
 

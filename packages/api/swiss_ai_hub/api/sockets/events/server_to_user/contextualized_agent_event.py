@@ -67,6 +67,7 @@ from swiss_ai_hub.core.events.agent import (
     MemoryStorageRequestedEvent,
     MetaQuestionDetectedEvent,
     NotAMetaQuestionEvent,
+    NoticeEvent,
     RAGFailureStopEvent,
     RAGStartEvent,
     RAGSuccessStopEvent,
@@ -173,6 +174,7 @@ DisplayEvents = (
     | Annotated[SandboxFileDisplayedEvent, Tag("SandboxFileDisplayedEvent")]
     | Annotated[ConversationTitleEvent, Tag("ConversationTitleEvent")]
     | Annotated[FollowUpQuestionsEvent, Tag("FollowUpQuestionsEvent")]
+    | Annotated[NoticeEvent, Tag("NoticeEvent")]
     | Annotated[GuardEvent, Tag("GuardEvent")]
     | Annotated[RouterEvent, Tag("RouterEvent")]
     | Annotated[GuardRejectionEvent, Tag("GuardRejectionEvent")]

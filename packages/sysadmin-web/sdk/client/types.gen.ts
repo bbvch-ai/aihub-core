@@ -338,6 +338,185 @@ export type AccessPresetDto = {
 };
 
 /**
+ * AccessRulesExportResponse
+ *
+ * A tenant's access rules file, returned as data so the browser saves it under the suggested name.
+ */
+export type AccessRulesExportResponse = {
+  /**
+   * File Name
+   *
+   * The suggested file name.
+   */
+  file_name: string;
+  /**
+   * Content
+   *
+   * The YAML text of the file.
+   */
+  content: string;
+};
+
+/**
+ * AccessRulesImportPreview
+ *
+ * An access rules file compared with a tenant, computed without writing anything.
+ *
+ * Ordered for the dialog: the tenant-level rules first, then new roles, roles that differ, roles that match the
+ * file, and the tenant's roles the file does not name.
+ */
+export type AccessRulesImportPreview = {
+  /**
+   * Source Tenant Name
+   *
+   * The tenant the file was exported from; None when the file does not say.
+   */
+  source_tenant_name?: string | null;
+  /**
+   * Records
+   *
+   * The tenant-level rules and every role.
+   */
+  records?: Array<AccessRulesRecord>;
+  /**
+   * Fingerprint
+   *
+   * Identifies the stored rules and roles this preview was computed from.
+   */
+  fingerprint?: string;
+};
+
+/**
+ * AccessRulesImportRequest
+ *
+ * An access rules file to import, with the rules the admin picked from its preview.
+ *
+ * Only what is picked is written: a record left out stays as it is, and a new role left out is not created.
+ */
+export type AccessRulesImportRequest = {
+  /**
+   * Content
+   *
+   * The text of an exported access rules file.
+   */
+  content: string;
+  /**
+   * The picked changes to the tenant-level rules.
+   */
+  tenant_rules?: AccessRulesRecordChanges | null;
+  /**
+   * Roles
+   *
+   * The picked changes by role name. Naming a new role creates it with the picked rules.
+   */
+  roles?: {
+    [key: string]: AccessRulesRecordChanges;
+  };
+  /**
+   * Preview Fingerprint
+   *
+   * The fingerprint of the preview the picks were made on; a changed tenant is rejected.
+   */
+  preview_fingerprint?: string | null;
+};
+
+/**
+ * AccessRulesPreviewRequest
+ *
+ * An access rules file to compare with a tenant.
+ */
+export type AccessRulesPreviewRequest = {
+  /**
+   * Content
+   *
+   * The text of an exported access rules file.
+   */
+  content: string;
+};
+
+/**
+ * AccessRulesRecord
+ *
+ * The tenant-level rules or one role, compared rule by rule between the file and the tenant.
+ */
+export type AccessRulesRecord = {
+  /**
+   * Name
+   *
+   * The role name; None for the tenant-level rules.
+   */
+  name: string | null;
+  /**
+   * How the file's record compares with the tenant.
+   */
+  status: AccessRulesRecordStatus;
+  /**
+   * Rules To Add
+   *
+   * Rules only the file has; an import may add them.
+   */
+  rules_to_add?: Array<string>;
+  /**
+   * Rules To Remove
+   *
+   * Rules only the tenant has; an import may remove them.
+   */
+  rules_to_remove?: Array<string>;
+  /**
+   * Unchanged Rules
+   *
+   * The tenant's rules no import of this file changes.
+   */
+  unchanged_rules?: Array<string>;
+  /**
+   * Own Assistant Rules
+   *
+   * Rules for the tenant's own default assistant, which an import always keeps.
+   */
+  own_assistant_rules?: Array<string>;
+};
+
+/**
+ * AccessRulesRecordChanges
+ *
+ * The rules an admin picked to add to and remove from the tenant-level rules or one role.
+ */
+export type AccessRulesRecordChanges = {
+  /**
+   * Add
+   *
+   * Rules to add, out of the record's rules_to_add.
+   */
+  add?: Array<string>;
+  /**
+   * Remove
+   *
+   * Rules to remove, out of the record's rules_to_remove.
+   */
+  remove?: Array<string>;
+};
+
+/**
+ * AccessRulesRecordStatus
+ *
+ * How the tenant-level rules or a role compare between the file and the tenant.
+ */
+export const AccessRulesRecordStatus = {
+  NEW: "new",
+  DIFFERS: "differs",
+  SAME: "same",
+  NOT_IN_FILE: "not_in_file",
+} as const;
+
+/**
+ * AccessRulesRecordStatus
+ *
+ * How the tenant-level rules or a role compare between the file and the tenant.
+ */
+export type AccessRulesRecordStatus =
+  (typeof AccessRulesRecordStatus)[keyof typeof AccessRulesRecordStatus];
+
+/**
  * AgentHealthChecks
  *
  * Health check results for Agent service dependencies.
@@ -2252,6 +2431,102 @@ export type ProvisionTenantResponses = {
 
 export type ProvisionTenantResponse =
   ProvisionTenantResponses[keyof ProvisionTenantResponses];
+
+export type ExportAccessRulesData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/access-rules/export";
+};
+
+export type ExportAccessRulesErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ExportAccessRulesError =
+  ExportAccessRulesErrors[keyof ExportAccessRulesErrors];
+
+export type ExportAccessRulesResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccessRulesExportResponse;
+};
+
+export type ExportAccessRulesResponse =
+  ExportAccessRulesResponses[keyof ExportAccessRulesResponses];
+
+export type PreviewAccessRulesImportData = {
+  body: AccessRulesPreviewRequest;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/access-rules/preview";
+};
+
+export type PreviewAccessRulesImportErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type PreviewAccessRulesImportError =
+  PreviewAccessRulesImportErrors[keyof PreviewAccessRulesImportErrors];
+
+export type PreviewAccessRulesImportResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccessRulesImportPreview;
+};
+
+export type PreviewAccessRulesImportResponse =
+  PreviewAccessRulesImportResponses[keyof PreviewAccessRulesImportResponses];
+
+export type ImportAccessRulesData = {
+  body: AccessRulesImportRequest;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/access-rules/import";
+};
+
+export type ImportAccessRulesErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ImportAccessRulesError =
+  ImportAccessRulesErrors[keyof ImportAccessRulesErrors];
+
+export type ImportAccessRulesResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccessRulesImportPreview;
+};
+
+export type ImportAccessRulesResponse =
+  ImportAccessRulesResponses[keyof ImportAccessRulesResponses];
 
 export type GetTenantBrandingData = {
   body?: never;

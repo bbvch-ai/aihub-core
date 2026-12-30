@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.aitl.agent_delegation import AgentDelegation
+    from swiss_ai_hub.core.events.agent.aitl.agent_delegation_deadline import AgentDelegationDeadline
     from swiss_ai_hub.core.events.agent.aitl.agent_in_the_loop import AgentInTheLoop
     from swiss_ai_hub.core.events.agent.aitl.exception.agent_in_the_loop_exception_event import (
         AgentInTheLoopExceptionEvent,
@@ -66,6 +67,9 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.display.conversation_title_event import ConversationTitleEvent
     from swiss_ai_hub.core.events.agent.display.display_event import DisplayEvent
     from swiss_ai_hub.core.events.agent.display.follow_up_questions_event import FollowUpQuestionsEvent
+    from swiss_ai_hub.core.events.agent.display.notice_event import NoticeEvent
+    from swiss_ai_hub.core.events.agent.display.notice_kind import NoticeKind
+    from swiss_ai_hub.core.events.agent.display.notice_severity import NoticeSeverity
     from swiss_ai_hub.core.events.agent.display.thought_event import ThoughtEvent
     from swiss_ai_hub.core.events.agent.guard.agent_suitability_accept_event import AgentSuitabilityAcceptEvent
     from swiss_ai_hub.core.events.agent.guard.agent_suitability_reject_event import AgentSuitabilityRejectEvent
@@ -215,6 +219,7 @@ if TYPE_CHECKING:
 __all__ = [
     "DelegatedProgressEvent",
     "AgentDelegation",
+    "AgentDelegationDeadline",
     "AgentInTheLoopTimeoutEvent",
     "BotInTheLoopTimeoutEvent",
     "HumanInTheLoopChatTimeoutEvent",
@@ -303,6 +308,9 @@ __all__ = [
     "Message",
     "MetaQuestionDetectedEvent",
     "NotAMetaQuestionEvent",
+    "NoticeEvent",
+    "NoticeKind",
+    "NoticeSeverity",
     "RAGFailureReason",
     "RefusalReason",
     "RefusalStopEvent",
@@ -377,6 +385,7 @@ __all__ = [
 _LAZY_IMPORTS: dict[str, str] = {
     "DelegatedProgressEvent": "swiss_ai_hub.core.events.agent.aitl.progress.delegated_progress_event",
     "AgentDelegation": "swiss_ai_hub.core.events.agent.aitl.agent_delegation",
+    "AgentDelegationDeadline": "swiss_ai_hub.core.events.agent.aitl.agent_delegation_deadline",
     "AgentInTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.aitl.timeout.agent_in_the_loop_timeout_event",
     "BotInTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.bitl.timeout.bot_in_the_loop_timeout_event",
     "HumanInTheLoopChatTimeoutEvent": "swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_chat_timeout_event",
@@ -430,6 +439,9 @@ _LAZY_IMPORTS: dict[str, str] = {
     "FewShotAcceptEvent": "swiss_ai_hub.core.events.agent.guard.few_shot_accept_event",
     "FewShotRejectEvent": "swiss_ai_hub.core.events.agent.guard.few_shot_reject_event",
     "FollowUpQuestionsEvent": "swiss_ai_hub.core.events.agent.display.follow_up_questions_event",
+    "NoticeEvent": "swiss_ai_hub.core.events.agent.display.notice_event",
+    "NoticeKind": "swiss_ai_hub.core.events.agent.display.notice_kind",
+    "NoticeSeverity": "swiss_ai_hub.core.events.agent.display.notice_severity",
     "GuardAcceptEvent": "swiss_ai_hub.core.events.agent.guard.guard_accept_event",
     "GuardEvent": "swiss_ai_hub.core.events.agent.semantic.guard.guard_event",
     "GuardRejectionEvent": "swiss_ai_hub.core.events.agent.guard.guard_rejection_event",

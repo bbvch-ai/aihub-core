@@ -17,6 +17,7 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extracted_event import DocumentExtractedEvent
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_column_sums import ExtractionColumnSums
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_row_order import ExtractionRowOrder
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_run import ExtractionRun
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
 
@@ -77,6 +78,7 @@ class ExtractionTable:
             for row in document_rows
         ]
         empty = ExtractionTable._empty_columns(found)
+        found = ExtractionTable._sorted(run, found, empty, t)
         table, shown = ExtractionTable.preview(*ExtractionTable._without(columns, found, empty))
         failed = [result for result in ordered if result.failure_reason is not None]
         skipped = [result for result in ordered if result.skipped_reason is not None]
@@ -87,6 +89,8 @@ class ExtractionTable:
             if found
             else None
         )
+        # For the model only: a sample's sums cover five documents, and none answers for the selection.
+        sums, units = ([], []) if run.sample else ExtractionColumnSums.of(columns, found)
         return RecordsExtractedEvent(
             extraction_id=run.extraction_id,
             columns=columns,
@@ -102,7 +106,8 @@ class ExtractionTable:
                 [columns[index] for index in sorted(empty)],
                 t,
             ),
-            sums=ExtractionTable._sums_line(run, ExtractionColumnSums.of(columns, found), len(found), unsure, t),
+            sums=ExtractionTable._sums_line(sums, units, len(found), unsure, t),
+            unit_columns=units,
             file_count=len(ordered),
             failed_count=len(failed),
             skipped_count=len(skipped),
@@ -137,6 +142,17 @@ class ExtractionTable:
             for index in range(len(rows[0]))
             if all(row[index] is None or str(row[index]).strip() == "" for row in rows)
         }
+
+    @staticmethod
+    def _sorted(
+        run: ExtractionRun, rows: list[list[RecordValue]], empty: set[int], t: LocaleHandler
+    ) -> list[list[RecordValue]]:
+        """The rows by their first data column with a value. The columns naming the source come first in the table but
+        do not decide, as sorting by path spreads equal values over the table; rows that tie stay in source order."""
+        first_field = len(ExtractionTable._source_columns(run, t))
+        fields = range(first_field, first_field + len(run.field_names))
+        first = next((index for index in fields if index not in empty), None)
+        return rows if first is None else ExtractionRowOrder.by_column(rows, first)
 
     @staticmethod
     def _without(
@@ -187,10 +203,16 @@ class ExtractionTable:
         return ExtractedTableMarkup.wrap("\n".join([*header, *lines]), len(lines)), len(lines)
 
     @staticmethod
-    def _columns(run: ExtractionRun, t: LocaleHandler, with_match: bool) -> list[str]:
+    def _source_columns(run: ExtractionRun, t: LocaleHandler) -> list[str]:
+        """The columns naming each row's document, before the fields; `_values` fills them in the same order."""
         source = [t("agent.record_extraction.table.path"), t("agent.record_extraction.table.filename")]
         if run.show_collection:
             source.insert(0, t("agent.record_extraction.table.collection"))
+        return source
+
+    @staticmethod
+    def _columns(run: ExtractionRun, t: LocaleHandler, with_match: bool) -> list[str]:
+        source = ExtractionTable._source_columns(run, t)
         match = [t("agent.record_extraction.table.match")] if with_match else []
         taken = {TableAggregation.folded(column) for column in [*source, *match]}
         fields = [ExtractionTable._apart(name.replace("_", " ").capitalize(), taken) for name in run.field_names]
@@ -289,14 +311,16 @@ class ExtractionTable:
         return ExtractionTable.capped("\n\n".join(lines))
 
     @staticmethod
-    def _sums_line(run: ExtractionRun, sums: list[tuple[str, str]], rows: int, unsure: int, t: LocaleHandler) -> str:
-        """For the model only: a sample's sums cover five documents, and none answers for the selection."""
-        if run.sample or not sums:
+    def _sums_line(sums: list[tuple[str, str]], units: list[str], rows: int, unsure: int, t: LocaleHandler) -> str:
+        if not sums:
             return ""
         written = " · ".join(f"{column} {total}" for column, total in sums)
-        if unsure:
-            return t(f"{SUMMARY_KEY}.sums_with_unsure", sums=written, rows=rows, unsure=unsure)
-        return t(f"{SUMMARY_KEY}.sums", sums=written, rows=rows)
+        line = (
+            t(f"{SUMMARY_KEY}.sums_with_unsure", sums=written, rows=rows, unsure=unsure)
+            if unsure
+            else t(f"{SUMMARY_KEY}.sums", sums=written, rows=rows)
+        )
+        return f"{line} {t(f'{SUMMARY_KEY}.sums_per_unit', units=', '.join(units))}" if units else line
 
     @staticmethod
     def _document_lines(run: ExtractionRun, results: list[DocumentExtractedEvent], t: LocaleHandler) -> list[str]:

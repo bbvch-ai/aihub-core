@@ -79,7 +79,7 @@ def build() -> UniversalAgentConfig:
         task_llm=LLMConfig(model_name="text-generation/gemma-4-31B-it"),
         knowledge_tool=KnowledgeToolConfig(every_readable_collection=True),
         knowledge_documents=KnowledgeDocumentConfig(enabled=True),
-        record_extraction=RecordExtractionConfig(extraction_model_name="text-generation/gemma-4-31B-it"),
+        record_extraction=RecordExtractionConfig(extraction_model_name="text-generation/Kimi-K2.6"),
         user_memory=UserMemoryConfig(memory_llm="text-generation/gemma-4-31B-it"),
         org_memory=None,
         tool_loop=ToolLoopConfig(

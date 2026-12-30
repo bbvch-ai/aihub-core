@@ -26,3 +26,10 @@ model_limits:
     structured_output: structured output
     reasoning: reasoning
     hosting_location: hosting location
+access_refused:
+  assistant: "You do not have access to this assistant."
+  model: "You do not have access to this model."
+  hint: "Ask an administrator for access."
+  config_hint: "Choose resources you have access to, or ask an administrator for access."
+  knowledge_collection: "%{database} › %{collection}"
+  whole_knowledge_database: "%{name} (every collection)"

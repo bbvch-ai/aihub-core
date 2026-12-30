@@ -43,6 +43,13 @@ class RecordsExtractedEvent(ControlAndDisplayEvent):
             "from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person."
         ),
     ] = ""
+    unit_columns: Annotated[
+        list[str],
+        Field(
+            description="The columns naming the currency or unit of the amounts, when the rows hold several of them; "
+            "empty for a sample. A model is told, since the first rows it reads can all be in one currency."
+        ),
+    ] = []
     file_count: Annotated[int, Field(description="Documents extracted from.", ge=0)] = 0
     failed_count: Annotated[int, Field(description="Documents that could not be extracted.", ge=0)] = 0
     skipped_count: Annotated[

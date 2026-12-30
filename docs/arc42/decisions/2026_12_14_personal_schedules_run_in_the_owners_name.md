@@ -90,6 +90,9 @@ history of PR #2739:
   and the warning go.
 - **Ticket.** #2656's acceptance criterion "the run acts only within the chosen scope" is met only by this.
 
+#2653 carries a scope into runs and keeps a scoped API token's scope on the schedules it saves (ADR
+`2026_12_15_token_scope_travels_into_agent_runs`). The scope chosen per schedule is #2779.
+
 ### 6. Who may do what
 
 | Who                         | Personal schedules                         | System schedules                          |

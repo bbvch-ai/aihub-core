@@ -215,3 +215,19 @@ convention for no measured gain.
   `t=Mock(locale="en")`, which reached the message list as an unserializable `Mock` once `chat_completion` began
   resolving a translation through `t`. The test now uses a real `LocaleHandler`; making the production code tolerate a
   non-resolving `t` was rejected as defensive.
+
+## Addendum (2026-12-22): the locale now follows OpenWebUI
+
+The sections above say that the locale always resolves to `de` on this path. That no longer holds for chats: a global
+OpenWebUI filter, `aihub_language_filter.py`, writes the language chosen in OpenWebUI, followed by the browser's
+languages, into the request body as `locale`, and `ChatCompletionRequest.localized` applies it. The identity prompt and
+the API's own texts are therefore in the user's language, and the fr/it translations are reachable.
+
+- **Why the body:** OpenWebUI's OpenAI connection forwards no language header, and its custom headers offer no
+  placeholder for the language.
+- **Only our models get the field:** the filter looks for the provisioner's `aihub_managed` marker, on the model itself
+  or on the one a workspace model wraps. A connection to another provider never receives it, and the API does not
+  forward it to LiteLLM.
+- **Still German:** requests that skip OpenWebUI's filters and name no language, such as its background tasks.
+- **Token cost:** the figures above still apply. An English prompt was cheaper for English conversations and dearer for
+  German ones.

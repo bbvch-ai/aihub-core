@@ -125,7 +125,7 @@ Services, die ausgehenden Internetzugriff, aber keinen eingehenden Zugriff benö
   synchronisiert)
 - **structured_pipeline**: Die Structured-Source-Pipeline (ruft APIs von Geschäftsanwendungen wie Jira auf)
 - **imap_agent**, **email_classification_agent**: Lesen E-Mails auf externen IMAP-Servern und legen sie ab
-- **release_notes_agent**: Liest die Tickets einer Fix-Version aus Jira Cloud oder einem On-Premise-Jira-Data-Center
+- **jira_agent**: Liest die Tickets seiner Jira-Projekte aus Jira Cloud oder einem On-Premise-Jira-Data-Center
 - **otel-collector**: Exportiert Telemetrie an externe Backends
 
 Dieses Netzwerk hat die ICC (Inter-Container Communication) deaktiviert, was die laterale Bewegung zwischen Containern

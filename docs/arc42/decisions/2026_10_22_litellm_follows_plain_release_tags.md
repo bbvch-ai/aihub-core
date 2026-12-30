@@ -56,3 +56,12 @@ embedding caching, per-user keys and spend logs, and the model info fields the H
 - `2026_10_21_presidio_streaming_guardrail_for_pii_anonymisation.md` (guardrail interface the upgrade must keep)
 - `2026_08_06_per_user_litellm_key_as_cost_attribution_carrier.md` (tags, amended for this version)
 - `2026_09_23_litellm_config_variants_selected_per_deployment.md` (config variants)
+
+## Amendment 2026-12-21: v1.108.33 on the 1.108 LTS line
+
+The gateway moves from `v1.106.4` to `v1.108.33`, LiteLLM's long-term support release, not to the newest patch release
+of the newest line (1.114). No 1.106.x release fixes GHSA-pr9m-xfj5-j534, GHSA-6g5v-v6mm-qqfv or GHSA-mr5r-2ffj-28wp,
+and 1.108 is the smallest step that does: nine migrations that only add tables and columns and leave the spend log
+alone, one index LiteLLM builds in the background after startup, the same image entrypoint, and a rollback to `v1.106.4`
+rehearsed on a copy of the dev database. Which line the gateway follows, and how long a release waits before it is
+adopted, is revised in aihub-core-private#506.

@@ -21,6 +21,7 @@ from swiss_ai_hub.api.routes.agent.agent_controller import AgentController
 from swiss_ai_hub.api.routes.openai.openai_error_handler import OpenaiErrorHandler
 from swiss_ai_hub.api.routes.parsing.parsing_controller import ParsingController
 from swiss_ai_hub.api.routes.process.process_controller import ProcessController
+from swiss_ai_hub.api.routes.user_knowledge.user_knowledge_controller import UserKnowledgeController
 from swiss_ai_hub.api.runners.lifetime.lifetime_manager import lifetime_manager
 
 logger = logging.getLogger(__name__)
@@ -137,10 +138,12 @@ class ApiRunner(Runner):
         app.openapi = custom_openapi  # type: ignore[method-assign]
 
         # Added first so it runs innermost: CORS still wraps its 413, which a browser could not read otherwise.
+        limits = ApiRequestLimitSettings()
         app.add_middleware(
             BodySizeLimitMiddleware,
-            max_bytes=ApiRequestLimitSettings().MAX_BODY_BYTES,
+            max_bytes=limits.MAX_BODY_BYTES,
             exempt_path_suffixes=(ParsingController.STREAMED_UPLOAD_PATH,),
+            form_upload_limits={UserKnowledgeController.UPLOAD_PATH: limits.my_files_max_upload_bytes},
         )
 
         origins = self.origins or ["http://localhost:8080"]

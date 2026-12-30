@@ -5,6 +5,7 @@ from typing import ClassVar
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from pydantic import ValidationError
 from swiss_ai_hub.core.auth import AccessChecker, UserIdentity
+from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
     KnowledgeReference,
     KnowledgeSearchedEvent,
@@ -35,7 +36,9 @@ from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_fields import Know
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_scope import KnowledgeToolScope
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
+from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
+from swiss_ai_hub.agent.rag.inaccessible_knowledge import InaccessibleKnowledge
 from swiss_ai_hub.agent.workflow.decorators.precondition import precondition
 from swiss_ai_hub.agent.workflow.decorators.step import step
 
@@ -119,10 +122,14 @@ class Knowledge(Capability):
         request: SearchKnowledgeEvent,
         knowledge: KnowledgeFields,
         t: LocaleHandler,
+        displayer: EventDisplayer,
+        run_context: RunContext,
         user: UserIdentity | None = None,
         access: AccessChecker | None = None,
     ) -> KnowledgeSearchedEvent:
-        """Search the referenced collections the user may read, and answer with the best of it as one block."""
+        """Search the referenced collections the user may read, and answer with the best of it as one block. The
+        user is shown the collections left out for lack of access as a notice, once per run however often a model
+        searches; the block tells the model."""
         if not request.references:
             return KnowledgeSearchedEvent(tool_call_id=request.tool_call_id)
         searchable, missing, refused = await asyncio.to_thread(
@@ -135,6 +142,7 @@ class Knowledge(Capability):
                 [KnowledgeCollectionLabel.of_reference(reference, t.locale) for reference in refused],
             )
         )
+        await InaccessibleKnowledge.note_labels(refused_labels, displayer, t, run_context)
         return KnowledgeSearchedEvent(
             block=Knowledge._block(found, missing_labels, refused_labels, t, request.cite_sources),
             grounding_nodes=found,
@@ -164,16 +172,20 @@ class Knowledge(Capability):
             return ToolResultEvent(
                 tool_call_id=call.tool_call_id, name=call.name, content=f"Invalid arguments: {error}", is_error=True
             )
-        offered = await asyncio.to_thread(
-            KnowledgeToolScope.collections, tool.knowledge_tool, request.knowledge_references, access
+        offered, refused = await asyncio.to_thread(
+            lambda: (
+                KnowledgeToolScope.collections(tool.knowledge_tool, request.knowledge_references, access),
+                KnowledgeToolScope.refused(tool.knowledge_tool, access),
+            )
         )
-        chosen = [
-            reference
-            for reference in offered
-            if not arguments.collections or f"{reference.database}/{reference.namespace}" in arguments.collections
-        ]
+        named = set(arguments.collections or [])
+        chosen = [reference for reference in offered if Knowledge._key(reference) in named]
+        named_refused = [reference for reference in refused if Knowledge._key(reference) in named]
         return SearchKnowledgeEvent(
-            references=chosen or offered,
+            # The unreadable collections the search would have covered ride along so the search names them as
+            # refused, and the answer says what it could not look at instead of reading as complete. A search the
+            # model narrowed covers only what it named, so only those are named as refused.
+            references=[*(chosen or offered), *(named_refused if chosen else refused)],
             query=arguments.query,
             cite_sources=call.cite_sources,
             tool_call_id=call.tool_call_id,
@@ -224,6 +236,11 @@ class Knowledge(Capability):
         except Exception:
             logger.exception("[knowledge] Could not rerank the referenced collections, keeping retrieval order")
             return sorted(nodes, key=lambda node: node.score or 0.0, reverse=True)[: config.reranking_model.top_n]
+
+    @staticmethod
+    def _key(reference: KnowledgeReference) -> str:
+        """How the search tool's `collections` argument names a collection."""
+        return f"{reference.database}/{reference.namespace}"
 
     @staticmethod
     def _block(

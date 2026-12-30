@@ -20,6 +20,7 @@ from swiss_ai_hub.core.events.agent.control.exception.exception_event import Exc
 from swiss_ai_hub.core.events.agent.control.stop.stop_event import StopEvent
 from swiss_ai_hub.core.events.agent.display.chunk_event import ChunkEvent
 from swiss_ai_hub.core.events.agent.display.display_event import DisplayEvent
+from swiss_ai_hub.core.events.agent.display.notice_event import NoticeEvent
 from swiss_ai_hub.core.events.agent.display.thought_event import ThoughtEvent
 from swiss_ai_hub.core.events.agent.hitl.request.human_in_the_loop_chat_request_event import (
     HumanInTheLoopChatRequestEvent,
@@ -78,6 +79,7 @@ class StreamingResources:
     )
     table_downloads: list[str] = field(default_factory=list)
     costs: LLMCosts = field(default_factory=LLMCosts.from_zero)
+    notices: list[NoticeEvent] = field(default_factory=list)
 
 
 @dataclass
@@ -91,6 +93,7 @@ class JsonResources:
         None  # Added field to store the final StopEvent
     )
     table_downloads: list[str] = field(default_factory=list)
+    notices: list[NoticeEvent] = field(default_factory=list)
 
 
 @dataclass
@@ -326,6 +329,7 @@ class ChatService:
                 return
             is_primary_agent = topic.agent_class == agent_class and topic.agent_id == agent_id
             logger.debug(f"Received display event: {event.event_name}")
+            ChatService.collect_notice(resources.notices, event)
             if event.is_chunk_event:
                 logger.debug(f"Received chunk event: {event.event_name}")
                 await chunk_queue.put(event)
@@ -450,6 +454,7 @@ class ChatService:
                 return
             logger.debug(f"Received display event: {event.event_name}")
             is_primary_agent = topic.agent_class == agent_class and topic.agent_id == agent_id
+            ChatService.collect_notice(resources.notices, event)
             if event.is_chunk_event:
                 resources.chunk_events.append(event)
             elif table_chunk := ChatService.extracted_table_chunk(event, topic):
@@ -488,6 +493,18 @@ class ChatService:
         )
 
         return resources
+
+    @staticmethod
+    def collect_notice(notices: list[NoticeEvent], event: DisplayEvent) -> None:
+        """Notices travel next to the answer, never in it. A delegated run may repeat its caller's notice, which the
+        user needs to read once. Any other event is left alone, so every aggregator can hand each event in."""
+        if not isinstance(event, NoticeEvent):
+            return
+        notice = event
+        if not any(
+            (known.kind, known.message, known.items) == (notice.kind, notice.message, notice.items) for known in notices
+        ):
+            notices.append(notice)
 
     @staticmethod
     def extracted_table_text(event_data: Annotated[dict[str, Any], "A records-extracted event, dumped"]) -> str:

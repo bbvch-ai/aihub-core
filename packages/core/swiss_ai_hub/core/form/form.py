@@ -281,7 +281,13 @@ class Form(BaseModel):
             # Boolean elements (unchecked = false), list-collecting elements (empty list = no selection) and
             # fields whose default is the empty string (blank = not given, e.g. one of two alternative
             # credentials) have a valid "unset" state and are never auto-required.
-            non_required_formkit_types = {"primeCheckbox", "modelGatedCheckbox", "primeToggleSwitch", "chipsInput"}
+            non_required_formkit_types = {
+                "primeCheckbox",
+                "modelGatedCheckbox",
+                "primeToggleSwitch",
+                "chipsInput",
+                "columnSelect",
+            }
             is_skip_required = getattr(element_copy, "formkit", None) in non_required_formkit_types
             has_blank_default = field_info.default == ""
             allows_none = self._annotation_allows_none(field_info.annotation)

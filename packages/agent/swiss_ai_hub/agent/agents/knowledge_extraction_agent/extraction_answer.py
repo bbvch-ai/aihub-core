@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import HandedBackTable, LLMEvent, LLMStopEvent, Message, RecordsExtractedEvent
 
@@ -20,12 +22,20 @@ class ExtractionAnswer:
 
     @staticmethod
     async def table(
-        extracted: RecordsExtractedEvent, query: str, displayer: EventDisplayer
+        extracted: RecordsExtractedEvent,
+        query: str,
+        displayer: EventDisplayer,
+        understood: Annotated[str | None, "The request as read, stated above the table; None when unknown"] = None,
     ) -> Conversation.CompleteRequest:
-        parts = ExtractionAnswer._parts(extracted)
+        """The understood request rides on the follow-ups' summary and on the table handed back, so a follow-up
+        correcting it, and an agent that asked for the table, read how the request was taken."""
+        heading = [f"{understood}\n\n"] if understood else []
+        parts = [*heading, *ExtractionAnswer._parts(extracted)]
         for part in parts:
             await displayer.display_chunk(part, model_name=ANSWER_MODEL_NAME)
-        return ExtractionAnswer._complete("".join(parts), extracted.summary, query, HandedBackTable.of(extracted))
+        summary = f"{understood}\n\n{extracted.summary}" if understood else extracted.summary
+        handed_back = HandedBackTable.of(extracted.model_copy(update={"summary": summary}))
+        return ExtractionAnswer._complete("".join(parts), summary, query, handed_back)
 
     @staticmethod
     async def notice(text: str, query: str, displayer: EventDisplayer) -> Conversation.CompleteRequest:

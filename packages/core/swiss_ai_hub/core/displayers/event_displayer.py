@@ -1,17 +1,23 @@
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
-from llama_index.core.base.llms.types import ChatMessage, MessageRole
+from llama_index.core.base.llms.types import ChatMessage, MessageRole, TextBlock, ThinkingBlock
 from llama_index.core.callbacks import TokenCountingHandler
 from llama_index.core.llms import LLM
 from opentelemetry import trace
 
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.displayers.stream.stream_processor import StreamProcessor
+from swiss_ai_hub.core.displayers.stream.streamed_tool_calls import StreamedToolCalls
+from swiss_ai_hub.core.displayers.stream.ticket_link_corrector import TicketLinkCorrector
 from swiss_ai_hub.core.events.agent.cost.llm_cost_event import LLMCostEvent
 from swiss_ai_hub.core.events.agent.display.chunk_event import ChunkEvent
 from swiss_ai_hub.core.events.agent.display.display_event import DisplayEvent
+from swiss_ai_hub.core.events.agent.display.notice_event import NoticeEvent
+from swiss_ai_hub.core.events.agent.display.notice_kind import NoticeKind
+from swiss_ai_hub.core.events.agent.display.notice_severity import NoticeSeverity
 from swiss_ai_hub.core.events.agent.display.thought_event import ThoughtEvent
 from swiss_ai_hub.core.events.agent.semantic.llm.llm_event import LLMEvent
 from swiss_ai_hub.core.events.agent.semantic.llm.llm_stop_event import LLMStopEvent
@@ -71,9 +77,13 @@ class EventDisplayer:
         self,
         publisher: Annotated[JSPublisher, "JSPublisher for sending events to JetStream"],
         topic_manager: Annotated[AgentThreadTopicManager, "Manages event subjects for a thread"],
+        on_displayed: Annotated[
+            Callable[[], Awaitable[None]] | None, "Called after each event, as a sign that the run is progressing"
+        ] = None,
     ):
         self.publisher = publisher
         self.topic_manager = topic_manager
+        self.on_displayed = on_displayed
 
     async def display_event(
         self,
@@ -94,6 +104,8 @@ class EventDisplayer:
         )
 
         await self.publisher.publish_event(event, subject)
+        if self.on_displayed is not None:
+            await self.on_displayed()
 
     async def display_chunk(
         self,
@@ -106,6 +118,21 @@ class EventDisplayer:
         """
         event = ChunkEvent(content=content, model_name=model_name)
         await self.display_event(event, content=content)
+
+    async def display_notice(
+        self,
+        kind: Annotated[NoticeKind, "What the notice is about"],
+        message: Annotated[str, "One line in the run's locale"],
+        items: Annotated[list[str] | None, "The resources concerned, by the names the user knows"] = None,
+        severity: Annotated[NoticeSeverity, "How clients style it"] = NoticeSeverity.INFO,
+        hint: Annotated[str | None, "What the user can do about it"] = None,
+    ) -> None:
+        """Tell the user something about how the answer came about, which chat clients show apart from the answer.
+
+        Never write such a note as a chunk: it then reads as the model's answer.
+        """
+        event = NoticeEvent(kind=kind, severity=severity, message=message, items=items or [], hint=hint)
+        await self.display_event(event, content=message)
 
     async def display_thought(self, thought: Annotated[str, "The reasoning or thought content to display"]):
         """
@@ -148,6 +175,11 @@ class EventDisplayer:
             ResponseSchema | None,
             "The JSON shape the caller asked the answer in, sent as `response_format` to a model that supports it",
         ] = None,
+        ticket_site: Annotated[
+            str | None,
+            "Where the tickets of the Jira behind the answer are, e.g. https://jira.acme.ch/jira. A link to a ticket "
+            "that stands in none of the `messages` gets this address",
+        ] = None,
     ) -> LLMEvent | LLMStopEvent:
         """
         Stream the LLM's response incrementally as chunked events, then return a final LLMEvent encapsulating
@@ -159,7 +191,12 @@ class EventDisplayer:
         - Flushes buffers when encountering sentence boundaries (.), newlines,
           or when buffer exceeds `max_buffer_length`.
         - Content within <think>...</think> tags is streamed live as ThoughtEvents.
+        - With a `ticket_site`, corrects links to Jira tickets whose address the model made up. Tool calls keep them.
         - After streaming all chunks, retrieves token usage from `TokenCountingHandler`.
+        - Keeps the last stop reason a chunk reported as `finish_reason`, so a caller can tell an answer the output
+          limit cut short (`length`) from a complete one.
+        - Keeps the thinking a provider streams apart from the text on a message with tool calls, for the next request
+          of the tool loop. It is not shown.
         - Returns an LLMEvent summarizing the entire conversation (inputs + full output).
 
         ### Example
@@ -167,16 +204,24 @@ class EventDisplayer:
         ChunkEvents for regular content and ThoughtEvents for thinking content in real-time,
         then produce a final LLMEvent with the aggregate content.
         """
-        processor = StreamProcessor(self, llm_config.model_name)
-        tool_calls = None
+        link_corrector = (
+            TicketLinkCorrector(ticket_site, [message.content or "" for message in messages]) if ticket_site else None
+        )
+        processor = StreamProcessor(self, llm_config.model_name, link_corrector)
+        streamed_calls = StreamedToolCalls()
+        thinking: list[str] = []
+        finish_reason = None
 
         stream = await llm.astream_chat(messages, **EventDisplayer._answer_kwargs(llm, tools, response_schema))
         async for chunk in stream:
             await processor.process_chunk(chunk.delta)
+            finish_reason = EventDisplayer._finish_reason_of(chunk) or finish_reason
             if tools:
-                tool_calls = chunk.message.additional_kwargs.get("tool_calls") or tool_calls
+                streamed_calls.add(chunk)
+                thinking.append(EventDisplayer._thinking_of(chunk))
 
         aggregate_content = await processor.finalize()
+        tool_calls = streamed_calls.calls()
         prompt_tokens, completion_tokens = self._extract_token_counts(llm)
 
         llm_event = self._create_llm_event(
@@ -185,13 +230,14 @@ class EventDisplayer:
             llm_config=llm_config,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
+            finish_reason=finish_reason,
         )
         if tool_calls:
             llm_event.output_messages = [
                 Message.from_llama_index(
                     ChatMessage(
                         role=MessageRole.ASSISTANT,
-                        content=aggregate_content,
+                        blocks=[ThinkingBlock(content="".join(thinking)), TextBlock(text=aggregate_content)],
                         additional_kwargs={"tool_calls": tool_calls},
                     )
                 )
@@ -213,6 +259,22 @@ class EventDisplayer:
         return kwargs
 
     @staticmethod
+    def _finish_reason_of(chunk: Any) -> str | None:
+        """The provider's stop reason on an OpenAI-shaped chunk. Only the last content chunk carries it; a usage-only
+        chunk after it has no choices, and a fake or non-OpenAI stream has no raw chunk at all."""
+        raw = getattr(chunk, "raw", None)
+        choices = raw.get("choices") if isinstance(raw, dict) else getattr(raw, "choices", None)
+        if not choices:
+            return None
+        first = choices[0]
+        return first.get("finish_reason") if isinstance(first, dict) else getattr(first, "finish_reason", None)
+
+    @staticmethod
+    def _thinking_of(chunk: Any) -> str:
+        """The piece of thinking LlamaIndex puts beside the text; a fake stream has no `additional_kwargs`."""
+        return (getattr(chunk, "additional_kwargs", None) or {}).get("thinking_delta") or ""
+
+    @staticmethod
     def _extract_token_counts(llm: LLM) -> tuple[int, int]:
         """Extract token counts from LLM handlers."""
         handlers = llm.callback_manager.handlers
@@ -229,6 +291,7 @@ class EventDisplayer:
         llm_config: LLMConfig,
         prompt_tokens: int,
         completion_tokens: int,
+        finish_reason: str | None = None,
     ) -> LLMEvent:
         """Create an LLMEvent with the provided information."""
         return LLMEvent(
@@ -242,4 +305,5 @@ class EventDisplayer:
             token_count_prompt=prompt_tokens,
             token_count_completion=completion_tokens,
             token_count_total=prompt_tokens + completion_tokens,
+            finish_reason=finish_reason,
         )

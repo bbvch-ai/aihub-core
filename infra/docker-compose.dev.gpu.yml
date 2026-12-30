@@ -1462,7 +1462,7 @@ services:
   # License: MIT — third-party (see LICENSE_REPORT.md)
   litellm:
     container_name: litellm
-    image: ghcr.io/bbvch-ai/aihub-core/litellm:v1.106.4
+    image: ghcr.io/bbvch-ai/aihub-core/litellm:v1.108.33
     restart: always
     ports: [4000:4000]
     environment:
@@ -1815,7 +1815,7 @@ services:
     # both networks — and the egress address is NOT reachable container-to-container,
     # because egress sets enable_icc=false (an iptables DROP, so a client hangs on connect
     # rather than getting a refusal). Three OTLP clients sit on egress as well (imap_agent,
-    # email_classification_agent, release_notes_agent), so for them the bare name is ambiguous by construction.
+    # email_classification_agent, jira_agent), so for them the bare name is ambiguous by construction.
     # The alias below is registered on backend only and can therefore resolve to nothing
     # but the reachable address; every OTLP client targets it instead of the name.
     networks:
@@ -1834,7 +1834,7 @@ services:
   # License: Open WebUI License (modified BSD-3-Clause) — third-party (see LICENSE_REPORT.md)
   open-webui:
     container_name: open-webui
-    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-2
+    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-3
     restart: always
     network_mode: host
     volumes:
@@ -2130,7 +2130,7 @@ services:
 
   # License: Open WebUI License (modified BSD-3-Clause) — third-party (see LICENSE_REPORT.md)
   openwebui-mods-init:
-    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-2
+    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-3
     restart: 'no'
     depends_on:
       open-webui:

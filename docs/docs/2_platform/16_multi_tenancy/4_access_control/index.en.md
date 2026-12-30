@@ -339,6 +339,53 @@ user's access" reads them without checking any folder rule. A folder cell marked
 cannot open the folder directly (browse, search, source documents), not that no agent reads it.
 :::
 
+## Copying access rules between tenants (sysadmin)
+
+A tenant's overview page in the sysadmin UI has **Export access rules** and **Import access rules**. Export downloads
+`<tenant-id>-access-rules.yaml`: the tenant's name, its tenant-level rules and every role with its name and rules. Role
+descriptions, members, role assignments and usage limits are not part of the file.
+
+```yaml
+tenant_name: Pilot Basel
+tenant_rules:
+- aihub.user.agent.>
+roles:
+- name: Finance
+  rules:
+  - aihub.user.knowledge.finance.>
+```
+
+Import reads such a file into a tenant (another one, or the same tenant on another instance). The dialog names the
+**Source** (the tenant in the file, or the file name when it has none) and the **Destination** (the open tenant), and
+lists the tenant rules and every role with their rules. For each rule it shows whether the source and the destination
+have it, and what the import may do:
+
+| Source  | Destination | Import action                        |
+| ------- | ----------- | ------------------------------------ |
+| Present | Missing     | **Add** (preselected) or **Skip**    |
+| Missing | Present     | **Remove** or **Skip** (preselected) |
+| Present | Present     | No change                            |
+
+A new role has its own **Add** or **Skip**; skipping it leaves out its rules too. Left as they start, the choices never
+remove a rule. Nothing is written until **Import**, and **Cancel** leaves the tenant as it was.
+
+An import never deletes a role and never changes a description; a role it creates starts without one. A file exported
+before descriptions were left out is rejected at its first `description` line: export it again, or delete those lines.
+Roles that only the destination has are listed as **Kept as is**, and so are the tenant rules when the file has no
+`tenant_rules` section.
+
+The dialog warns when a role rule it adds would have no effect because the tenant rules do not allow it, when an admin
+rule would give only user access because the tenant rules allow no more, and when removing a tenant rule also ends
+access for roles. A collapsed record shows how many warnings it holds.
+
+The rules that grant a tenant its own default assistant name an agent profile created for that tenant only. Export
+leaves them out, and import always keeps the target tenant's own.
+
+A file with a rule that breaks the rules below, a reserved or repeated role name, or invalid YAML is rejected as a
+whole, and the message names the line, for example `Line 14: invalid access rule 'aihub.foo bar'.` So is an import that
+names a role or rule the file and the tenant do not offer. Only sysadmins can export or import, because only they may
+change a tenant's tenant-level rules.
+
 ## Validation rules
 
 ::: warning Access Rule Format Requirements

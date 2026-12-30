@@ -10,6 +10,8 @@ from swiss_ai_hub.core.routes import TenantScopedController
 
 from swiss_ai_hub.api.i18n.api_locale_string import ApiLocaleString
 from swiss_ai_hub.api.i18n.dependencies.use_locale import use_locale
+from swiss_ai_hub.api.routes.my_account.dto.my_access_levels_request import MyAccessLevelsRequest
+from swiss_ai_hub.api.routes.my_account.dto.my_access_levels_response import MyAccessLevelsResponse
 from swiss_ai_hub.api.routes.my_account.dto.my_locale_dto import MyLocaleDTO
 from swiss_ai_hub.api.routes.my_account.my_account_service import MyAccountService
 from swiss_ai_hub.api.routes.user.dto.dashboard.dashboard_dto import DashboardDTO
@@ -55,6 +57,21 @@ class MyAccountController(TenantScopedController):
             value resolves — sysadmin-web's role-gate middleware passes ``"active"``.
             """
             return MyAccountService.get_my_identity(user)
+
+        return self
+
+    def resolve_my_access_levels(self, route: str = "/access-levels") -> Self:
+        @self.router.post(route, tags=self.tags)
+        async def resolve_my_access_levels(
+            request: Annotated[MyAccessLevelsRequest, Body()],
+            # No service gate: the answer is only about the caller, and a 403 here would leave the UI unable to tell
+            # a role without this service from a user without any access.
+            user: Annotated[UserIdentity, Security(self.authenticated_user())],
+        ) -> MyAccessLevelsResponse:
+            """Resolves permission templates against the caller's own access, so a page can offer only what the user
+            may do. Each template is checked on its own: a route additionally requires its service rule
+            (`aihub.user.service.<name>`), so send that too to mirror the whole route guard."""
+            return await MyAccountService.resolve_my_access_levels(user, request.permission_templates)
 
         return self
 

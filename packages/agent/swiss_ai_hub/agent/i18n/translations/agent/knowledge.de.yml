@@ -22,9 +22,7 @@ prompt:
     nicht mehr existieren; sie wurden gelöscht, nachdem der Benutzer sie referenziert
     hat. Sage dem Benutzer, dass du sie nicht verwenden konntest und er eine bestehende
     Sammlung referenzieren soll.'
-  refused: '%{collections} konnten nicht durchsucht werden, weil der Benutzer keinen
-    Zugriff auf diese Sammlungen hat. Sage dem Benutzer, dass du sie nicht verwenden
-    konntest.'
+  refused: "%{collections} konnten nicht durchsucht werden, weil der Benutzer keinen Zugriff auf diese Sammlungen hat. Dem Benutzer wird bereits angezeigt, welche es sind, also zähle sie nicht erneut auf; stelle deine Antwort aber auch nicht als vollständig dar."
   nothing_found: Nichts in den durchsuchten Wissenssammlungen passte zur Frage. Sage
     dem Benutzer das, wenn die Frage davon abhing.
 tool:
@@ -43,17 +41,19 @@ tool:
     durchsuchen.
 config:
   sources_help: Die Wissensdatenbanken, ganz oder auf einige Sammlungen beschränkt,
-    die das Modell bei Bedarf durchsuchen darf. Nicht verwendet, solange jede Sammlung
-    angeboten wird, die der Benutzer lesen darf. Der fragende Benutzer erhält nur
-    Ergebnisse aus Sammlungen, die er lesen darf.
+    die der Agent durchsuchen darf. Der Benutzer erhält nur Ergebnisse aus Sammlungen,
+    auf die er Zugriff hat.
   retrieve_k:
     label: Dokumente pro Datenbank
     help: Wie viele Dokumente jede durchsuchte Datenbank liefert, mit je höchstens so vielen
       Abschnitten, wie das Reranking behält, bevor das Reranking die besten behält.
   every_readable_collection:
-    label: Jede Sammlung, die der Benutzer lesen darf
-    help: Das Modell darf jede Wissenssammlung durchsuchen, die der fragende Benutzer
-      lesen darf, statt nur die unten aufgeführten.
+    label: Alle Sammlungen durchsuchen, auf die der Benutzer Zugriff hat
+    help: 'Ein: Der Agent kann jede Sammlung durchsuchen, auf die der Benutzer Zugriff
+      hat, und die Liste unten wird ignoriert. Aus: Er durchsucht nur die aufgeführten
+      Sammlungen, auf die der Benutzer Zugriff hat. Sammlungen, die der Benutzer im
+      Chat auswählt (#), kommen immer hinzu, sofern er Zugriff darauf hat. Läufe ohne
+      Benutzer verwenden immer die Liste.'
   source:
     label: Wissensdatenbank
     help: Eine Datenbank, die das Modell durchsuchen darf, ganz oder auf einige ihrer

@@ -80,6 +80,27 @@ async def test_a_structured_detail_is_kept_and_its_message_used():
 
 
 @pytest.mark.asyncio
+async def test_a_refusal_names_its_resources_and_hint_in_the_openai_message():
+    """OpenAI clients read only `error.message`, so the refused resources must not stay behind in `detail`."""
+    app = FastAPI()
+    OpenaiErrorHandler.register(app)
+    refusal = {"message": "You do not have access to this model.", "items": ["Gemma 4 31B"], "hint": "Ask an admin."}
+
+    @app.post("/api/v1/active/openai/chat/completions")
+    async def refused() -> dict:
+        raise HTTPException(status_code=403, detail=refusal)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/v1/active/openai/chat/completions")
+
+    assert response.json()["detail"] == refusal
+    assert (
+        response.json()["error"]["message"] == "You do not have access to this model.\n- Gemma 4 31B\n\nAsk an admin."
+    )
+    assert response.json()["error"]["type"] == "permission_error"
+
+
+@pytest.mark.asyncio
 async def test_a_routing_error_from_starlette_carries_the_openai_error_object(client: AsyncClient):
     response = await client.get("/api/v1/active/openai/chat/completions")
 

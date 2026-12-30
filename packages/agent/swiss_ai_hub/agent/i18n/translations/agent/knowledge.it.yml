@@ -22,8 +22,7 @@ prompt:
     \ non esistono più; sono state eliminate dopo che l'utente le ha referenziate.\
     \ Di' all'utente che non hai potuto usarle e che deve referenziare una raccolta\
     \ esistente."
-  refused: "%{collections} non hanno potuto essere consultate, perché l'utente non\
-    \ ha accesso a queste raccolte. Di' all'utente che non hai potuto usarle."
+  refused: "%{collections} non hanno potuto essere consultate, perché l'utente non ha accesso a queste raccolte. All'utente viene già mostrato quali sono, quindi non elencarle di nuovo; ma non presentare nemmeno la tua risposta come completa."
   nothing_found: Nulla nelle raccolte consultate corrispondeva alla domanda. Diglielo
     se la domanda dipendeva da esse.
 tool:
@@ -42,17 +41,19 @@ tool:
     tutte.
 config:
   sources_help: I database di conoscenza, interi o limitati ad alcune raccolte, che
-    il modello può consultare quando lo ritiene utile. Ignorato finché vengono offerte
-    tutte le raccolte leggibili dall'utente. L'utente riceve solo risultati dalle
-    raccolte che può leggere.
+    l'agente può consultare. L'utente riceve solo risultati dalle raccolte a cui ha
+    accesso.
   retrieve_k:
     label: Documenti per database
     help: Quanti documenti restituisce ogni database consultato, ciascuno con al massimo tante
       sezioni quante il riordinamento ne conserva, prima che il riordinamento conservi le migliori.
   every_readable_collection:
-    label: Ogni raccolta leggibile dall'utente
-    help: Il modello può consultare ogni raccolta di conoscenza che l'utente può leggere,
-      invece di quelle elencate sotto.
+    label: Cerca in tutte le raccolte a cui l'utente ha accesso
+    help: "Attivo: l'agente può consultare tutte le raccolte a cui l'utente ha accesso\
+      \ e l'elenco sottostante viene ignorato. Disattivato: consulta solo le raccolte\
+      \ elencate a cui l'utente ha accesso. Le raccolte che l'utente sceglie nella\
+      \ chat (#) vengono sempre aggiunte, se vi ha accesso. Le esecuzioni senza utente\
+      \ usano sempre l'elenco."
   source:
     label: Database di conoscenza
     help: Un database che il modello può consultare, intero o limitato ad alcune delle

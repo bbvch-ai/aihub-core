@@ -12,7 +12,7 @@ from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from nats.js import JetStreamContext
 from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.dispatcher import EventsAndKwargs
-from swiss_ai_hub.core.events.agent import AgentInTheLoop, StartEvent, StopEvent, UserMessageEvent
+from swiss_ai_hub.core.events.agent import AgentInTheLoop, NoticeKind, StartEvent, StopEvent, UserMessageEvent
 from swiss_ai_hub.core.generative_ai import GatewayGuardrails
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.testing.auth_utils import fake_user
@@ -191,14 +191,15 @@ async def test_should_show_the_notice_once_per_anonymised_chat(dispatcher, anony
 
 
 @pytest.mark.asyncio
-async def test_should_word_the_notice_in_the_run_locale_at_the_top_of_the_answer() -> None:
-    displayer = Mock(display_chunk=AsyncMock())
+async def test_should_word_the_notice_in_the_run_locale_beside_the_answer() -> None:
+    displayer = Mock(display_chunk=AsyncMock(), display_notice=AsyncMock())
     t = Mock(return_value="Personendaten wurden ersetzt.")
 
     await RunAnonymisation.show_notice(displayer, t)
 
     t.assert_called_once_with("agent.base_agent.notice.anonymised")
-    assert displayer.display_chunk.await_args.args[0] == "_Personendaten wurden ersetzt._\n\n"
+    displayer.display_chunk.assert_not_awaited()
+    assert displayer.display_notice.await_args.args == (NoticeKind.ANONYMISED, "Personendaten wurden ersetzt.")
 
 
 def test_should_ignore_a_header_that_does_not_say_true() -> None:

@@ -19,6 +19,10 @@
         :tenant-id="tenantId"
         :tenant-name="tenant?.name ?? tenantId"
       />
+      <TenantAdminAccessRulesTransfer
+        :tenant-id="tenantId"
+        :tenant-name="tenant?.name ?? tenantId"
+      />
       <FormKit
         :key="tenantId"
         type="form"

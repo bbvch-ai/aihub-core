@@ -43,6 +43,8 @@ class AgentRunTracer:
     not understand these attributes simply ignores them.
     """
 
+    TOKEN_SCOPED_TAG = "token-scoped"
+
     def __init__(self, trace_store: TraceStore):
         self.trace_store = trace_store
         self.tracer = get_tracer(__name__)
@@ -74,6 +76,7 @@ class AgentRunTracer:
         await self.trace_store.store_user_input(eci, user_input)
         await self.trace_store.store_user_id(eci, user_id)
         await self.trace_store.store_tenant_id(eci, tenant_id)
+        await self.trace_store.store_token_scope(eci, user.token_scope if user is not None else None)
 
     @asynccontextmanager
     async def trace_step_start(
@@ -170,9 +173,6 @@ class AgentRunTracer:
         published (`trace_step_ok` / `trace_step_error`).
         """
         eci = topic.execution_context_id
-        user_input = await self.trace_store.get_user_input(eci)
-        user_id = await self.trace_store.get_user_id(eci)
-        tenant_id = await self.trace_store.get_tenant_id(eci)
 
         is_final_step = False
         if output_events:
@@ -198,28 +198,50 @@ class AgentRunTracer:
                 "deployment.environment.name": "agent",
             }
         else:
-            # Tenant rides along as both a tag (filterable in the Langfuse UI) and metadata, but only when
-            # the run has one — sysadmin and system runs act outside any tenant.
-            trace_tags = [topic.agent_class, topic.agent_id]
-            if tenant_id:
-                trace_tags.append(f"tenant:{tenant_id}")
-
-            trace_attrs: dict[str, Any] = {
-                "langfuse.trace.name": f"🤖 {topic.agent_class}/{topic.agent_id}",
-                "langfuse.trace.input": user_input,
-                "langfuse.trace.tags": trace_tags,
-                "langfuse.trace.metadata.agent_class": topic.agent_class,
-                "langfuse.trace.metadata.agent_id": topic.agent_id,
-                "langfuse.trace.metadata.run_id": topic.run_id,
-                "langfuse.trace.metadata.display_id": topic.display_id,
-                "langfuse.trace.metadata.tenant_id": tenant_id,
-                "langfuse.user.id": user_id,
-                "langfuse.session.id": topic.thread_id,
-                "deployment.environment.name": "agent",
-            }
+            trace_attrs = self._root_trace_attributes(
+                topic,
+                user_input=await self.trace_store.get_user_input(eci),
+                user_id=await self.trace_store.get_user_id(eci),
+                tenant_id=await self.trace_store.get_tenant_id(eci),
+                token_scope=await self.trace_store.get_token_scope(eci),
+            )
             if is_final_step:
                 trace_attrs["langfuse.trace.output"] = await self.trace_store.get_output(eci)
         span.set_attributes(trace_attrs)
+
+    @classmethod
+    def _root_trace_attributes(
+        cls,
+        topic: Annotated[AgentInstanceTopic, "The run that owns the trace"],
+        user_input: Annotated[str, "The input that started the run"],
+        user_id: Annotated[str, "The user the run acts for"],
+        tenant_id: Annotated[str, "The run's tenant, empty for sysadmin and system runs"],
+        token_scope: Annotated[list[str] | None, "The scope of the API token that started the run, if any"],
+    ) -> dict[str, Any]:
+        """The trace-level display of a run that owns its trace. Tenant and token scope each ride along as a tag
+        (filterable in the Langfuse UI) and as metadata, but only when the run has one: sysadmin and system runs act
+        outside any tenant, and only a run started with a scoped API token has a scope."""
+        trace_tags = [topic.agent_class, topic.agent_id]
+        if tenant_id:
+            trace_tags.append(f"tenant:{tenant_id}")
+        if token_scope is not None:
+            trace_tags.append(cls.TOKEN_SCOPED_TAG)
+        attributes: dict[str, Any] = {
+            "langfuse.trace.name": f"🤖 {topic.agent_class}/{topic.agent_id}",
+            "langfuse.trace.input": user_input,
+            "langfuse.trace.tags": trace_tags,
+            "langfuse.trace.metadata.agent_class": topic.agent_class,
+            "langfuse.trace.metadata.agent_id": topic.agent_id,
+            "langfuse.trace.metadata.run_id": topic.run_id,
+            "langfuse.trace.metadata.display_id": topic.display_id,
+            "langfuse.trace.metadata.tenant_id": tenant_id,
+            "langfuse.user.id": user_id,
+            "langfuse.session.id": topic.thread_id,
+            "deployment.environment.name": "agent",
+        }
+        if token_scope is not None:
+            attributes["langfuse.trace.metadata.token_scope"] = token_scope
+        return attributes
 
     def trace_step_ok(self, span: Span):
         """Marks the step span as succeeded once its results are published. OpenTelemetry keeps an OK status final, so

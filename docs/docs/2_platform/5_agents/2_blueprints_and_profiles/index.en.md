@@ -171,8 +171,11 @@ to use the agent gets answers from all its collections, including ones they cann
 **Restrict to the user's access** on, every run is narrowed to the collections the asking user may read, using the
 knowledge area's own rules. The setting is on for new profiles and off for profiles saved before it existed, so nothing
 changes unannounced. If nothing is left for a user, the agent says that no knowledge is available to them instead of
-answering as if the documents held no answer. Runs without a user, such as scheduled or mail-triggered ones, keep the
-profile's scope. The Document Intelligence, Company Knowledge and Document Navigation assistants offer it.
+answering as if the documents held no answer. If only some collections are left out, the Document Intelligence and
+Company Knowledge assistants name them when the readable ones do not answer the question; with **Check context
+sufficiency** off they cannot tell and name them with every answer. Runs without a user, such as scheduled or
+mail-triggered ones, keep the profile's scope. The Document Intelligence, Company Knowledge and Document Navigation
+assistants offer it.
 
 ### Shared chat settings
 

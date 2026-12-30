@@ -46,6 +46,10 @@ prompt:
     also nicht, eines aufzurufen. Antworte jetzt mit dem Gesprächsverlauf und dem,
     was du bereits weisst, und sag es, wenn die Antwort von Dokumenten abhängt, die
     du nicht durchsuchen konntest.
+  empty_answer: Deine letzte Antwort enthielt keinen Text. Schreibe die Antwort jetzt,
+    als Text, anhand des Gesprächsverlaufs und der Werkzeugergebnisse oben. Es stehen
+    keine Werkzeuge zur Verfügung, versuche also nicht, eines aufzurufen. Antworte
+    in der Sprache der Frage.
   unknown_tool: Es gibt kein Werkzeug namens %{tool}. Verwende eines der angebotenen
     Werkzeuge.
   needs_approval: '%{tool} braucht die Zustimmung der Benutzerin oder des Benutzers,
@@ -111,6 +115,7 @@ notice:
     Antwort ihre Grenze an Werkzeugaufrufen erreicht hat.
 status:
   condensed: Frühere Ergebnisse verdichtet, damit das Gespräch passt
+  thinking_dropped: Frühere Überlegungen weggelassen, damit das Gespräch passt
   deciding: Entscheide, was nachzuschlagen ist
   gathered: Alles Nötige für die Antwort gesammelt
   stopped_early: Keine weitere Suche, die Grenze für diese Antwort ist erreicht

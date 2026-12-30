@@ -1,13 +1,16 @@
 """Agents as tools: the model is offered exactly the agents its user may use, calls one with a request, and gets its
 answer, failure or silence back as the tool result."""
 
+import json
 import re
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 from swiss_ai_hub.core.agents import AgentConfig, AgentRef
+from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.events import EventSpecs
 from swiss_ai_hub.core.events.agent import (
     AgentInTheLoop,
@@ -41,8 +44,10 @@ from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools import (
 )
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools_config import AgentToolsConfig
 from swiss_ai_hub.agent.capabilities.agent_tools.offered_agents import MAX_OFFERED_TOOLS, TOOL_NAME_LIMIT, OfferedAgents
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import _Thread
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_rule import ToolApprovalRule
@@ -79,6 +84,10 @@ class _Context:
 
     async def pop(self, key: str, default: Any = None) -> Any:
         return self.values.pop(key, default)
+
+    async def update(self, key: str, change: Callable[[Any], Any], default: Any = None) -> Any:
+        self.values[key] = change(self.values.get(key, default))
+        return self.values[key]
 
 
 class _Access:
@@ -207,6 +216,20 @@ class TestOffered:
         assert re.fullmatch(r"ask_agent__law_[0-9a-f]{8}", LAW_TOOL)
         assert "law agent" in definitions[0].description
         assert definitions[0].parameters["required"] == ["message"]
+
+    @pytest.mark.asyncio
+    async def test_a_token_scope_withholds_the_agents_it_does_not_name(self):
+        """The offer is narrowed by the injected checker, which holds the scope of the API token behind the run, so
+        the model of a scoped run is never offered an agent its delegation would be refused (#2653)."""
+        access = AccessChecker(
+            ["aihub.user.>"],
+            tenant_access_rules=["aihub.user.>"],
+            scope_access_rules=["aihub.user.agent.UniversalAgent.assistant", "aihub.user.agent.RAGAgent.law"],
+        )
+
+        definitions = await AgentTools.tool_definitions(_tool_context(_config(), access, _Context(), LAW, HR))
+
+        assert [definition.name for definition in definitions] == [LAW_TOOL]
 
     @pytest.mark.asyncio
     async def test_a_profile_listing_its_agents_offers_only_those(self):
@@ -421,6 +444,7 @@ class TestCall:
         assert (request.other_agent_topic.agent_class, request.other_agent_topic.agent_id) == ("RAGAgent", "law")
         assert request.tool_call_id == "call-1"
         assert request.timeout_seconds == 60
+        assert request.max_timeout_seconds == 600
         assert not request.share_thread_id
         assert not request.share_display_id
         assert request.start_event.user.id == fake_user().id
@@ -514,7 +538,23 @@ class TestAnswer:
         assert failed.content == T("agent.agent_tools.result.failed")
         assert "db-internal" not in failed.content
         assert silent.is_error
-        assert "30" in silent.content
+        assert "30 s" in silent.content
+        assert "law agent" in silent.content
+
+    @pytest.mark.asyncio
+    async def test_a_maximum_reached_says_so_and_names_the_agent(self):
+        run_context, request_event_id = await self._pending()
+        timeout = AgentInTheLoop.timeout(request_event_id=request_event_id, timeout_seconds=30, max_timeout_seconds=600)
+
+        result = await _answered(timeout, run_context)
+
+        assert result.is_error
+        assert "10 minutes" in result.content
+        assert "law agent" in result.content
+
+    def test_the_longest_wait_never_shortens_the_wait_a_profile_was_saved_with(self):
+        assert AgentToolsConfig(timeout_seconds=900).max_timeout_seconds == 900
+        assert AgentToolsConfig(timeout_seconds=180, max_wait_minutes=60).max_timeout_seconds == 3600
 
     @pytest.mark.asyncio
     async def test_a_second_answer_to_the_same_call_finds_nothing_to_answer(self):
@@ -586,6 +626,79 @@ class TestAnswer:
             False,
             f'{{"structured_output": null, "reason": "{RefusalReason.INPUT_TOO_LARGE.value}"}}',
         )
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_with_text_hands_back_its_reason_and_its_answer(self):
+        run_context, request_event_id = await self._pending()
+        sentence = "Aucun ticket de ALPHA ne correspond à votre demande."
+        refusal = RefusalStopEvent(
+            reason=RefusalReason.NO_MATCHES,
+            input_messages=[Message.from_string(role="system", content="SECRET-SYSTEM-PROMPT")],
+            output_messages=[Message.from_string(role="assistant", content=sentence)],
+        )
+        answer = AgentInTheLoop.response(stop_event=refusal, request_event_id=request_event_id)
+
+        result = await _answered(answer, run_context)
+
+        assert result.is_error is False
+        assert json.loads(result.content) == {"reason": "no_matches", "answer": sentence}
+        assert "à votre demande" in result.content
+        assert "SECRET" not in result.content
+
+    @pytest.mark.asyncio
+    async def test_an_answer_with_notes_hands_them_back_labelled_as_not_yet_shown(self):
+        run_context, request_event_id = await self._pending()
+        stop = LLMStopEvent(output_messages=[Message.from_string(role="assistant", content="Yes.")], notes=NOTES)
+        answer = AgentInTheLoop.response(stop_event=stop, request_event_id=request_event_id)
+
+        result = await _answered(answer, run_context)
+
+        assert result.content == "Yes.\n\n" + T("agent.agent_tools.result.notes") + "\n" + "\n".join(NOTES)
+
+    @pytest.mark.asyncio
+    async def test_an_answer_in_a_schema_with_notes_hands_back_the_json_alone(self):
+        run_context, request_event_id = await self._pending()
+        stop = LLMStopEvent(
+            output_messages=[Message.from_string(role="assistant", content='{"count": 3}')],
+            structured_output={"count": 3},
+            notes=NOTES,
+        )
+        answer = AgentInTheLoop.response(stop_event=stop, request_event_id=request_event_id)
+
+        result = await _answered(answer, run_context)
+
+        assert result.content == '{"count": 3}'
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_with_notes_hands_back_its_reason_and_its_sentence_then_the_notes(self):
+        run_context, request_event_id = await self._pending()
+        sentence = "No ALPHA ticket matches the request."
+        refusal = RefusalStopEvent(
+            reason=RefusalReason.NO_MATCHES,
+            output_messages=[Message.from_string(role="assistant", content=sentence)],
+            notes=NOTES,
+        )
+        answer = AgentInTheLoop.response(stop_event=refusal, request_event_id=request_event_id)
+
+        result = await _answered(answer, run_context)
+
+        labelled = T("agent.agent_tools.result.notes") + "\n" + "\n".join(NOTES)
+        assert json.loads(result.content) == {"reason": "no_matches", "answer": f"{sentence}\n\n{labelled}"}
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_with_notes_and_no_text_hands_back_the_labelled_notes_alone(self):
+        run_context, request_event_id = await self._pending()
+        refusal = RefusalStopEvent(reason=RefusalReason.NO_MATCHES, notes=NOTES)
+        answer = AgentInTheLoop.response(stop_event=refusal, request_event_id=request_event_id)
+
+        result = await _answered(answer, run_context)
+
+        labelled = T("agent.agent_tools.result.notes") + "\n" + "\n".join(NOTES)
+        assert json.loads(result.content) == {"reason": "no_matches", "answer": labelled}
+        assert "notes" not in AgentTools._typed_result(refusal)
+
+
+NOTES = ["The query read “defects” as the issue type Bug.", "This answer did not read the tickets' comments."]
 
 
 class TableCallerConfig(ToolLoopFields, AgentToolFields, AgentConfig):
@@ -692,6 +805,18 @@ class TestHandedBackTable:
         kept = await ExtractedTables.load(thread, "assistant")
         assert [(entry.extraction_id, entry.file) for entry in kept] == [("x9", HANDED.file)]
         assert "aggregate_extracted_table with table x9" in result.content
+        assert "1234500" not in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_table_handed_back_in_place_of_a_lost_one_is_said_to_be_new(self):
+        run_context, answer = await self._answer()
+        lost = ExtractedTableEntry(extraction_id="old", file=HANDED.file, locale="en")
+        await LostTables.add(run_context, lost)
+
+        with patch(OWNED_BY, AsyncMock(return_value=True)):
+            result = await _answered(answer, run_context, user=fake_user())
+
+        assert f"the earlier table invoices.csv ({HANDED.file.row_count} rows) is gone" in result.content
 
     @pytest.mark.asyncio
     async def test_a_caller_without_the_aggregation_tool_is_not_sent_to_it(self):
@@ -703,6 +828,7 @@ class TestHandedBackTable:
 
         assert thread.values == {}
         assert "aggregate_extracted_table" not in result.content
+        assert "1234500" in result.content
 
     @pytest.mark.asyncio
     async def test_a_table_stored_for_someone_else_is_not_taken(self):

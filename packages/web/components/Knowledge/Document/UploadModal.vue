@@ -204,7 +204,7 @@ const showPasswordProtectedToast = (file: File) => {
   toast.add({
     severity: 'error',
     summary: t('knowledge.documents.upload.errors.password_protected.summary'),
-    detail: t('knowledge.documents.upload.errors.password_protected.detail', { name: file.name }),
+    detail: { reason: t('knowledge.documents.upload.errors.password_protected.detail', { name: file.name }) },
     life: 10000,
   })
 }
@@ -232,7 +232,7 @@ const showContentMismatchToast = ({ file, extension, expected, actual }: FileCon
   toast.add({
     severity: 'error',
     summary: t('knowledge.documents.upload.errors.content_mismatch.summary'),
-    detail,
+    detail: { reason: detail },
     life: 10000,
   })
 }
@@ -241,7 +241,7 @@ const showUnreadableFileToast = (file: File) => {
   toast.add({
     severity: 'error',
     summary: t('knowledge.documents.upload.errors.unreadable.summary'),
-    detail: t('knowledge.documents.upload.errors.unreadable.detail', { name: file.name }),
+    detail: { reason: t('knowledge.documents.upload.errors.unreadable.detail', { name: file.name }) },
     life: 10000,
   })
 }

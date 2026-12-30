@@ -1,5 +1,6 @@
 import asyncio
 from asyncio import Event, Task
+from collections.abc import AsyncGenerator
 from typing import Any, override
 
 from microsoft_agents.activity import Activity, ActivityTypes, Channels
@@ -7,6 +8,7 @@ from microsoft_agents.hosting.core import ActivityHandler, TurnContext
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.persistence.utils import str_to_object_id
 
+from swiss_ai_hub.bot.bots.chat.bot_reply import BotReply
 from swiss_ai_hub.bot.bots.chat.completion_handler import CompletionHandler
 from swiss_ai_hub.bot.persistence.entities.conversation_entity import ConversationTracker
 
@@ -138,6 +140,14 @@ class BaseChatBot(ActivityHandler):
             message=response,
         )
 
+    @staticmethod
+    async def _resumed(first_chunk: str | None, chunks: AsyncGenerator[str]) -> AsyncGenerator[str]:
+        """The stream with its first chunk put back, which was read to tell an answer from a notice-only reply."""
+        if first_chunk is not None:
+            yield first_chunk
+        async for chunk in chunks:
+            yield chunk
+
     async def _respond(
         self,
         turn_context: TurnContext,
@@ -145,8 +155,9 @@ class BaseChatBot(ActivityHandler):
         typing_task: Task,
         is_streaming: bool = False,
     ) -> str:
+        channel_id = turn_context.activity.channel_id
         if is_streaming:
-            response_generator = await self.completion_handler.get_stream_completion(
+            reply_stream = await self.completion_handler.get_stream_completion(
                 turn_context=turn_context,
                 path=self.path,
                 thread_id=str_to_object_id(turn_context.activity.conversation.id),
@@ -157,21 +168,32 @@ class BaseChatBot(ActivityHandler):
             typing_stop_signal.set()
             await typing_task
 
-            return await self.completion_handler.send_response_stream(
+            first_chunk = await anext(reply_stream.chunks, None)
+            if first_chunk is None and reply_stream.notices:
+                await turn_context.send_activity(
+                    BotReply(text="", notices=reply_stream.notices).activity_for(channel_id)
+                )
+                return ""
+            response = await self.completion_handler.send_response_stream(
                 turn_context=turn_context,
-                response_generator=response_generator,
+                response_generator=BaseChatBot._resumed(first_chunk, reply_stream.chunks),
             )
-        else:
-            response = await self.completion_handler.get_completion(
-                turn_context=turn_context,
-                path=self.path,
-                thread_id=str_to_object_id(turn_context.activity.conversation.id),
-                display_id=str_to_object_id(turn_context.activity.id),
-                **self.handler_kwargs,
-            )
-
-            typing_stop_signal.set()
-            await typing_task
-
-            await turn_context.send_activity(response)
+            if reply_stream.notices:
+                await turn_context.send_activity(
+                    BotReply(text="", notices=reply_stream.notices).activity_for(channel_id)
+                )
             return response
+        else:
+            reply = await self.completion_handler.get_completion(
+                turn_context=turn_context,
+                path=self.path,
+                thread_id=str_to_object_id(turn_context.activity.conversation.id),
+                display_id=str_to_object_id(turn_context.activity.id),
+                **self.handler_kwargs,
+            )
+
+            typing_stop_signal.set()
+            await typing_task
+
+            await turn_context.send_activity(reply.activity_for(channel_id))
+            return reply.text

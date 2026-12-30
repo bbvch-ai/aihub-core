@@ -79,8 +79,10 @@ succeeded is visible in the agent's run history.
   messages and may still use the agent. If not, the run is not started and the schedule shows **Stopped** with the
   reason; it runs again by itself once the access is back. It shows **Stopped** until its next time comes, unless the
   owner saves or resumes it first, which checks the access at once.
-- A personal run acts with everything you may use yourself. Limiting a schedule's runs to some agents and knowledge
-  follows with [#2653](https://github.com/bbvch-ai/aihub-core/issues/2653).
+- A personal run acts with everything you may use yourself, unless a
+  [scoped API token](../../18_api/5_api_tokens/#agent-runs) saved the schedule: its runs then stay within that token's
+  scope. Choosing the agents and knowledge a schedule's runs may use follows with
+  [#2779](https://github.com/bbvch-ai/aihub-core/issues/2779).
 - Each schedule's runs land in one conversation thread of their own.
 - If the platform was down, runs from at most the last 15 minutes are caught up; older ones are skipped.
 - Your operator can limit how often schedules may run, per schedule and in total

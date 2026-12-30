@@ -1568,7 +1568,7 @@ services:
   # License: MIT — third-party (see LICENSE_REPORT.md)
   litellm:
     container_name: litellm
-    image: ghcr.io/bbvch-ai/aihub-core/litellm:v1.106.4
+    image: ghcr.io/bbvch-ai/aihub-core/litellm:v1.108.33
     restart: always
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/litellm
@@ -1924,7 +1924,7 @@ services:
     # both networks — and the egress address is NOT reachable container-to-container,
     # because egress sets enable_icc=false (an iptables DROP, so a client hangs on connect
     # rather than getting a refusal). Three OTLP clients sit on egress as well (imap_agent,
-    # email_classification_agent, release_notes_agent), so for them the bare name is ambiguous by construction.
+    # email_classification_agent, jira_agent), so for them the bare name is ambiguous by construction.
     # The alias below is registered on backend only and can therefore resolve to nothing
     # but the reachable address; every OTLP client targets it instead of the name.
     networks:
@@ -1943,7 +1943,7 @@ services:
   # License: Open WebUI License (modified BSD-3-Clause) — third-party (see LICENSE_REPORT.md)
   open-webui:
     container_name: open-webui
-    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-2
+    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-3
     restart: always
     volumes: ['${VOLUME_ROOT:-./.docker-volumes}/open-webui:/app/backend/data']
     configs:
@@ -2304,7 +2304,7 @@ services:
 
   # License: Open WebUI License (modified BSD-3-Clause) — third-party (see LICENSE_REPORT.md)
   openwebui-mods-init:
-    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-2
+    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-3
     restart: 'no'
     depends_on:
       open-webui:
@@ -2813,6 +2813,7 @@ services:
       INCIDENT_GITHUB_INSTALLATION_ID: ${INCIDENT_GITHUB_INSTALLATION_ID}
       INCIDENT_GITHUB_PRIVATE_KEY: ${INCIDENT_GITHUB_PRIVATE_KEY}
       API_REQUEST_MAX_BODY_BYTES: ${API_REQUEST_MAX_BODY_BYTES}
+      API_REQUEST_MY_FILES_MAX_UPLOAD_MB: ${API_REQUEST_MY_FILES_MAX_UPLOAD_MB}
       AGENT_INLINE_FILE_MAX_FILE_BYTES: ${AGENT_INLINE_FILE_MAX_FILE_BYTES}
       AGENT_INLINE_FILE_MAX_FILES_PER_REQUEST: ${AGENT_INLINE_FILE_MAX_FILES_PER_REQUEST}
       AGENT_INLINE_IMAGE_MAX_BYTES: ${AGENT_INLINE_IMAGE_MAX_BYTES}
@@ -3344,6 +3345,10 @@ services:
       # filtering proxy, the agent's only way out.
       STAAN_API_KEY: ${STAAN_API_KEY}
       STAAN_PROXY_URL: http://browser-proxy:3128
+
+      # Where the users are: the agent answers country-dependent questions for it and takes today's date from it
+      DEPLOYMENT_COUNTRY: ${DEPLOYMENT_COUNTRY}
+      DEPLOYMENT_TIMEZONE: ${DEPLOYMENT_TIMEZONE}
 
       # MinerU (document parsing)
       MINERU_API_BASE_URL: http://mineru-api:8000
@@ -4279,10 +4284,10 @@ services:
       - storage
       - egress  # Outbound access to external IMAP servers
   # License: Apache-2.0 — own image (see LICENSES.md)
-  release_notes_agent:
-    container_name: release-notes-agent
+  jira_agent:
+    container_name: jira-agent
     restart: always
-    image: ghcr.io/bbvch-ai/aihub-core/release_notes_agent:latest
+    image: ghcr.io/bbvch-ai/aihub-core/jira_agent:latest
     depends_on:
       otel-collector:
         condition: service_started
@@ -4295,7 +4300,7 @@ services:
       # Decrypts the profile's secret fields (Password inputs) when a run validates its config.
       AIHUB_CONFIG_ENCRYPTION_KEY: ${AIHUB_CONFIG_ENCRYPTION_KEY}
 
-      # LiteLLM Access (release notes, translations, titles and follow-ups)
+      # LiteLLM Access (JQL conditions, answers, translations, titles and follow-ups)
       LITE_LLM_PROXY_BASE_URL: http://litellm:4000
       LITE_LLM_PROXY_API_KEY: ${LITELLM_MASTER_KEY}
 
@@ -4335,7 +4340,7 @@ services:
       OTEL_ENABLED: ${OTEL_ENABLED}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-backend:4317
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
-      OTEL_RESOURCE_SERVICE_NAME: release-notes-agent
+      OTEL_RESOURCE_SERVICE_NAME: jira-agent
       OTEL_RESOURCE_SERVICE_VERSION: latest
       OTEL_RESOURCE_SERVICE_NAMESPACE: swiss-ai-hub
     healthcheck:

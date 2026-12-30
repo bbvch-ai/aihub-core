@@ -32,7 +32,7 @@ image_tags:
   nats: nats:2.14.10
   valkey: valkey:8.0.13
   ferretdb: ferretdb:2.5.0
-  litellm: litellm:v1.106.4
+  litellm: litellm:v1.108.33
   mineru_api: mineru-api:v3.4.5
   mineru_vlm: mineru-vlm:v3.4.5
   open_terminal: open-terminal-office:0.11.34-6
@@ -43,7 +43,7 @@ image_tags:
   presidio_analyzer: presidio-analyzer:2.2.364-swiss-5
   presidio_analyzer_gpu: presidio-analyzer:2.2.364-swiss-5-gpu
   oauth2proxy: oauth2-proxy:v7.15.5
-  open_webui: open-webui:v0.12.5-playwright1.63.0-2
+  open_webui: open-webui:v0.12.5-playwright1.63.0-3
   open_webui_init: postgres:17
   ferretdb_init: postgres:17
   playwright: playwright:v1.63.0-jammy-1
@@ -157,11 +157,11 @@ image_tags:
     local: email_classification_agent:latest
     nightly: email_classification_agent:nightly
     latest: email_classification_agent:latest
-  release_notes_agent:
+  jira_agent:
     build: localbuild
-    local: release_notes_agent:latest
-    nightly: release_notes_agent:nightly
-    latest: release_notes_agent:latest
+    local: jira_agent:latest
+    nightly: jira_agent:nightly
+    latest: jira_agent:latest
   # Frozen: the legacy per-bucket pipelines' code is gone from main, so these images are pinned and are not
   # rebuilt by CI. v0.320.1 is the last release that still contained the code (v0.320.0) plus the knowledge
   # namespace teardown sensor, built once from a branch off that tag — the freeze deliberately took effect

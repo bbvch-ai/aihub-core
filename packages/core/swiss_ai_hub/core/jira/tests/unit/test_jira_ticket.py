@@ -60,6 +60,30 @@ class TestFields:
         assert "release-1" in ticket.labels
         assert ticket.labels == sorted(ticket.labels)
 
+    @pytest.mark.parametrize("edition", ["cloud", "data_center"])
+    @pytest.mark.parametrize(("recording", "category"), [("metadata", "indeterminate"), ("rich_formatting", "new")])
+    def test_a_ticket_in_progress_or_not_started_is_not_done(self, edition: str, recording: str, category: str):
+        ticket = JiraTicket.from_search_hit(_recorded(f"{edition}_{recording}"))
+
+        assert ticket.status_category == category
+        assert ticket.done is False
+
+    def test_the_category_says_done_whatever_the_status_is_called(self):
+        hit = _recorded("cloud_metadata")
+        hit["fields"]["status"] = {"name": "Ausgeliefert", "statusCategory": {"key": "done", "name": "Fertig"}}
+
+        assert JiraTicket.from_search_hit(hit).done is True
+
+    @pytest.mark.parametrize(
+        "status",
+        [None, {"name": "Done"}, {"name": "Done", "statusCategory": None}, {"statusCategory": {"key": "undefined"}}],
+    )
+    def test_without_a_category_nothing_is_said_about_being_done(self, status: dict[str, Any] | None):
+        hit = _recorded("data_center_metadata")
+        hit["fields"]["status"] = status
+
+        assert JiraTicket.from_search_hit(hit).done is None
+
     def test_the_link_keeps_a_data_center_context_path(self):
         ticket = JiraTicket.from_search_hit(_recorded("data_center_metadata"))
 

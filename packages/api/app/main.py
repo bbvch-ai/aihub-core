@@ -60,6 +60,7 @@ runner.mount(
     MyAccountController(auth=auth)
     .get_my_account()
     .get_my_identity()
+    .resolve_my_access_levels()
     .get_my_dashboard()
     .update_my_dashboard()
     .update_my_locale(),
@@ -150,6 +151,7 @@ runner.mount(
     .create_namespace()
     .update_namespace()
     .get_databases()
+    .count_document_types()
     .resolve_openwebui_references()
     .get_documents_for_namespace()
     .get_document_by_id()

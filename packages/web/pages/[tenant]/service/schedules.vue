@@ -45,7 +45,7 @@ import type { ScheduleDto } from '@core/sdk/client'
 
 definePageMeta({ middleware: 'suite-app', suiteAppPath: '/service/schedules' })
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const confirm = useConfirm()
 const toast = useToast()
 
@@ -81,8 +81,12 @@ async function removeSchedule(schedule: ScheduleDto) {
   }
   catch (deleteError) {
     // The API words its refusals (no admin access to the agent, the schedule already gone); show them as is.
-    const detail = (deleteError as { data?: { detail?: unknown } })?.data?.detail
-    toast.add({ severity: 'error', summary: t('schedules.delete.failed'), detail: typeof detail === 'string' ? detail : schedule.name, life: 6000 })
+    toast.add({
+      severity: 'error',
+      summary: t('schedules.delete.failed'),
+      detail: apiErrorToastDetailOf(deleteError, { t, te }),
+      life: 6000,
+    })
   }
 }
 </script>

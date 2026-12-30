@@ -63,6 +63,7 @@ supported line.
 - A deadline is rounded up to the whole second the schedule takes, from the dispatcher's clock, and fired on the NATS
   server's; clock skew between them moves it by that much. It may lie at most 28 days ahead, inside the agent streams'
   30-day message age, since a schedule removed with its stream's old messages would never fire.
+- Since `2026_12_23_delegation_deadlines_move_with_progress`, a delegate's progress may push its caller's deadline back.
 - A delegated run whose caller's timeout won keeps running and its answer is dropped; cancelling it is left open.
 - A run that ends with a question still open purges that question's schedule at teardown, so it does not sit in the
   stream until its deadline.

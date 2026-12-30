@@ -15,6 +15,14 @@ import {
 import type { FormKitSchemaNode } from '@formkit/core'
 import type { Ref } from 'vue'
 
+/**
+ * One step after the basic fields: a section, or a list drawn outside its section. `value` is the step's number in
+ * the stepper, counted from the basic fields' step.
+ */
+export type CreateFormStep
+  = | { kind: 'group', key: string, value: number, group: GroupConfig }
+    | { kind: 'repeater', key: string, value: number, repeater: RepeaterConfig }
+
 export interface ClassDataLike {
   form: unknown[]
   templates?: Array<Record<string, unknown>>
@@ -80,13 +88,23 @@ export function useCreateInstanceForm<T extends ClassDataLike>(options: CreateIn
 
   const hasSimpleElements = computed(() => simpleElementsSchema.value.length > 0)
 
-  function getGroupStepIndex(groupIndex: number): number {
-    return (hasSimpleElements.value ? 1 : 0) + groupIndex
-  }
-
-  function getRepeaterStepIndex(repeaterIndex: number): number {
-    return (hasSimpleElements.value ? 1 : 0) + groupConfigs.value.length + repeaterIndex
-  }
+  /**
+   * Sections and lists in the order the form declares them, each list right after the section holding it: a list is
+   * drawn outside its section, and a later section may depend on it, as a profile's document type on its collections.
+   */
+  const steps = computed<CreateFormStep[]>(() => {
+    const topLevelNames = (configForm.value as FormElement[]).map(element => element.name as string)
+    const positionOf = (path: string) => {
+      const index = topLevelNames.indexOf(path.split('.')[0] ?? path)
+      return index === -1 ? topLevelNames.length : index
+    }
+    const ranked = [
+      ...groupConfigs.value.map((group, order) => ({ position: positionOf(group.name), afterSection: 0, order, step: { kind: 'group' as const, key: `group-${group.name}`, group } })),
+      ...repeaterConfigs.value.map((repeater, order) => ({ position: positionOf(repeater.path), afterSection: 1, order, step: { kind: 'repeater' as const, key: `repeater-${repeater.path}`, repeater } })),
+    ].sort((first, second) => first.position - second.position || first.afterSection - second.afterSection || first.order - second.order)
+    const firstValue = hasSimpleElements.value ? 1 : 0
+    return ranked.map(({ step }, index) => ({ ...step, value: firstValue + index }))
+  })
 
   function getRepeaterData(path: string): Record<string, unknown>[] {
     return getNestedValue(formData.value, path)
@@ -133,8 +151,7 @@ export function useCreateInstanceForm<T extends ClassDataLike>(options: CreateIn
     groupConfigs,
     repeaterConfigs,
     hasSimpleElements,
-    getGroupStepIndex,
-    getRepeaterStepIndex,
+    steps,
     getRepeaterData,
     setRepeaterData,
     applyInitialData,

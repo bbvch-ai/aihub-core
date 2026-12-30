@@ -11,6 +11,8 @@ from swiss_ai_hub.core.events.agent import (
     AgentInTheLoopRequestEvent,
     ControlEvent,
     LLMEvent,
+    LLMStopEvent,
+    RefusalStopEvent,
     StopEvent,
     ToolCallApprovedEvent,
     ToolDefinition,
@@ -156,6 +158,7 @@ class AgentTools(Capability):
             share_thread_id=False,
             share_display_id=False,
             timeout_seconds=tool.agent_tools.timeout_seconds,
+            max_timeout_seconds=tool.agent_tools.max_timeout_seconds,
             tool_call_id=call.tool_call_id,
         )
         await PendingAgentCalls.keep(
@@ -213,11 +216,11 @@ class AgentTools(Capability):
                 )
             ):
                 return taken
-            if answer := AgentTools._answer_of(stop):
+            if answer := AgentTools._answer_of(stop, t):
                 return ToolResultEvent(tool_call_id=call.tool_call_id, name=call.tool_name, content=answer)
             content = t("agent.agent_tools.result.empty")
         elif outcome.is_in_the_loop_timeout_event:
-            content = t("agent.agent_tools.result.no_answer", seconds=f"{outcome.timeout_seconds:g}")
+            content = await AgentTools._no_answer(outcome, call, run_context, t)
         else:
             # The callee's own error text may name hosts or internals the model would repeat to the user.
             logger.warning(
@@ -228,6 +231,17 @@ class AgentTools(Capability):
             )
             content = t("agent.agent_tools.result.failed")
         return ToolResultEvent(tool_call_id=call.tool_call_id, name=call.tool_name, content=content, is_error=True)
+
+    @staticmethod
+    async def _no_answer(
+        timeout: AgentInTheLoop.timeout, call: PendingAgentCall, run_context: RunContext, t: LocaleHandler
+    ) -> str:
+        offered = await OfferedAgents.find(call.tool_name, run_context)
+        agent = offered.label.in_locale(t.locale) if offered else call.tool_name
+        if timeout.max_timeout_seconds is not None:
+            minutes = f"{timeout.max_timeout_seconds / 60:g}"
+            return t("agent.agent_tools.result.still_working", agent=agent, minutes=minutes)
+        return t("agent.agent_tools.result.no_answer", agent=agent, seconds=f"{timeout.timeout_seconds:g}")
 
     @staticmethod
     async def _at_the_depth_limit(run_context: RunContext, max_depth: int) -> bool:
@@ -246,12 +260,28 @@ class AgentTools(Capability):
         return text[:DESCRIPTION_LIMIT]
 
     @staticmethod
-    def _answer_of(stop: StopEvent) -> str | None:
-        """The answer text, else the stop event's own fields as JSON; None when neither says anything."""
-        if text := stop.answer_text():
+    def _answer_of(stop: StopEvent, t: LocaleHandler) -> str | None:
+        """The answer text, else the stop event's own fields as JSON; None when neither says anything.
+
+        A refusal with text keeps its reason next to it, so the calling model can tell "nothing matches" from "the
+        request was invalid" without reading a sentence written for a person, in whatever language."""
+        if text := AgentTools._text_of(stop, t):
+            if isinstance(stop, RefusalStopEvent):
+                return json.dumps({"reason": stop.reason, "answer": text}, ensure_ascii=False)
             return text
         own = AgentTools._typed_result(stop)
         return json.dumps(own) if any(value is not None for value in own.values()) else None
+
+    @staticmethod
+    def _text_of(stop: StopEvent, t: LocaleHandler) -> str | None:
+        """The answer, then the notes the agent showed its own user, labelled: the caller's user never saw those
+        cards, and the calling model must not take them for what its user already knows. An answer in a schema stays
+        its JSON alone, which the notes would break."""
+        said = stop.answer_text()
+        if not isinstance(stop, LLMStopEvent) or not stop.notes or stop.structured_output is not None:
+            return said
+        notes = t("agent.agent_tools.result.notes") + "\n" + "\n".join(stop.notes)
+        return f"{said}\n\n{notes}" if said else notes
 
     @staticmethod
     def _typed_result(stop: StopEvent) -> dict[str, Any]:
@@ -262,7 +292,7 @@ class AgentTools(Capability):
         """
         hidden = set(StopEvent.model_fields) | BaseEvent._api_server_fields
         if isinstance(stop, LLMEvent):
-            hidden |= set(LLMEvent.model_fields)
+            hidden |= set(LLMEvent.model_fields) | {"notes"}
         dumped = stop.model_dump(mode="json")
         return {name: value for name, value in dumped.items() if name not in hidden and name[0] != "_"}
 

@@ -62,6 +62,9 @@ REQUESTED_FEATURES_METADATA_KEY = "aihub_requested_features"
 # of our collections, which the agent searches itself.
 KNOWLEDGE_COLLECTION_TYPE = "collection"
 
+# The prompt variable Open WebUI sends the user's chosen interface language in, such as "de-DE"
+USER_LANGUAGE_VARIABLE = "{{USER_LANGUAGE}}"
+
 # OpenWebUI file meta key under which the pipe remembers each agent's upload of that file, keyed "{class}/{id}", so
 # a file forwarded again on a later turn is not copied into the agent bucket a second time.
 AGENT_UPLOADS_FILE_META_KEY = "aihub_agent_uploads"
@@ -406,6 +409,23 @@ class AuthenticationService:
             headers["Accept-Language"] = accept_language
         return headers
 
+    def prepare_turn_headers(
+        self,
+        user: Annotated[dict[str, Any], "User information"],
+        metadata: Annotated[dict[str, Any], "Request metadata"],
+        request: Annotated[Any, "HTTP request object"],
+    ) -> Annotated[dict[str, str], "HTTP headers naming the user and their language, signed later by sign_request"]:
+        """Prepare the headers every API call of a turn carries, so its texts come in the user's language.
+
+        Open WebUI keeps the language a user chose in the browser's local storage and sends it only as a prompt
+        variable of a chat. ``Accept-Language`` stays the browser's own, so it only comes second, for a request that
+        carries no variables and for a chosen language the API has no texts in.
+        """
+        chosen_language = (metadata.get("variables") or {}).get(USER_LANGUAGE_VARIABLE)
+        browser_language = request.headers.get("Accept-Language") if request else None
+        languages = ", ".join(language for language in (chosen_language, browser_language) if language)
+        return self.prepare_headers(user["name"], user["email"], languages)
+
 
 # ============================================================================
 # Message Conversion Service
@@ -698,6 +718,21 @@ class StreamingStateManager:
         self._answer_chunks: Annotated[list[str], "Answer text streamed since the last tool call"] = []
         self._run_answer: Annotated[Optional[str], "The answer the run's stop event carries"] = None
         self._block_factory = ContentBlockFactory()
+        self.notice_cards: Annotated[list[str], "Notice cards shown under this answer, in arrival order"] = []
+        self._notice_keys: Annotated[set[tuple[Any, ...]], "Kind, message and items of each notice shown"] = set()
+
+    def add_notice(
+        self,
+        notice: Annotated[dict[str, Any], "The notice event"],
+        card: Annotated[str, "The notice as an HTML card"],
+    ) -> Annotated[bool, "False when the same notice is already shown"]:
+        """Show a notice once, since a delegated run may repeat its caller's notice, as the API and the bots do"""
+        key = (notice.get("kind"), (notice.get("message") or "").strip(), tuple(notice.get("items") or []))
+        if key in self._notice_keys:
+            return False
+        self._notice_keys.add(key)
+        self.notice_cards.append(card)
+        return True
 
     def add_answer_chunk(self, content: Annotated[str, "Streamed answer text"]) -> None:
         """Append streamed answer text, keeping the chunks to check them against the answer the run ends with"""
@@ -1002,7 +1037,9 @@ class EventContext:
         redis: Annotated[Any, "OpenWebUI async redis client, for stashing the agent title"] = None,
         owui_file_ids: Annotated[Optional[dict[str, str]], "Agent file id -> Open WebUI file id"] = None,
         attachments: Annotated[Any, "Registers files the agent showed as Open WebUI files"] = None,
+        lively_status: Annotated[Optional["LivelyStatus"], "Keeps the status line moving during the run"] = None,
     ):
+        self.lively_status = lively_status
         self.owui_file_ids = owui_file_ids or {}
         self.attachments = attachments
         self.state_manager = state_manager
@@ -1017,6 +1054,17 @@ class EventContext:
         self.message_id = message_id
         self.redis = redis
         self._figure_links: Optional[FigureLinks] = None
+        self.texts = PipeStatusTexts(
+            locale=PipeStatusTexts.locale_of(headers.get("Accept-Language")), agent_name=agent_id
+        )
+
+    def step_label(
+        self,
+        event: Annotated[dict[str, Any], "Display event, its description in all our languages"],
+        fallback: Annotated[str, "Label of an event that describes itself in no language"],
+    ) -> Annotated[str, "The step in the language the turn is answered in"]:
+        descriptions = event.get("display_description") or {}
+        return descriptions.get(self.texts.locale) or descriptions.get(PipeStatusTexts.DEFAULT_LOCALE) or fallback
 
     async def figure_links(self) -> "FigureLinks":
         """Built on the first figure only: the route needs the concrete tenant, which costs one call to the AI-Hub."""
@@ -1260,6 +1308,22 @@ class ToolLoopStatusEventHandler(EventHandler):
                 },
             }
         )
+        return True
+
+
+class CostEventHandler(EventHandler):
+    """Costs are recorded, not shown: as a status they would replace what the agent is doing."""
+
+    async def can_handle(
+        self, event: Annotated[dict[str, Any], "Event to check"]
+    ) -> Annotated[bool, "True if cost event"]:
+        return "CostEvent" in event.get("_parent_event_names", [])
+
+    async def handle(
+        self,
+        event: Annotated[dict[str, Any], "Cost event"],
+        context: Annotated[EventContext, "Processing context"],
+    ) -> Annotated[bool, "Always returns True"]:
         return True
 
 
@@ -1529,9 +1593,6 @@ class ExceptionEventHandler(EventHandler):
         context.state_manager.close_current_block()
 
         message = event.get("message", "An error occurred")
-        error_content = f"\n\n> [!CAUTION]\n> {message}\n"
-
-        context.state_manager.start_text_block(error_content)
 
         await context.emitter(
             {
@@ -1544,7 +1605,7 @@ class ExceptionEventHandler(EventHandler):
                 },
             }
         )
-
+        await context.emitter({"type": "chat:message:error", "data": {"error": {"content": message}}})
         await context.emitter(
             {
                 "type": "replace",
@@ -1553,6 +1614,92 @@ class ExceptionEventHandler(EventHandler):
         )
 
         return False
+
+
+class NoticeCard:
+    """A notice as a self-contained HTML document.
+
+    Open WebUI renders each embed in a sandboxed frame without the page's styles or theme class, so the card brings
+    its own styles, follows the system colour scheme, and reports its height for the frame to fit it.
+    """
+
+    LOCK_KINDS: ClassVar[frozenset[str]] = frozenset({"no_accessible_knowledge", "skipped_knowledge"})
+    SVG_OPEN: ClassVar[str] = (
+        '<svg viewBox="0 0 24 24" width="{size}" height="{size}" fill="none" stroke="currentColor" stroke-width="2" '
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    )
+    LOCK_PATHS: ClassVar[str] = '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
+    INFO_PATHS: ClassVar[str] = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'
+    STYLE: ClassVar[str] = (
+        "html,body{margin:0;padding:0;background:transparent}"
+        'body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}'
+        ".card{box-sizing:border-box;padding:10px 12px;border-left:3px solid var(--accent);border-radius:6px;"
+        "background:var(--bg);color:var(--fg)}"
+        ".info{--accent:#3b82f6;--bg:#eff6ff;--fg:#1e293b;--muted:#475569;--rule:#bfdbfe}"
+        ".warning{--accent:#d97706;--bg:#fffbeb;--fg:#1f2937;--muted:#57534e;--rule:#fde68a}"
+        "@media (prefers-color-scheme:dark){"
+        ".info{--accent:#60a5fa;--bg:#1c2636;--fg:#e2e8f0;--muted:#94a3b8;--rule:#2e4a6e}"
+        ".warning{--accent:#f59e0b;--bg:#362a15;--fg:#f5f5f4;--muted:#a8a29e;--rule:#5c4419}"
+        "}"
+        ".title{display:flex;gap:8px;align-items:flex-start;font-weight:600}"
+        ".title svg,.hint svg{flex:none;margin-top:2px;color:var(--accent)}"
+        "ul{margin:6px 0 0;padding-left:42px}li{margin:2px 0}"
+        ".hint{display:flex;gap:6px;align-items:flex-start;margin-top:8px;padding-top:8px;"
+        "border-top:1px solid var(--rule);color:var(--muted);font-size:13px}"
+    )
+    SCRIPT: ClassVar[str] = (
+        "(function(){function report(){parent.postMessage({type:'iframe:height',"
+        "height:document.documentElement.scrollHeight},'*')}"
+        "window.addEventListener('load',report);"
+        "if(window.ResizeObserver){new ResizeObserver(report).observe(document.documentElement)}})();"
+    )
+
+    @classmethod
+    def render(cls, notice: Annotated[dict[str, Any], "Notice event"]) -> Annotated[str, "The card's HTML document"]:
+        severity = "warning" if notice.get("severity") == "warning" else "info"
+        icon_paths = cls.LOCK_PATHS if notice.get("kind") in cls.LOCK_KINDS else cls.INFO_PATHS
+        message = html.escape(notice.get("message", ""))
+        title = f'<div class="title">{cls._icon(icon_paths, 16)}<span>{message}</span></div>'
+        items = "".join(f"<li>{html.escape(item)}</li>" for item in notice.get("items") or [])
+        listing = f"<ul>{items}</ul>" if items else ""
+        hint = notice.get("hint")
+        hint_html = (
+            f'<div class="hint">{cls._icon(cls.INFO_PATHS, 14)}<span>{html.escape(hint)}</span></div>' if hint else ""
+        )
+        return (
+            f'<!DOCTYPE html><html><head><meta charset="utf-8"><style>{cls.STYLE}</style></head>'
+            f'<body><div class="card {severity}">{title}{listing}{hint_html}</div>'
+            f"<script>{cls.SCRIPT}</script></body></html>"
+        )
+
+    @classmethod
+    def _icon(cls, paths: Annotated[str, "SVG shapes"], size: Annotated[int, "Pixels"]) -> Annotated[str, "Inline SVG"]:
+        return f"{cls.SVG_OPEN.format(size=size)}{paths}</svg>"
+
+
+class NoticeEventHandler(EventHandler):
+    """Shows a notice as a card under the answer instead of in it, where people took it for what the model said.
+
+    Open WebUI's browser replaces the message's embeds with each event while its server merges them unless told to
+    replace, so every event carries all cards of the message so far.
+    """
+
+    async def can_handle(
+        self, event: Annotated[dict[str, Any], "Event to check"]
+    ) -> Annotated[bool, "True if notice event"]:
+        return "NoticeEvent" in event.get("_parent_event_names", [])
+
+    async def handle(
+        self,
+        event: Annotated[dict[str, Any], "Notice event"],
+        context: Annotated[EventContext, "Processing context"],
+    ) -> Annotated[bool, "Always returns True"]:
+        if not context.state_manager.add_notice(event, NoticeCard.render(event)):
+            return True
+        await context.emitter(
+            {"type": "embeds", "data": {"embeds": list(context.state_manager.notice_cards), "replace": True}}
+        )
+        return True
 
 
 class EmbeddingEventHandler(EventHandler):
@@ -1600,7 +1747,7 @@ class RetrieverEventHandler(EventHandler):
         nodes = event.get("nodes", [])
 
         if nodes:
-            description = event.get("display_description", {}).get("en", f"Found {len(nodes)} relevant documents")
+            description = context.step_label(event, f"Found {len(nodes)} relevant documents")
 
             await context.emitter(
                 {
@@ -1848,7 +1995,7 @@ class FetchWebPagesEventHandler(EventHandler):
         context: Annotated[EventContext, "Processing context"],
     ) -> Annotated[bool, "Always returns True"]:
         if event.get("urls") and event.get("reading", True):
-            description = event.get("display_description", {}).get("en", "Reading the linked web pages")
+            description = context.step_label(event, "Reading the linked web pages")
             status = {"action": None, "description": description, "done": False}
             await context.emitter({"type": "status", "data": status})
         return True
@@ -1876,14 +2023,13 @@ class WebPagesFetchedEventHandler(EventHandler):
         for page in pages:
             await context.emit_source(GroundingNodesEventHandler.source_data([page]), page.get("citation_id"))
         if pages:
-            description = f"Read {len(pages)} web page" + ("s" if len(pages) != 1 else "")
+            description = context.texts.text("read_page" if len(pages) == 1 else "read_pages", count=len(pages))
             status = {"action": None, "description": description, "done": True}
             await context.emitter({"type": "status", "data": status})
         if failures:
             unread = ", ".join(failure.get("url", "") for failure in failures)
-            await context.emitter(
-                {"type": "status", "data": {"description": f"Could not read: {unread}", "done": True, "error": True}}
-            )
+            description = context.texts.text("unread_pages", links=unread)
+            await context.emitter({"type": "status", "data": {"description": description, "done": True, "error": True}})
         if not pages and not failures:
             await context.emitter({"type": "status", "data": {"action": None, "description": "", "done": True}})
         return True
@@ -2039,7 +2185,7 @@ class RetrieveUserMemoryEventHandler(EventHandler):
                 source_data = self._build_memory_source_data(memory, memory_type="user")
                 await context.emit_source(source_data)
 
-            description = event.get("display_description", {}).get("en", f"Retrieved {len(memories)} user memories")
+            description = context.step_label(event, f"Retrieved {len(memories)} user memories")
 
             await context.emitter(
                 {
@@ -2112,9 +2258,7 @@ class RetrieveOrganizationMemoryEventHandler(EventHandler):
                 source_data = self._build_memory_source_data(memory, memory_type="organization")
                 await context.emit_source(source_data)
 
-            description = event.get("display_description", {}).get(
-                "en", f"Retrieved {len(memories)} organization memories"
-            )
+            description = context.step_label(event, f"Retrieved {len(memories)} organization memories")
 
             await context.emitter(
                 {
@@ -2234,8 +2378,11 @@ class StopEventHandler(EventHandler):
     """Keeps the whole answer the run ended with, to put back chunks of it that never arrived.
 
     The stream also carries the stop events of agents the run called, so every stop event replaces the answer kept
-    before it: the run's own stop comes last, and one that carries no answer leaves none to restore.
+    before it: the run's own stop comes last, and one that carries no answer leaves none to restore. A run refused for
+    lack of access streams no answer on purpose, since a notice card says why, so its answer is never put back.
     """
+
+    ANSWERED_BY_NOTICE: ClassVar[frozenset[str]] = frozenset({"no_accessible_knowledge"})
 
     async def can_handle(
         self, event: Annotated[dict[str, Any], "Event to check"]
@@ -2247,7 +2394,8 @@ class StopEventHandler(EventHandler):
         event: Annotated[dict[str, Any], "Stop event"],
         context: Annotated[EventContext, "Processing context"],
     ) -> Annotated[bool, "Always returns True"]:
-        context.state_manager.record_run_answer(self._answer_of(event))
+        answered_by_notice = event.get("reason") in self.ANSWERED_BY_NOTICE
+        context.state_manager.record_run_answer(None if answered_by_notice else self._answer_of(event))
         return True
 
     @staticmethod
@@ -2272,8 +2420,7 @@ class DefaultEventHandler(EventHandler):
         event: Annotated[dict[str, Any], "Display event"],
         context: Annotated[EventContext, "Processing context"],
     ) -> Annotated[bool, "Always returns True"]:
-        display_description = event.get("display_description", {})
-        event_description = display_description.get("en", "Processing...")
+        event_description = context.step_label(event, "Processing...")
 
         logger.debug(f"Processing DisplayEvent: {event.get('_event_name', 'unknown')}")
 
@@ -2308,8 +2455,10 @@ class EventProcessorFactory:
             ToolResultEventHandler(),
             DelegatedProgressEventHandler(),
             ToolLoopStatusEventHandler(),
+            CostEventHandler(),
             HumanInTheLoopHandler(),
             ExceptionEventHandler(),
+            NoticeEventHandler(),
             EmbeddingEventHandler(),
             RetrieverEventHandler(),
             GroundingNodesEventHandler(),
@@ -2334,6 +2483,283 @@ class EventProcessorFactory:
             handlers[i].set_next(handlers[i + 1])
 
         return handlers[0]
+
+
+# ============================================================================
+# Lively Status
+# ============================================================================
+
+
+class LivelyStatus:
+    """Keeps the status line moving while the agent works, with a short text that fits what it last reported.
+
+    A model call can take a minute and reports nothing meanwhile, so a line that only changed with the agent's events
+    would stand still and read as stuck. What the agent itself says, such as a tool's name, is kept for a while first.
+    The texts stay general on purpose: the pipe knows the kind of work, not how far it is.
+    """
+
+    STARTING, THINKING, SEARCHING, READING, RESULTS, WAITING = (
+        "starting",
+        "thinking",
+        "searching",
+        "reading",
+        "results",
+        "waiting",
+    )
+    TEXTS: ClassVar[dict[str, dict[str, list[str]]]] = {
+        STARTING: {
+            "de": [
+                "Ich lese Ihre Frage …",
+                "Ich verschaffe mir einen Überblick …",
+                "Lass mich kurz überlegen …",
+                "Ich laufe mich warm …",
+            ],
+            "en": ["Reading your question…", "Getting my bearings…", "Let me think about this…", "Warming up…"],
+            "fr": ["Je lis votre question…", "Je prends mes repères…", "Laissez-moi réfléchir…", "Je m'échauffe…"],
+            "it": ["Leggo la tua domanda…", "Mi sto orientando…", "Fammi pensare un momento…", "Mi sto scaldando…"],
+        },
+        THINKING: {
+            "de": [
+                "Ich denke nach …",
+                "Ich füge die Puzzleteile zusammen …",
+                "Ich lasse mir das durch den Kopf gehen …",
+                "Ich wäge die Möglichkeiten ab …",
+            ],
+            "en": ["Thinking…", "Connecting the dots…", "Turning it over in my mind…", "Weighing the options…"],
+            "fr": [
+                "Je réfléchis…",
+                "Je fais le lien entre les éléments…",
+                "Je tourne la question dans ma tête…",
+                "Je pèse les options…",
+            ],
+            "it": ["Sto pensando…", "Collego i punti…", "Ci sto ragionando sopra…", "Valuto le opzioni…"],
+        },
+        SEARCHING: {
+            "de": [
+                "Ich stöbere in den Quellen …",
+                "Ich folge einer Spur …",
+                "Ich suche an den richtigen Stellen …",
+                "Ich schaue in den Regalen nach …",
+            ],
+            "en": [
+                "Digging through the sources…",
+                "Following a lead…",
+                "Looking in the right places…",
+                "Checking the shelves…",
+            ],
+            "fr": [
+                "Je fouille dans les sources…",
+                "Je suis une piste…",
+                "Je cherche aux bons endroits…",
+                "Je parcours les rayons…",
+            ],
+            "it": ["Scavo tra le fonti…", "Seguo una traccia…", "Cerco nei posti giusti…", "Controllo gli scaffali…"],
+        },
+        READING: {
+            "de": [
+                "Ich lese genau nach …",
+                "Ich picke das Wichtige heraus …",
+                "Ich gehe Zeile für Zeile durch …",
+                "Ich ordne, was ich finde …",
+            ],
+            "en": [
+                "Reading closely…",
+                "Picking out the important bits…",
+                "Going line by line…",
+                "Sorting what I find…",
+            ],
+            "fr": [
+                "Je lis attentivement…",
+                "Je relève l'essentiel…",
+                "J'avance ligne par ligne…",
+                "Je trie ce que je trouve…",
+            ],
+            "it": [
+                "Leggo con attenzione…",
+                "Scelgo le parti importanti…",
+                "Procedo riga per riga…",
+                "Ordino quello che trovo…",
+            ],
+        },
+        RESULTS: {
+            "de": [
+                "Ich sehe mir die Ergebnisse an …",
+                "Ich setze alles zusammen …",
+                "Ich werde aus den Ergebnissen schlau …",
+                "Ich vergleiche meine Notizen …",
+            ],
+            "en": [
+                "Looking at what came back…",
+                "Piecing it together…",
+                "Making sense of the results…",
+                "Comparing notes…",
+            ],
+            "fr": [
+                "Je regarde ce qui est revenu…",
+                "J'assemble les morceaux…",
+                "J'interprète les résultats…",
+                "Je compare mes notes…",
+            ],
+            "it": [
+                "Guardo che cosa è arrivato…",
+                "Metto insieme i pezzi…",
+                "Interpreto i risultati…",
+                "Confronto gli appunti…",
+            ],
+        },
+        WAITING: {
+            "de": [
+                "Ich bin noch dran …",
+                "Das braucht etwas mehr Sorgfalt …",
+                "Gut Ding will Weile haben …",
+                "Danke für Ihre Geduld …",
+            ],
+            "en": [
+                "Still on it…",
+                "This one needs a bit more care…",
+                "Good things take a moment…",
+                "Thanks for your patience…",
+            ],
+            "fr": [
+                "J'y travaille encore…",
+                "Cela demande un peu plus de soin…",
+                "Les bonnes choses prennent du temps…",
+                "Merci de votre patience…",
+            ],
+            "it": [
+                "Ci sto ancora lavorando…",
+                "Qui serve un po' più di cura…",
+                "Le cose fatte bene richiedono tempo…",
+                "Grazie per la pazienza…",
+            ],
+        },
+    }
+
+    # The answer, a question to the user or the end of the run: a text about working would be wrong beside them
+    QUIET_EVENTS: ClassVar[set[str]] = {
+        "ChunkEvent",
+        "HumanInTheLoopRequestEvent",
+        "StopEvent",
+        "ExceptionEvent",
+    }
+    RESULT_EVENTS: ClassVar[set[str]] = {
+        "ToolResultEvent",
+        "RetrieverEvent",
+        "WebSearchedEvent",
+        "WebPagesFetchedEvent",
+        "RecordsExtractedEvent",
+    }
+    TOOL_STAGES: ClassVar[list[tuple[re.Pattern, str]]] = [
+        (re.compile(r"(?<![a-z])(read|extract|fetch|open)(?![a-z])"), READING),
+        (re.compile(r"(?<![a-z])(search|find|list|select|retrieve)(?![a-z])"), SEARCHING),
+    ]
+    # Reads documents for most of its run, but names no tool while it does
+    READING_AGENTS: ClassVar[set[str]] = {"KnowledgeExtractionAgent"}
+
+    TICK_SECONDS: ClassVar[float] = 1.0
+    CHANGE_SECONDS: ClassVar[float] = 6.0
+    AFTER_CLEARED_SECONDS: ClassVar[float] = 1.5
+    QUIET_FOR_SECONDS: ClassVar[float] = 30.0
+    # Open WebUI keeps every status with the message, so a run of many minutes must not add one every few seconds
+    WAITING_CHANGE_SECONDS: ClassVar[float] = 20.0
+
+    def __init__(
+        self,
+        emitter: Annotated[EventEmitter, "Open WebUI's event emitter"],
+        locale: Annotated[str, "One of the supported locales"],
+        agent_class: Annotated[str, "The agent behind the answer"],
+        clock: Annotated[Callable[[], float], "Seconds that only ever grow"] = time.monotonic,
+    ) -> None:
+        self._emitter = emitter
+        self._locale = locale
+        self._working_stage = self.READING if agent_class in self.READING_AGENTS else self.THINKING
+        self._clock = clock
+        self._stage: Optional[str] = self.STARTING
+        self._last_news = clock()
+        self._next_change = clock() + self.CHANGE_SECONDS / 2
+        self._remaining: dict[str, list[str]] = {}
+        self._shown: Optional[str] = None
+        self._random = secrets.SystemRandom()
+        self._stopped = asyncio.Event()
+        # A text still being sent when the answer starts would otherwise land after the status that clears it
+        self._sending = asyncio.Lock()
+        self._task: Optional[asyncio.Task] = None
+
+    async def __aenter__(self) -> Self:
+        self._task = asyncio.create_task(self._run())
+        return self
+
+    async def __aexit__(self, *_: Annotated[Any, "Exception details, not handled here"]) -> None:
+        """A text on its way out is waited for, so none ever lands after the status that ends the turn."""
+        self._stopped.set()
+        if self._task is not None:
+            await self._task
+
+    async def emit(self, event: Annotated[dict[str, Any], "An Open WebUI event of this run"]) -> None:
+        """Pass the event on; a status of the agent's own stays for a while before a text replaces it."""
+        if event.get("type") != "status":
+            await self._emitter(event)
+            return
+        async with self._sending:
+            # Open WebUI words a search status itself, from its action and queries, so it has no description
+            cleared = not event["data"].get("description") and not event["data"].get("action")
+            self._next_change = self._clock() + (self.AFTER_CLEARED_SECONDS if cleared else self.CHANGE_SECONDS)
+            self._shown = None
+            await self._emitter(event)
+
+    async def follow(self, event: Annotated[dict[str, Any], "An event of the agent's run"]) -> None:
+        """Choose the texts that fit what the agent just reported, and take a shown one away where none fits."""
+        async with self._sending:
+            self._last_news = self._clock()
+            self._stage = self._stage_after(event)
+            if self._stage is None and self._shown is not None:
+                self._shown = None
+                await self._emitter({"type": "status", "data": {"action": None, "description": "", "done": True}})
+
+    def _stage_after(self, event: Annotated[dict[str, Any], "An event of the agent's run"]) -> Optional[str]:
+        names = {event.get("_event_name"), *event.get("_parent_event_names", [])}
+        if names & self.QUIET_EVENTS:
+            return None
+        if names & self.RESULT_EVENTS:
+            return self.RESULTS
+        if "SearchWebEvent" in names or "EmbeddingEvent" in names:
+            return self.SEARCHING
+        if "FetchWebPagesEvent" in names:
+            return self.READING
+        if "ToolEvent" in names:
+            tool = str(event.get("name") or "").lower()
+            return next((stage for pattern, stage in self.TOOL_STAGES if pattern.search(tool)), self._working_stage)
+        # A thought or a finished model call ends the start, but says nothing new about a stage already known; after
+        # an answer's text it is only bookkeeping.
+        return self._working_stage if self._stage == self.STARTING else self._stage
+
+    async def _run(self) -> None:
+        while not self._stopped.is_set():
+            try:
+                async with self._sending:
+                    await self._tick()
+            except Exception:
+                logger.warning("Could not show a status text", exc_info=True)
+            try:
+                await asyncio.wait_for(self._stopped.wait(), self.TICK_SECONDS)
+            except asyncio.TimeoutError:
+                continue
+
+    async def _tick(self) -> None:
+        now = self._clock()
+        if self._stage is None or now < self._next_change:
+            return
+        waiting = now - self._last_news >= self.QUIET_FOR_SECONDS
+        self._next_change = now + (self.WAITING_CHANGE_SECONDS if waiting else self.CHANGE_SECONDS)
+        self._shown = self._next_text(self.WAITING if waiting else self._stage)
+        await self._emitter({"type": "status", "data": {"action": None, "description": self._shown, "done": False}})
+
+    def _next_text(self, stage: Annotated[str, "One of TEXTS"]) -> Annotated[str, "A text not shown lately"]:
+        """In random order, each text of a stage once before any of them returns."""
+        if not self._remaining.get(stage):
+            texts = self.TEXTS[stage][self._locale]
+            self._remaining[stage] = self._random.sample(texts, k=len(texts))
+        return self._remaining[stage].pop()
 
 
 # ============================================================================
@@ -2400,10 +2826,14 @@ class StreamingService:
 
         logger.debug(f"Streaming {event_name} to: {endpoint_url}")
 
+        lively_status = LivelyStatus(
+            event_emitter, PipeStatusTexts.locale_of(headers.get("Accept-Language")), agent_class
+        )
+
         # Build context for event processing
         context = EventContext(
             state_manager=state_manager,
-            emitter=event_emitter,
+            emitter=lively_status.emit,
             caller=event_caller,
             headers=headers,
             agent_class=agent_class,
@@ -2415,20 +2845,22 @@ class StreamingService:
             redis=redis,
             owui_file_ids=owui_file_ids,
             attachments=attachments,
+            lively_status=lively_status,
         )
 
         async with httpx.AsyncClient(
             timeout=None, follow_redirects=True, auth=self._auth_service.sign_request
         ) as client:
             try:
-                result = await self._process_stream(
-                    client,
-                    endpoint_url,
-                    event_payload,
-                    headers,
-                    context,
-                    stream_start_callback,
-                )
+                async with lively_status:
+                    result = await self._process_stream(
+                        client,
+                        endpoint_url,
+                        event_payload,
+                        headers,
+                        context,
+                        stream_start_callback,
+                    )
 
                 if result and result.get("type") == "error":
                     # HTTP error occurred - handle it
@@ -2524,6 +2956,8 @@ class StreamingService:
                 return False
 
             event = json.loads(json_str)
+            if context.lively_status is not None:
+                await context.lively_status.follow(event)
             return await self._event_processor.process(event, context)
 
         except json.JSONDecodeError as e:
@@ -2543,6 +2977,9 @@ class StreamingService:
         status_code = error_info["status_code"]
         error_body = error_info["body"]
         error_msg = f"HTTP {status_code}"
+        # A refusal is no connection fault: the API words it for the user, naming what they may not use and whom to ask.
+        refused = status_code in (401, 403)
+        error_text: Optional[str] = None
 
         logger.debug(f"HTTP {status_code} error body: {error_body}")
 
@@ -2551,6 +2988,7 @@ class StreamingService:
             detail = error_data.get("detail", {})
             if isinstance(detail, dict) and detail.get("message"):
                 error_msg = detail["message"]
+                error_text = self._refusal_text(detail) if refused else None
             elif isinstance(detail, str):
                 error_msg = detail
             else:
@@ -2565,24 +3003,35 @@ class StreamingService:
                 "type": "status",
                 "data": {
                     "action": None,
-                    "description": f"Connection error: {error_msg}",
+                    "description": error_msg if refused else f"Connection error: {error_msg}",
                     "done": True,
                     "error": True,
                 },
             }
         )
 
-        await self._show_error_in_answer(error_msg, emitter, state_manager)
+        await self._show_error(error_text or error_msg, emitter, state_manager)
 
     @staticmethod
-    async def _show_error_in_answer(
+    def _refusal_text(
+        detail: Annotated[dict[str, Any], "Structured refusal: message, items, optional hint"],
+    ) -> Annotated[str, "The refusal as the banner's plain text"]:
+        lines = [detail["message"], *(f"- {item}" for item in detail.get("items") or [])]
+        if detail.get("hint"):
+            lines += ["", detail["hint"]]
+        return "\n".join(lines)
+
+    @staticmethod
+    async def _show_error(
         message: Annotated[str, "Error to show"],
         emitter: Annotated[EventEmitter, "Event emitter"],
         state_manager: Annotated[StreamingStateManager, "State manager"],
     ) -> None:
-        """The pipe returns the state as the final answer, so an error emitted only as a delta was replaced by an
-        empty answer: a refused user saw nothing at all."""
-        state_manager.start_text_block(f"\n\n> [!CAUTION]\n> {message}\n")
+        """Show the error as the message's error banner, never as answer text, which people read as the model's words.
+
+        The content is replaced with the answer as it stands, since the pipe returns that state as the final answer.
+        """
+        await emitter({"type": "chat:message:error", "data": {"error": {"content": message}}})
         await emitter({"type": "replace", "data": {"content": state_manager.serialize_to_html()}})
 
     async def _handle_general_error(
@@ -2606,7 +3055,7 @@ class StreamingService:
             }
         )
 
-        await self._show_error_in_answer(str(error), emitter, state_manager)
+        await self._show_error(str(error), emitter, state_manager)
 
     async def send_hitl_response(
         self,
@@ -2828,6 +3277,96 @@ class WebReferenceService:
         """Attach Webpage sends `type: "text"` with the page's `url` and its text nested under `file.data`; a temporary
         chat's upload is `type: "text"` too, but carries its text at the top level and no URL."""
         return file.get("type") == "text" and file.get("content") is None and bool(file.get("url"))
+
+
+class PipeStatusTexts(BaseModel):
+    """The statuses the pipe words itself, in the language the turn is answered in; an agent's steps bring their own.
+
+    Without the ones before the agent's first step the answer stays blank while files upload and the API is asked
+    about open questions, which on a slow turn reads as if nothing happened.
+    """
+
+    SUPPORTED_LOCALES: ClassVar[tuple[str, ...]] = ("de", "en", "fr", "it")
+    DEFAULT_LOCALE: ClassVar[str] = "en"
+    TEXTS: ClassVar[dict[str, dict[str, str]]] = {
+        "starting": {
+            "de": "{agent} wird gestartet …",
+            "en": "Starting {agent}…",
+            "fr": "Démarrage de {agent}…",
+            "it": "Avvio di {agent}…",
+        },
+        "preparing_files": {
+            "de": "Dateien werden vorbereitet …",
+            "en": "Preparing your files…",
+            "fr": "Préparation de vos fichiers…",
+            "it": "Preparazione dei file…",
+        },
+        "waiting": {
+            "de": "Warten auf {agent} …",
+            "en": "Waiting for {agent}…",
+            "fr": "En attente de {agent}…",
+            "it": "In attesa di {agent}…",
+        },
+        "read_page": {
+            "de": "{count} Webseite gelesen",
+            "en": "Read {count} web page",
+            "fr": "{count} page web lue",
+            "it": "{count} pagina web letta",
+        },
+        "read_pages": {
+            "de": "{count} Webseiten gelesen",
+            "en": "Read {count} web pages",
+            "fr": "{count} pages web lues",
+            "it": "{count} pagine web lette",
+        },
+        "unread_pages": {
+            "de": "Nicht gelesen: {links}",
+            "en": "Could not read: {links}",
+            "fr": "Pages non lues : {links}",
+            "it": "Pagine non lette: {links}",
+        },
+        "completed": {
+            "de": "Antwort abgeschlossen",
+            "en": "Response completed",
+            "fr": "Réponse terminée",
+            "it": "Risposta completata",
+        },
+    }
+
+    locale: Annotated[str, Field(description="One of the supported locales")] = DEFAULT_LOCALE
+    agent_name: Annotated[str, Field(description="The agent's name as the model picker shows it")]
+
+    @classmethod
+    def for_request(
+        cls,
+        accept_language: Annotated[str | None, "The Accept-Language header the turn's API calls carry"],
+        model: Annotated[dict[str, Any] | None, "The model Open WebUI resolved for this turn"],
+        agent_id: Annotated[str, "Fallback name when the model has none"],
+    ) -> Self:
+        return cls(locale=cls.locale_of(accept_language), agent_name=str((model or {}).get("name") or agent_id))
+
+    @classmethod
+    def locale_of(cls, accept_language: Annotated[str | None, "Accept-Language header"]) -> Annotated[str, "Locale"]:
+        """The first listed language we have texts in, as the API picks it, so statuses and answer never differ;
+        quality values are ignored because browsers list languages in the user's order."""
+        for listed in (accept_language or "").split(","):
+            primary = listed.split(";")[0].strip().lower().split("-")[0]
+            if primary in cls.SUPPORTED_LOCALES:
+                return primary
+        return cls.DEFAULT_LOCALE
+
+    def text(
+        self, key: Annotated[str, "One of TEXTS"], **values: Annotated[Any, "What the text's other placeholders name"]
+    ) -> Annotated[str, "The status in this locale"]:
+        return self.TEXTS[key][self.locale].format(agent=self.agent_name, **values)
+
+    async def emit(
+        self,
+        emitter: Annotated[Any, "Open WebUI's event emitter"],
+        key: Annotated[str, "One of TEXTS"],
+        done: Annotated[bool, "Whether nothing follows this status"] = False,
+    ) -> None:
+        await emitter({"type": "status", "data": {"action": None, "description": self.text(key), "done": done}})
 
 
 class TemporaryUploadScope(BaseModel):
@@ -3358,8 +3897,7 @@ class ResponseMergeService:
         OpenWebUI has already merged the *agent* workspace model's params into the body, so splatting it
         would let an agent's ``max_tokens`` silently truncate the merge.
         """
-        accept_language = request.headers.get("Accept-Language") if request else None
-        headers = self._auth_service.prepare_headers(user["name"], user["email"], accept_language)
+        headers = self._auth_service.prepare_turn_headers(user, metadata, request)
         inject(headers)
 
         payload = {
@@ -3738,12 +4276,15 @@ class Pipe:
         ) as span:
             state_manager = StreamingStateManager()
             try:
+                headers = self._auth_service.prepare_turn_headers(__user__, __metadata__, __request__)
+                status = PipeStatusTexts.for_request(
+                    headers.get("Accept-Language"), __metadata__.get("model"), agent_id
+                )
+                # First, before any call that can take seconds, so the answer never sits blank.
+                await status.emit(__event_emitter__, "starting")
                 logger.debug(f"Processing request for {agent_class}.{agent_id}")
                 logger.debug(f"Thread ID: {thread_id}, Display ID: {display_id}")
 
-                # Prepare authentication (forward Accept-Language for localized error messages)
-                accept_language = __request__.headers.get("Accept-Language") if __request__ else None
-                headers = self._auth_service.prepare_headers(__user__["name"], __user__["email"], accept_language)
                 inject(headers)
 
                 # Convert messages
@@ -3751,6 +4292,8 @@ class Pipe:
 
                 redis = getattr(getattr(getattr(__request__, "app", None), "state", None), "redis", None)
 
+                if __files__:
+                    await status.emit(__event_emitter__, "preparing_files")
                 # Process files — upload to agent's dedicated bucket
                 files, owui_file_ids = await self._file_service.prepare_files_for_event(
                     __files__, agent_class, agent_id, headers, thread_id, __user__["id"], redis
@@ -3796,17 +4339,7 @@ class Pipe:
                     if web_references:
                         event_payload["web_references"] = web_references
 
-                # Emit initial status
-                await __event_emitter__(
-                    {
-                        "type": "status",
-                        "data": {
-                            "action": None,
-                            "description": f"Connecting to agent {agent_class}.{agent_id}...",
-                            "done": False,
-                        },
-                    }
-                )
+                await status.emit(__event_emitter__, "waiting")
 
                 # Layer 1 (tags): deterministic, owned by the pipeline — not LLM-generated and not a
                 # protocol event. Tag the conversation with the agent class that handled it, merged into
@@ -3852,16 +4385,7 @@ class Pipe:
 
                 # A failed stream already set its error status, which this one would cover up
                 if completed:
-                    await __event_emitter__(
-                        {
-                            "type": "status",
-                            "data": {
-                                "action": None,
-                                "description": "Response completed",
-                                "done": True,
-                            },
-                        }
-                    )
+                    await status.emit(__event_emitter__, "completed", done=True)
 
                 logger.debug("Request processing completed")
                 return self._finished_answer(state_manager, body.get("stream", False))
@@ -3881,9 +4405,7 @@ class Pipe:
                 )
                 span.record_exception(e)
                 span.set_status(trace.Status(trace.StatusCode.ERROR, str(e)))
-                error_text = f"\n\n> Error: {e}" if state_manager.serialize_to_html() else f"Error: {e}"
-                state_manager.close_current_block()
-                state_manager.start_text_block(error_text)
+                await __event_emitter__({"type": "chat:message:error", "data": {"error": {"content": str(e)}}})
                 state_manager.finalize_all_blocks()
                 return self._finished_answer(state_manager, body.get("stream", False))
 

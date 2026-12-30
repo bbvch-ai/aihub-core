@@ -31,6 +31,9 @@ tool_loop_condensed_event:
 conversation_title_event:
   name: Conversation Title
   description: The agent generated a title summarizing the topic of the conversation.
+notice_event:
+  name: Notice
+  description: "A note on how the answer came about was shown to the user."
 follow_up_questions_event:
   name: Follow-up Questions
   description: The agent suggested follow-up questions the user might want to ask
@@ -273,9 +276,9 @@ context_composed_event:
   description: The chat history the model receives, with every retrieved context block
     merged in
 refusal_stop_event:
-  name: Turn Refused
-  description: The assistant refused this turn because of its input, and told the
-    user why.
+  name: Turn Not Answered
+  description: The assistant ended this turn without an answer, because of its input
+    or what a source it reads answered, and told the user why.
 contextualize_conversation_event:
   name: Contextualize Conversation
   description: Understanding the question

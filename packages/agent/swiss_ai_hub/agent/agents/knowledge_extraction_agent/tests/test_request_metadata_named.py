@@ -9,7 +9,7 @@ from swiss_ai_hub.core.generative_ai import (
     DocumentType,
 )
 
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_table import ExtractionTable
 from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
 

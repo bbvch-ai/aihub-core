@@ -79,6 +79,13 @@ class ScheduleEntity(Document):
     locale: Annotated[
         str | None, Field(description="The owner's language when saving, which a personal run answers in.")
     ] = None
+    token_scope: Annotated[
+        list[str] | None,
+        Field(
+            description="The scope of the API token that last set a personal schedule's message, which its runs stay "
+            "within; None when a login or a full-access token set it, and for a system schedule."
+        ),
+    ] = None
 
     class Settings:
         name = "schedules"

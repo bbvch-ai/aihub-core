@@ -37,6 +37,7 @@ class TestModelInvocationReturns404ForUnknownModels:
                     model_name="transcription/does-not-exist",
                     file=Mock(),
                     user=fake_user(),
+                    t=Mock(),
                     language=None,
                     prompt=None,
                     response_format="json",
@@ -57,6 +58,7 @@ class TestModelInvocationReturns404ForUnknownModels:
                     input_text="hello",
                     tts_request=_tts_request(),
                     user=fake_user(),
+                    t=Mock(),
                 )
         assert exc.value.status_code == 404
 
@@ -75,6 +77,7 @@ class TestModelInvocationReturns404ForUnknownModels:
                     model_name="image-generation/does-not-exist",
                     image_generation_request=generation_request,
                     user=fake_user(),
+                    t=Mock(),
                 )
         assert exc.value.status_code == 404
 
@@ -89,8 +92,10 @@ class TestTtsAccessControl:
                     input_text="hello",
                     tts_request=_tts_request(),
                     user=fake_user(),
+                    t=Mock(side_effect=lambda path, **_: path),
                 )
         assert exc.value.status_code == 403
+        assert exc.value.detail["message"] == "api.common.access_refused.model"
 
 
 class TestTextToSpeechRequestModelField:

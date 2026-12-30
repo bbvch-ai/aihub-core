@@ -1,7 +1,7 @@
 ---
 title: Wissensextraktions-Agent
 description: Sammelt Datensätze aus vielen Wissensdokumenten in einer Tabelle, etwa jede Hardware-Position auf den Rechnungen 2025 eines Lieferanten, jede Zeile mit der Datei, aus der sie stammt.
-source_sha: 7fd478afdb8173224c41999c3f6b0e3a3e3969b9d2b3d6b92ca03d05286f7e8c
+source_sha: 11f05f433865ac6d5d9fd88723e85d0dd9d1feedbb74b496a8e2d22c0307335c
 ---
 
 # Wissensextraktions-Agent
@@ -18,7 +18,7 @@ Setzen Sie ihn ein, wenn die Antwort eine Liste von Datensätzen ist, die über 
 Rechnungspositionen, Vertragsparteien, Service-Levels, Fristen. Für eine Frage, die ein Abschnitt beantwortet, ist der
 [Document Intelligence Assistant](../5_document_intelligence_assistant/) schneller und nennt seine Quellen. Der
 [Universal Agent](../13_universal_agent/) bietet dieselbe Extraktion als eines seiner Werkzeuge an, wenn sein Profil die
-Dokumentwerkzeuge einschaltet, mit demselben Anfrageformular, bevor er extrahiert.
+Dokumentwerkzeuge einschaltet, mit demselben Anfrageformular, bevor er extrahiert, wo sein Profil eines verlangt.
 :::
 
 ## Was er tut
@@ -26,7 +26,7 @@ Dokumentwerkzeuge einschaltet, mit demselben Anfrageformular, bevor er extrahier
 ```mermaid
 flowchart LR
     A[Benutzernachricht] --> B[Anfrage lesen]
-    B --> C[Benutzer bestätigt<br/>im Formular]
+    B --> C[Benutzer bestätigt im Formular,<br/>wo das Profil es verlangt]
     C --> D[Jedes Dokument<br/>im Bereich]
     D --> E[Spalten entwerfen]
     E --> F[Aus jedem Dokument<br/>parallel extrahieren]
@@ -37,9 +37,12 @@ flowchart LR
    zählen (die Dokumentbedingung), welche Zeilen behalten werden, jeden Ordner und jede Datei, die der Benutzer nennt,
    den Zeitraum, auf den die gesuchten Dokumente datiert sind, und jede verlangte Berechnung. Eine Folgefrage wie
    *«dasselbe für 2024»* wird zusammen mit der Unterhaltung gelesen.
-2. **Anfrage bestätigen.** Bevor ein Dokument gelesen wird, zeigt der Agent in einem Formular, was er verstanden hat,
-   und der Benutzer bestätigt oder korrigiert es (siehe [Das Anfrageformular](#das-anfrageformular)). Was der Benutzer
-   bestätigt, wird gelesen und extrahiert.
+2. **Anfrage bestätigen, wo das Profil es verlangt.** Mit eingeschaltetem **Anfrage vor dem Lesen bestätigen** zeigt der
+   Agent in einem Formular, was er verstanden hat, bevor ein Dokument gelesen wird, und der Benutzer bestätigt oder
+   korrigiert es (siehe [Das Anfrageformular](#das-anfrageformular)). Standardmässig wird die Anfrage ohne Rückfrage so
+   extrahiert, wie sie gelesen wurde, und die Antwort sagt, wie sie gelesen wurde (siehe
+   [Ohne das Formular](#ohne-das-formular)). Eine Anfrage eines anderen Agenten, etwa des Universal Agent, wird nie
+   zurückgefragt.
 3. **Jedes Dokument im Bereich nehmen.** Jedes Dokument in den Sammlungen und im Pfadfilter des Profils wird gelesen,
    eingegrenzt nur durch den bestätigten Ablageort. Eine Datei, die der Benutzer nennt, mit ihrem Pfad oder nur mit
    ihrem Namen, mit oder ohne Endung, meint nur diese Datei, nicht ihren Ordner. Keine Suche entscheidet, welche
@@ -68,7 +71,11 @@ flowchart LR
    ganze Tabelle als CSV-Datei: im Chat an die Antwort angehängt, über die API als Download-Link. Ein Dokument, das
    nicht gelesen werden konnte, wird mit dem Grund unter der Tabelle aufgeführt; die Zeilen der anderen Dokumente sind
    davon nicht betroffen. Dokumente, die gelesen wurden, aber keine Zeilen ergaben, stehen unter «Keine Zeilen aus»,
-   damit ein leeres Ergebnis nie wie eine fehlende Klausel aussieht.
+   damit ein leeres Ergebnis nie wie eine fehlende Klausel aussieht. Die Zeilen sind nach der ersten Datenspalte
+   sortiert, die einen Wert enthält, in der Antwort wie in der CSV-Datei: Zahlen und Daten nach ihrem Wert, Text
+   alphabetisch, Zeilen ohne Wert zuletzt. Die Spalten, die die Quelle nennen (Sammlung, Pfad und Datei), zählen nicht.
+   Verträge mit den Standardspalten sind deshalb nach Datum sortiert; um sie nach Lieferant zu sortieren, setzen Sie
+   unter **Spalten** den Aussteller an die erste Stelle.
 
 Der Chat zeigt jeden Schritt, während er geschieht: eine Zeile dazu, wie viele Dokumente gelesen werden, welche Spalten
 die Tabelle hat und wie lange es ungefähr dauert; eine Zeile, wenn ein langes Dokument beginnt; eine Zeile pro Dokument,
@@ -77,17 +84,119 @@ sobald es extrahiert ist, mit seinen ersten Zeilen («12 von 150 · invoice.pdf:
 AG»); und, solange ein Dokument länger als eine Minute braucht, eine Zeile, dass es noch gelesen wird. Eine Antwort kann
 viele Minuten dauern, wenn viele Dokumente gelesen werden; der Fortschritt zeigt, dass sie noch läuft.
 
+### Ohne das Formular
+
+Standardmässig (**Anfrage vor dem Lesen bestätigen** ausgeschaltet) fragt der Agent nichts zurück: kein Formular und
+keine Stichprobe einer grossen Auswahl. Er liest die Anfrage, extrahiert sie innerhalb der Sammlungen, des Pfadfilters
+und der [Obergrenze](#wenn-mehr-dokumente-passen-als-die-obergrenze) des Profils und antwortet mit der Tabelle. Dasselbe
+gilt immer, wenn ein anderer Agent fragt, unabhängig vom Schalter, da dort niemand eine Rückfrage beantworten könnte.
+Damit lässt sich der Agent aus dem [Universal Agent](../13_universal_agent/) und für unbeaufsichtigte Läufe nutzen.
+
+Da niemand die Lesung bestätigt, beginnt die Antwort mit der **Anfrage, wie verstanden**: den Sammlungen, dem Ablageort,
+der Bedingung aus den Anweisungen des Profils, falls vorhanden, der Dokumentbedingung mit ihrem Zeitraum, der
+Filterbedingung und den Spalten. Die Zusammenfassung unter der Tabelle sagt dann, wie viele Dokumente gelesen, wegen
+ihres Zeitraums oder Typs ausgelassen, von der Dokumentbedingung übersprungen oder als unbekannt beurteilt wurden. Ein
+falsch gelesener Teil zeigt sich dort, und eine Folgenachricht korrigiert ihn, etwa *«nur invoices/2025»*. Mit
+eingeschaltetem [Discovery-Modus](#discovery-modus) sagt die Antwort auch, dass nach den Dokumenten gesucht wurde,
+sodass einige fehlen können.
+
+Schreiben Sie die Anfrage so, dass sie nennt, worauf es ankommt: den Ort (eine Sammlung oder einen Ordner), die Art des
+Dokuments, den Zeitraum, jede Bedingung an ganze Dokumente und an Zeilen sowie die Spalten, zum Beispiel *«Sammlung
+Finance: Rechnungen von Hooli datiert 2025, nur Hardware-Positionen; Spalten: Rechnungsnummer, Datum, Position,
+Betrag»*.
+
+### Der Abschnitt Instruction
+
+Der Abschnitt **Instruction** legt fest, wofür ein Profil da ist. Er ist bei jedem neuen Profil eingeschaltet und
+enthält drei Felder:
+
+- **Anweisungs-Prompt**: wird bei jeder Anfrage des Profils nach den eigenen Anweisungen des Agenten angefügt,
+  vorausgefüllt mit einem Standard, der das Modell anweist, Werte genau wie gedruckt zu übernehmen und nie einen zu
+  raten. Ergänzen Sie, wie Dokumente benannt sind, welche Ordner was enthalten oder wie ein Wert zu lesen ist. Eine
+  Bedingung hier, etwa *nur die Verträge mit Hooli*, gilt für jede Anfrage des Profils, zusammen mit jeder Bedingung,
+  die die Anfrage hinzufügt, und die Antwort nennt sie als *Bedingung aus dem Profil*. Sie wird getrennt von der Anfrage
+  gelesen, sodass eine Anfrage sie einengen, aber nie ersetzen kann: Verlangt eine Anfrage etwas anderes (*«Verträge mit
+  Initech»*), wird nichts gelesen, und die Antwort nennt beides. Den Satz liest weiterhin ein Modell. Nutzen Sie daher
+  die Sammlungen, den Pfadfilter und den Dokumenttyp, die der Code durchsetzt, für alles, was ein Profil nie lesen darf.
+- **Dokumenttyp**: der eine Typ, den das Profil liest. Die Liste zeigt nur die Typen, die die Ingestion in den
+  Sammlungen des Profils klassifiziert hat, mit der Anzahl Dokumente je Typ, und wie viele Dokumente keinen Typ haben.
+  Wählen Sie genau einen.
+- **Spalten**: die Spalten, die jede Tabelle des Profils enthält, in ihrer Reihenfolge, aus einer Liste gewählt. Die
+  Wahl eines Typs wählt seinen Standardsatz, die Werte, die die Ingestion für diesen Typ erfasst (bei einem Vertrag:
+  Datum, Referenznummer, Aussteller, Empfänger, Gesamtbetrag, Währung, Zeitraum, Bezugsnummern, Kündigungsfrist,
+  Gerichtsstand). Haken Sie sie in der Liste an oder ab, wählen oder leeren Sie mit dem Kästchen oben alle, oder tippen
+  Sie einen eigenen Namen (etwa *Position*) ins Suchfeld und drücken Sie Enter. Bleibt das Feld leer, gilt der
+  Standardsatz des Typs. Ein Typwechsel ersetzt die Spalten nur, solange sie noch der Satz des vorherigen Typs sind.
+
+Der Typ ist strikt. Gelesen werden nur Dokumente, die als dieser Typ klassifiziert sind: Ein Vertragsprofil liest kein
+Service Level Agreement und keine Police, ein Rechnungsprofil keine Gutschrift, und Dokumente, die die Ingestion nicht
+klassifiziert hat, werden gar nicht gelesen. Der Code setzt dies in den Werkzeugen zum Auflisten, Suchen, Ordnen und
+Lesen, in der Anfrage und in der Extraktion durch. Eine Anfrage grenzt innerhalb davon ein, erweitert aber nie: In einem
+Vertragsprofil liest *«alle Rechnungen»* nichts, und die Antwort sagt, dass dieser Agent nur Verträge liest. Zeigt die
+Typauswahl Dokumente ohne Typ, lassen Sie die Klassifizierung für die Wissensdatenbank laufen (**Bestehende Dokumente
+klassifizieren** auf der Seite Wissen, siehe
+[Wann Dokumente klassifiziert werden](../../8_knowledges/3_document_types/index.de.md#wann-dokumente-klassifiziert-werden)),
+damit das Profil sie lesen kann.
+
+Die Spalten sind auf dieselbe Weise fest. Jede Tabelle beginnt mit ihnen, was immer die Anfrage verlangt: Eine Anfrage
+kann danach Spalten hinzufügen (*«Verträge mit Hooli, mit dem Ort der Unterzeichnung»* fügt *Ort der Unterzeichnung*
+hinzu), aber keine weglassen, und eine Anfrage ohne Spalten erhält die des Profils. Die Antwort nennt sie unter
+**Anfrage, wie verstanden** gesondert, als *Spalten aus dem Profil*. Mit **Anfrage vor dem Lesen bestätigen** zeigt das
+Formular sie zusammen mit den Spalten der Anfrage, und eine Spalte, die der Benutzer im Formular entfernt, wird wieder
+hinzugefügt.
+
+Mit eingeschaltetem **Discovery-Modus** ordnet das Modell die Dokumente nach der Beschreibung des Typs statt nach
+Wörtern aus der Anfrage, da das Profil bereits festlegt, worum es in seinen Dokumenten geht.
+
+Was wohin gehört:
+
+| In den Abschnitt Instruction                          | In jede Anfrage                           | An anderer Stelle im Profil             |
+| ----------------------------------------------------- | ----------------------------------------- | --------------------------------------- |
+| Der eine Dokumenttyp                                  | Der Zeitraum                              | Wo gelesen wird: Sammlungen, Pfadfilter |
+| Die Spalten, die jede Tabelle enthält                 | **Dokumentbedingung**, z. B. «von Hooli»  | Die Modelle und Grenzen                 |
+| Wie Dokumente benannt sind, wie ein Wert zu lesen ist | **Filterbedingung**, z. B. «nur Hardware» |                                         |
+|                                                       | Weitere Spalten                           |                                         |
+
+Schalten Sie den Abschnitt aus, damit jede Anfrage ihre Typen selbst wählt (*«alle Verträge mit Hooli»*, *«Rechnungen
+von Hooli 2025»*) und ihre Spalten selbst nennt. Ein Profil dient dann jeder Rechercheaufgabe, und der Typ einer Anfrage
+liest auch Dokumente eines eng verwandten Typs und Dokumente ohne erfassten Typ, die beim Lesen beurteilt werden. Ein
+eng konfiguriertes Profil mit einer Sammlung, einem Pfadfilter und einem Typ eignet sich für wiederkehrende,
+unbeaufsichtigte Läufe; ein Profil mit ausgeschaltetem Abschnitt für die flexible Nutzung im Chat oder aus dem Universal
+Agent.
+
+Ein Profil, das gespeichert wurde, bevor es den Abschnitt gab, hat keinen Typ gewählt und behält die Dokumenttypen und
+Spalten, die es enthält, bis ein Admin einen Typ wählt. Die Anweisungen im alten Feld **Anweisungen** werden nicht mehr
+gelesen: Der **Anweisungs-Prompt** des Abschnitts ist die einzige Anweisung eines Profils, und ein Profil mit
+ausgeschaltetem Abschnitt hat keine. Siehe
+[Updates und Wartung](../../3_deployment_guide/6_updates_and_maintenance/index.de.md#anweisungen-der-datenextraktions-profile).
+
+### Vom Universal Agent gefragt
+
+Ein [Universal Agent](../13_universal_agent/), dessen Profil ihm erlaubt, andere Agenten zu fragen, kann ein Profil des
+Wissensextraktions-Agenten nach einer Tabelle fragen und damit rechnen, sie vergleichen oder mit anderen Tabellen
+kombinieren. Der Universal Agent kennt das Profil nur über seinen **Namen** und seine **Beschreibung**: Er liest weder
+die Sammlungen noch den Pfadfilter noch die Dokumenttypen. Schreiben Sie die Beschreibung so, dass sie sagt, was das
+Profil liest und wofür es da ist, mit den Namen der Sammlungen, zum Beispiel *«Extrahiert Tabellen aus den
+Lieferantenrechnungen in der Sammlung Finance/Invoices, ab 2023.»* Der Universal Agent wählt dann das richtige Profil
+und kann in seiner Anfrage eine Sammlung oder einen Ordner nennen, den der Leseschritt als Ort innerhalb der Grenze des
+Profils nimmt.
+
+Ein Profil pro Zweck, etwa eines für Rechnungen und eines für Verträge, jedes mit einer Beschreibung wie der obigen,
+erlaubt es einem Universal Agent, jedes in derselben Unterhaltung nach seiner Tabelle zu fragen. Nennt die Anfrage eine
+Sammlung, die das Profil nicht liest, wird nichts gelesen, und die Antwort sagt es, sodass eine Beschreibung, die die
+falsche Sammlung nennt, schnell auffällt.
+
 ### Das Anfrageformular
 
-Ein falsch gelesener Teil einer Anfrage zeigte sich früher erst in der fertigen Tabelle, nachdem jedes Dokument gelesen
-war. Deshalb wird jede neue Tabellenanfrage zuerst zurückgefragt, in vier Teilen:
+Mit eingeschaltetem **Anfrage vor dem Lesen bestätigen** wird jede neue Tabellenanfrage zuerst zurückgefragt, in vier
+Teilen, sodass sich ein falsch gelesener Teil zeigt, bevor ein Dokument gelesen wird:
 
 | Teil                       | Was er sagt                                                                                                                                                                                                                                                                                              | Alternative    |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | **Ablageort**              | Die zu lesenden Ordner oder Dateien. Der Hinweis nennt die grössten Ordner des Bereichs mit ihrer Anzahl.                                                                                                                                                                                                | Alle Dokumente |
 | **Dokumentbedingung**      | Welche Dokumente zählen, etwa *von Acme* oder *nur unterschriebene Fassungen*, gefolgt vom Zeitraum, auf den sie datiert sind, etwa *datiert zwischen dem 2026-01-01 und dem 2026-03-31*; am Anfang jedes Dokuments geprüft. *Jedes Dokument*, gewählt oder geschrieben, lässt auch den Zeitraum fallen. | Jedes Dokument |
 | **Filterbedingung**        | Welche Datensätze die Tabelle behält, etwa *nur Hardware-Positionen* oder die Zeilen eines Lieferanten auf einem Kontoauszug.                                                                                                                                                                            | Jede Zeile     |
-| **Zu extrahierende Werte** | Die Spalten der Tabelle; sie entscheiden, was eine Zeile ist: Rechnungsnummer und Total ergeben eine Zeile pro Rechnung.                                                                                                                                                                                 | —              |
+| **Zu extrahierende Werte** | Die Spalten der Tabelle. [Wofür eine Zeile steht](#wofur-eine-zeile-steht), ergibt sich aus der Anfrage; was Sie hier schreiben, wird neu gelesen und kann es ändern.                                                                                                                                    | —              |
 
 Mit eingeschaltetem **Discovery-Modus** folgen zwei weitere Teile: **Exakte Stichwörter**, Wörter, die die gesuchten
 Dokumente wörtlich enthalten (der Name eines Lieferanten, eine Rechnungsnummer), und **Semantische Stichwörter**, wovon
@@ -121,8 +230,8 @@ beantwortet, etwa dem Wissensassistenten.
 
 ### Wenn mehr als 100 Dokumente gelesen würden
 
-Jedes Dokument eines grossen Bereichs zu lesen dauert lange, daher fragt der Agent ab 100 Dokumenten zuerst nach. Die
-Antwort zeigt:
+Nur mit eingeschaltetem **Anfrage vor dem Lesen bestätigen**: Jedes Dokument eines grossen Bereichs zu lesen dauert
+lange, daher fragt der Agent ab 100 Dokumenten zuerst nach. Die Antwort zeigt:
 
 - wie viele Dokumente gelesen würden und wie lange das ungefähr dauert;
 - was die Tabelle enthalten würde: ihre Spalten und welche Zeilen behalten werden;
@@ -139,26 +248,40 @@ dann und zeigt trotzdem, was die Tabelle enthalten würde. Fragen Sie statt *ja*
 Anfrage. Bestätigen setzt dieselbe Unterhaltung voraus, daher übergibt ein Client der OpenAI-kompatiblen API bei jeder
 Nachricht die `thread_id` der Unterhaltung in `metadata`, wie es die Chat-Oberfläche tut.
 
-Über **Höchstens Dokumente pro Tabelle** (standardmässig 1000) wird nichts gelesen: Die Antwort zeigt eine Stichprobe,
-bittet darum, die Anfrage einzugrenzen, und listet die Ordner und Jahre der ersten 1000 Dokumente nach Pfad ohne
-Anzahlen auf, da der Rest nicht angesehen wurde.
+### Wenn mehr Dokumente passen als die Obergrenze
+
+**Höchstens Dokumente pro Tabelle** (standardmässig 1000) ist die grösste Zahl von Dokumenten, die eine Tabelle liest;
+Dokumente unbekannten Typs zählen mit. Darüber wird nichts gelesen. Standardmässig sagt die Antwort, wie viele Dokumente
+passen, wie die Anfrage gelesen wurde und wie sich die passenden Dokumente nach Ordner, Jahr, Typ und Sammlung
+aufteilen, gezählt über alle, sodass sich die Anfrage eingrenzen lässt. Mit eingeschaltetem **Anfrage vor dem Lesen
+bestätigen** zeigt die Antwort stattdessen eine Stichprobe und listet die Ordner und Jahre der ersten 1000 Dokumente
+nach Pfad ohne Anzahlen auf, da der Rest nicht angesehen wurde.
+
+### Wofür eine Zeile steht
+
+Das entscheidet die Anfrage, nicht die Spalten allein: *«Nummer, Datum und Betrag aller Rechnungen»* ergibt eine Zeile
+pro Rechnung mit ihrem Endbetrag inklusive Steuer, und *«alle Positionen der Rechnung 4711»* eine Zeile pro Position.
+Die Antwort nennt es unter **Anfrage, wie verstanden** als *Eine Zeile pro*. Ist etwas anderes gemeint, sagen Sie es in
+der Anfrage, zum Beispiel *«eine Zeile pro Position»*.
 
 ### Discovery-Modus
 
-Ein Profil kann den **Discovery-Modus** einschalten. Nachdem der Benutzer das Formular bestätigt hat, findet das Modell
-die Dokumente mit vier Werkzeugen: Es listet ihre Pfade auf, durchsucht ihren Text nach exakten Begriffen wie einem
-Lieferantennamen, ordnet sie nach Bedeutung, um Dokumente zu finden, die andere Wörter oder eine andere Sprache
-verwenden, und liest ein Dokument, wenn es unsicher ist. Die bestätigten Stichwörter leiten es: Die exakten Stichwörter
-gehen an die Textsuche, die semantischen an die Rangfolge. Dann wählt es die zu lesenden Dokumente aus, und nur diese
-werden extrahiert. Das ist bei grossen Sammlungen schneller, aber ein Dokument, das die Suche nicht findet, fehlt in der
-Tabelle. Die Suche ist durch **Maximale Entscheidungen** und **Maximale Werkzeugaufrufe** begrenzt; an der Grenze wählt
-der Agent nach Ordner aus und prüft die Bedingungen der Anfrage in jedem Dokument, und die Antwort sagt es.
+Ein Profil kann den **Discovery-Modus** einschalten. Sobald die Anfrage gelesen (und, wo das Profil es verlangt,
+bestätigt) ist, findet das Modell die Dokumente mit vier Werkzeugen: Es listet ihre Pfade auf, durchsucht ihren Text
+nach exakten Begriffen wie einem Lieferantennamen, ordnet sie nach Bedeutung, um Dokumente zu finden, die andere Wörter
+oder eine andere Sprache verwenden, und liest ein Dokument, wenn es unsicher ist. Die bestätigten Stichwörter leiten es:
+Die exakten Stichwörter gehen an die Textsuche, die semantischen an die Rangfolge. Dann wählt es die zu lesenden
+Dokumente aus, und nur diese werden extrahiert. Das ist bei grossen Sammlungen schneller, aber ein Dokument, das die
+Suche nicht findet, fehlt in der Tabelle. Die Suche ist durch **Maximale Entscheidungen** und **Maximale
+Werkzeugaufrufe** begrenzt; an der Grenze wählt der Agent nach Ordner aus und prüft die Bedingungen der Anfrage in jedem
+Dokument, und die Antwort sagt es.
 
 Was immer die Suche gewählt hat, die bestätigten Teile entscheiden: Der bestätigte **Ablageort** ersetzt jeden Pfad, den
 die Suche gesetzt hat, die bestätigten **Zu extrahierenden Werte**, die **Dokumentbedingung** und die
 **Filterbedingung** werden extrahiert, und der bestätigte Zeitraum wird auf die Daten in den Pfaden der Dokumente
 angewendet, die die Suche ausgewählt hat. Die Suche wird angewiesen, nicht nach einem Jahr auszuwählen: Die Anzahl, die
-`select_knowledge_documents` meldet, wird gezählt, bevor der Zeitraum angewendet wird.
+`select_knowledge_documents` meldet, wird gezählt, bevor der Zeitraum angewendet wird, ausser die Suche übergibt den
+Zeitraum selbst.
 
 Ohne Discovery-Modus entscheidet die Rangfolge nach Bedeutung nur, welche Dokumente in die Stichprobe kommen und zuerst
 gelesen werden; kein Dokument wird je wegen seines Rangs weggelassen.
@@ -261,7 +384,8 @@ Ein Dokument, das länger ist als **Längstes vollständig gelesenes Dokument** 
 hundert Seiten), wird nur in seinen relevanten Teilen gelesen: seinem Anfang, der nennt, was allen Zeilen gemeinsam ist,
 und den Teilen, in denen die gesuchten Zeilen am wahrscheinlichsten stehen. Seine Zeilen sind neben dem Dateinamen mit
 **(teilweise gelesen)** markiert, und die Zusammenfassung führt es unter «Teilweise gelesen (Zeilen können fehlen)» auf,
-weil eine Zeile in einem nicht gelesenen Teil nicht gefunden wird. Siehe ADR
+weil eine Zeile in einem nicht gelesenen Teil nicht gefunden wird. Gibt ein Assistent später Zahlen über Zeilen eines
+solchen Dokuments, nennt ein Hinweis getrennt von seiner Antwort das Dokument. Siehe ADR
 `2026_10_21_partial_reads_of_long_documents_in_record_extraction`.
 
 Ein langes Dokument, das die Dokumentbedingung nicht erfüllt, wird nur in seinem ersten Teil gelesen: Sein Anfang
@@ -273,11 +397,16 @@ entscheidet, und seine anderen Teile werden gar nicht gelesen. Siehe ADR
 - **Er vergleicht oder gleicht keine Dokumente ab.** Eine Rechnungsposition ihrer Vertragsposition zuzuordnen oder
   Abweichungen zu markieren ist eine andere Aufgabe.
 - **Er bewahrt die Datei nicht für immer auf.** Die CSV-Datei wird sieben Tage aufbewahrt; die an einen Chat angehängte
-  Kopie bleibt beim Chat.
+  Kopie bleibt beim Chat. Braucht eine spätere Frage eine Tabelle, die es nicht mehr gibt, sagt der Assistent, der damit
+  arbeitet, das, und auch, wenn er die Zeilen neu extrahiert hat, denn die neue Tabelle kann andere Zeilen haben.
 - **Er liest nie ausserhalb seines Bereichs.** Es werden nur die Sammlungen des Profils verwendet, eingegrenzt auf
-  diejenigen, die der anfragende Benutzer lesen darf, und auf den Pfadfilter des Profils. Eine Anfrage nach anderen
-  Dokumenten oder eine `#`-Referenz auf eine Sammlung, die das Profil nicht enthält, wird weggelassen, und die Antwort
-  sagt es; eine Datei, die der Benutzer ausserhalb des Bereichs nennt, wird als nicht gefunden gemeldet und nie durch
+  diejenigen, die der anfragende Benutzer lesen darf, und auf den Pfadfilter des Profils. Eine Anfrage, die klar eine
+  andere Sammlung nennt (*«aus der Sammlung contracts»*, *«tangdrive/invoices»*) oder mit `#` nur solche Sammlungen
+  auswählt, liest nichts, und die Antwort sagt, welche Sammlungen der Agent liest. Steht sie neben einer Sammlung oder
+  einem Ordner, den er liest (*«aus den Sammlungen invoices und contracts»*, *«aus dem Ordner hooli und der Sammlung
+  contracts»*), wird die andere weggelassen, und die Antwort sagt es. Kann die Formulierung ebenso eine Dokumentart
+  meinen (*«die Beträge aus contracts»*), wird die Anfrage ausgeführt, und eine Zeile zuoberst sagt, woher die Tabelle
+  stammt; eine Datei, die der Benutzer ausserhalb des Bereichs nennt, wird als nicht gefunden gemeldet und nie durch
   eine ähnliche ersetzt.
 
 ## Grenzen
@@ -286,8 +415,8 @@ Jede Anfrage ist begrenzt, und nichts wird gekürzt, ohne dass die Antwort es sa
 
 | Grenze                                        | Was an der Grenze geschieht                                                                                               |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Höchstens Dokumente pro Tabelle**           | Darüber wird nichts gelesen; die Antwort zeigt eine Stichprobe und bittet darum, die Anfrage einzugrenzen.                |
-| **Mehr als 100 Dokumente**                    | Zuerst eine Stichprobe; alles wird gelesen, sobald der Benutzer bestätigt.                                                |
+| **Höchstens Dokumente pro Tabelle**           | Darüber wird nichts gelesen; die Antwort nennt die Zahl der Treffer und wie sich die Anfrage eingrenzen lässt.            |
+| **Mehr als 100 Dokumente**                    | Nur wo das Profil es verlangt: zuerst eine Stichprobe; alles wird gelesen, sobald der Benutzer bestätigt.                 |
 | **Längstes vollständig gelesenes Dokument**   | Ein längeres Dokument wird in seinen relevanten Teilen gelesen, und seine Zeilen werden als *teilweise gelesen* markiert. |
 | **Gleichzeitige Modellaufrufe**               | Wie viele Extraktionsaufrufe eine Agenteninstanz gleichzeitig macht; begrenzt die Last und wie lange es dauert.           |
 | **Maximale Entscheidungen / Werkzeugaufrufe** | Nur mit **Discovery-Modus**: Die Suche bricht ab, und der Agent wählt nach Ordner aus.                                    |
@@ -301,26 +430,35 @@ Antwort sagt es; fragen Sie erneut, um aus dem Verfügbaren zu extrahieren.
 1. **Blueprint freigeben.** Der Wissensextraktions-Agent gehört nicht zum Standardumfang eines neuen Mandanten; ein
    Sysadmin gibt ihn frei (siehe [Zugriffskontrolle](../../16_multi_tenancy/4_access_control/)).
 2. **Profil erstellen.** Wählen Sie unter **Admin > Agents > Blueprints** den **Wissensextraktions-Agent** und klicken
-   Sie auf **Create Profile**, oder starten Sie mit der Vorlage **Dokumenttabellen**.
+   Sie auf **Create Profile**, oder starten Sie mit der Vorlage **Dokumenttabellen**. Soll der Universal Agent es
+   fragen, beschreiben Sie in der Beschreibung des Profils, was es liest, mit den Namen seiner Sammlungen (siehe
+   [Vom Universal Agent gefragt](#vom-universal-agent-gefragt)).
 3. **Sammlungen wählen.** Listen Sie unter **Knowledge Tool** die Datenbanken und Sammlungen auf, mit denen der Agent
    arbeitet. Beim Speichern wird geprüft, ob Sie sie lesen dürfen.
 4. **Pfadfilter setzen** (empfohlen). Unter **Knowledge Documents** beschränkt ein Muster wie `invoices/**` den Agenten
    auf passende Dokumente; er kann nie ausserhalb davon suchen. Jede Anfrage liest jedes Dokument in diesem Bereich,
    daher hält ein enger Bereich die Antworten schnell.
-5. **Modelle wählen.** Das Hauptmodell liest die Anfrage und entwirft die Spalten. Das **Extraktionsmodell** liest jedes
+5. **Abschnitt Instruction ausfüllen.** Wählen Sie den einen **Dokumenttyp**, den das Profil liest, prüfen Sie die
+   **Spalten**, die er einfüllt, und ergänzen Sie im **Anweisungs-Prompt**, was das Modell über diese Dokumente wissen
+   soll (siehe [Der Abschnitt Instruction](#der-abschnitt-instruction)).
+6. **Modelle wählen.** Das Hauptmodell liest die Anfrage und entwirft die Spalten. Das **Extraktionsmodell** liest jedes
    Dokument; ein kleineres, günstigeres Modell genügt.
-6. **Grenzen prüfen** und speichern.
+7. **Grenzen prüfen** und speichern.
 
 ## Konfigurationsreferenz
 
-| Feld                                                           | Standard    | Beschreibung                                                                                                         |
-| -------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
-| **Anweisungen**                                                | *(leer)*    | Werden den Anweisungen des Agenten angefügt, z. B. wie Dokumente benannt sind.                                       |
-| **Knowledge Tool > Sammlungen**                                | —           | Die Datenbanken und Sammlungen, mit denen der Agent arbeitet.                                                        |
-| **Knowledge Documents > Filter für Dokumentpfade**             | *(leer)*    | Nur Dokumente, deren Pfad diesem Muster entspricht, z. B. `invoices/2025/**`.                                        |
-| **Knowledge Documents > Discovery-Modus**                      | aus         | Das Modell sucht nach den Dokumenten und liest nur die ausgewählten; das Formular fragt dann auch nach Stichwörtern. |
-| **Table Extraction > Extraktionsmodell**                       | Hauptmodell | Das Modell, das jedes Dokument liest und seine Zeilen extrahiert.                                                    |
-| **Table Extraction > Höchstens Dokumente pro Tabelle**         | `1000`      | Darüber wird der Benutzer nur gebeten, die Anfrage einzugrenzen.                                                     |
-| **Table Extraction > Längstes vollständig gelesenes Dokument** | `500000`    | Längere Dokumente (in Zeichen) werden in ihren relevanten Teilen gelesen.                                            |
-| **Table Extraction > Gleichzeitige Modellaufrufe**             | `4`         | Extraktionsaufrufe, die eine Agenteninstanz gleichzeitig macht.                                                      |
-| **Tools > Maximale Entscheidungen / Maximale Werkzeugaufrufe** | `15` / `30` | Wie lange das Modell suchen darf, mit **Discovery-Modus**.                                                           |
+| Feld                                                           | Standard      | Beschreibung                                                                                                                                                   |
+| -------------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Instruction**                                                | ein           | Aus: Jede Anfrage wählt ihre Typen und Spalten, wie unter [Der Abschnitt Instruction](#der-abschnitt-instruction) beschrieben.                                 |
+| **Instruction > Anweisungs-Prompt**                            | ein Standard  | Wird den Anweisungen des Agenten angefügt, z. B. wie ein Wert zu lesen ist, oder eine Bedingung für jede Anfrage, die keine ersetzen kann; nicht der Zeitraum. |
+| **Instruction > Dokumenttyp**                                  | —             | Der eine Typ, den das Profil liest, unter den in seinen Sammlungen klassifizierten. Strikt: kein verwandter Typ, kein unklassifiziertes Dokument.              |
+| **Instruction > Spalten**                                      | Satz des Typs | Spalten, die jede Tabelle zuerst enthält; eine Anfrage fügt danach Spalten hinzu, lässt aber keine weg.                                                        |
+| **Knowledge Tool > Sammlungen**                                | —             | Die Datenbanken und Sammlungen, mit denen der Agent arbeitet.                                                                                                  |
+| **Knowledge Documents > Filter für Dokumentpfade**             | *(leer)*      | Nur Dokumente, deren Pfad diesem Muster entspricht, z. B. `invoices/2025/**`.                                                                                  |
+| **Knowledge Documents > Discovery-Modus**                      | aus           | Das Modell sucht nach den Dokumenten und liest nur die ausgewählten; das Formular fragt dann auch nach Stichwörtern.                                           |
+| **Table Extraction > Anfrage vor dem Lesen bestätigen**        | aus           | Den Benutzer die Anfrage vor dem Lesen in einem Formular bestätigen lassen, und eine Stichprobe über 100 Dokumenten. Nie, wenn ein anderer Agent fragt.        |
+| **Table Extraction > Extraktionsmodell**                       | Hauptmodell   | Das Modell, das jedes Dokument liest und seine Zeilen extrahiert.                                                                                              |
+| **Table Extraction > Höchstens Dokumente pro Tabelle**         | `1000`        | Darüber wird nichts gelesen, und die Antwort sagt, wie sich die Anfrage eingrenzen lässt.                                                                      |
+| **Table Extraction > Längstes vollständig gelesenes Dokument** | `500000`      | Längere Dokumente (in Zeichen) werden in ihren relevanten Teilen gelesen.                                                                                      |
+| **Table Extraction > Gleichzeitige Modellaufrufe**             | `4`           | Extraktionsaufrufe, die eine Agenteninstanz gleichzeitig macht.                                                                                                |
+| **Tools > Maximale Entscheidungen / Maximale Werkzeugaufrufe** | `15` / `30`   | Wie lange das Modell suchen darf, mit **Discovery-Modus**.                                                                                                     |

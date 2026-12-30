@@ -137,6 +137,7 @@ import type { DataTableRowClickEvent, DataTableSortEvent } from 'primevue/datata
 
 const route = useRoute()
 const { t } = useI18n()
+const { showApiError } = useApiErrorToast()
 const { tenantId } = useTenant()
 const { getDocumentSourceUrl } = useDocumentUrl()
 const { deleteDocument, isDeleting } = useDeleteDocument()
@@ -300,12 +301,7 @@ const handleDelete = async (document: DocumentDto) => {
     emit('deleted', [document.id])
   }
   catch (error) {
-    toast.add({
-      severity: 'error',
-      summary: t('document.delete.error'),
-      detail: error instanceof Error ? error.message : String(error),
-      life: 5000,
-    })
+    showApiError(t('document.delete.error'), error)
   }
 }
 
@@ -351,12 +347,7 @@ const handleBatchDelete = async () => {
     emit('deleted', deletedIds)
   }
   catch (error) {
-    toast.add({
-      severity: 'error',
-      summary: t('document.delete.error'),
-      detail: error instanceof Error ? error.message : String(error),
-      life: 5000,
-    })
+    showApiError(t('document.delete.error'), error)
   }
 }
 </script>

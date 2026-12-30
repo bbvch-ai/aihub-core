@@ -25,6 +25,8 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.infrastructure import LiteLLMService
 
 from swiss_ai_hub.bot.bots.chat.bot_access_denied_error import BotAccessDeniedError
+from swiss_ai_hub.bot.bots.chat.bot_reply import BotReply
+from swiss_ai_hub.bot.bots.chat.bot_reply_stream import BotReplyStream
 from swiss_ai_hub.bot.bots.chat.completion_handler import CompletionHandler
 from swiss_ai_hub.bot.persistence.entities.conversation_entity import Content, Message
 
@@ -42,14 +44,14 @@ class OpenaiCompletionHandler(CompletionHandler):
         path: str,
         model_name: str,
         **kwargs,
-    ) -> str:
+    ) -> BotReply:
         chat_completion: ChatCompletion = await OpenaiCompletionHandler.chat_completion(
             turn_context=turn_context,
             path=path,
             model_name=model_name,
             stream=False,
         )
-        return chat_completion.choices[0].message.content
+        return BotReply(text=chat_completion.choices[0].message.content)
 
     @staticmethod
     async def get_stream_completion(
@@ -57,7 +59,7 @@ class OpenaiCompletionHandler(CompletionHandler):
         path: str,
         model_name: str,
         **kwargs,
-    ) -> AsyncGenerator[str]:
+    ) -> BotReplyStream:
         """Get a streaming OpenAI completion."""
         chat_completion: AsyncStream[ChatCompletionChunk] = await OpenaiCompletionHandler.chat_completion(
             turn_context=turn_context,
@@ -76,7 +78,7 @@ class OpenaiCompletionHandler(CompletionHandler):
                 yield response
                 await asyncio.sleep(0)
 
-        return response_generator()
+        return BotReplyStream(chunks=response_generator())
 
     @staticmethod
     async def chat_completion(

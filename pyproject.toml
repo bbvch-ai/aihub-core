@@ -45,7 +45,7 @@ constraint-dependencies = [
     "httpx2>=2.12.0",
     "oauthlib>=4.0.0",
     "pymongo>=4.18.2",
-    "starlette>=1.0.1",
+    "starlette>=1.11.2",
     "urllib3>=2.8.0",
 ]
 # nltk >= 3.10.3 hardens corpus loading and refuses files with st_nlink > 1 (CWE-59

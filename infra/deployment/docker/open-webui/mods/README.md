@@ -12,6 +12,7 @@ operators use the [deployment guide](../../../openwebui.md).
 | Installation and tenant configuration | [SysAdmin routes](../../../../../packages/sysadmin-api/swiss_ai_hub/sysadmin_api/routes/openwebui_mods/) |
 | Compilation and supported imports | [compiler.mjs](compiler.mjs) |
 | Native component replacements and shared state | [host_plugin.mjs](host_plugin.mjs), [component_plugin.mjs](component_plugin.mjs), [component_boundary.mjs](component_boundary.mjs) |
+| Chat startup progress for the loading overlay | [chat_startup.mjs](chat_startup.mjs) |
 | Browser startup, activation and execution events | [host.mjs](host.mjs), [script_entries.mjs](script_entries.mjs), [lifecycle.mjs](lifecycle.mjs), [executions.mjs](executions.mjs) |
 | Tenant backend loading and chat hooks | [mod_runtime.py](backend/mod_runtime.py), [mod_run.py](backend/mod_run.py), [backend_package.py](backend/backend_package.py) |
 | Native callable overrides and lazy imports | [callable_registry.py](backend/callable_registry.py), [callable_imports.py](backend/callable_imports.py), [callable_transform.py](backend/callable_transform.py) |
@@ -36,6 +37,26 @@ tenant selection with the native cookie, runs `runScripts('bootstrap')`, then lo
 activation runs `runScripts('frontend')` after the native user store is populated. `script_entries.mjs` defines each
 entry's compiler capabilities, prerequisites and deadline. Adding an entry requires a manifest field, publication
 validation and an actual host invocation; choosing a new name alone does not establish an injection point.
+
+`chat_startup.mjs` tells the AI Hub page that embeds Open WebUI how far the chat has started, so the page can show a
+loading overlay until the chat is usable. It runs in the client hook before the tenant wait and needs no mod. The
+protocol is `aihub:chat`, version 1, posted only to the bridge's parent origin:
+
+| Message | Meaning |
+| --- | --- |
+| `aihub:chat:started` | The host script runs, so the user is signed in to Open WebUI |
+| `aihub:chat:models` `{count}` | The model list loaded, the new chat opened and the socket is connected |
+
+The `(app)` layout sets the `models` store before it mounts the chat page, which on a slow start is seconds before that
+page is usable. The bridge therefore sets a desktop event of its own type, `aihub:chat:opened`, once the models are
+loaded. The new chat ignores the type, but `initNewChat` empties `desktopEvent` as its last step, and only then does the
+bridge post `models`. If that has not happened within 10 s, as on another page, it posts anyway. On every Open WebUI
+upgrade check that `initNewChat` still empties `desktopEvent` whatever its type, and that the layout still sets the models
+before the chat mounts.
+
+Answers arrive over Open WebUI's socket, and a message sent without it fails. The bridge therefore also waits until the
+socket in the `socket` store is connected. This wait has no time limit: a connection that stays blocked ends in the
+embedding page's error.
 
 `context.onRequest(handler)` registers middleware on the existing native API bridge. Each handler receives a
 standard `Request` and `next`, and returns a `Response`. Registration order follows the tenant's mod list; disposal

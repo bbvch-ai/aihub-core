@@ -52,7 +52,7 @@ from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
 
 logger = logging.getLogger(__name__)
 
-PREV_GROUNDING_NODES_KEY = "prev_grounding_nodes"
+PREV_GROUNDING_KEY = "prev_grounding"
 
 
 def effective_input_token_limit(
@@ -282,22 +282,39 @@ async def do_order_nodes_by_documents(
     return InOrderNodeCombinerEvent(context_message=context_message, grounding_nodes=merged_nodes)
 
 
-async def do_read_carried_grounding_nodes(thread_context: ThreadContext) -> list[IngestedNode]:
-    """Read prior-turn grounding nodes persisted in the thread (empty list when none)."""
-    raw_nodes = await thread_context.get(PREV_GROUNDING_NODES_KEY, [])
-    return [IngestedNode.model_validate(node) for node in raw_nodes]
+async def do_read_carried_grounding_nodes(
+    thread_context: ThreadContext, token_scope: list[str] | None
+) -> list[IngestedNode]:
+    """Read prior-turn grounding nodes persisted in the thread (empty list when none).
+
+    They are carried only into a turn with the same API token scope as the turn that found them: a node records
+    its namespace but not its database, so it cannot be checked against a scope, and a turn started with a
+    narrower token must not see what a wider one retrieved.
+    """
+    grounding = await thread_context.get(PREV_GROUNDING_KEY)
+    if not grounding or not _same_token_scope(grounding["token_scope"], token_scope):
+        return []
+    return [IngestedNode.model_validate(node) for node in grounding["nodes"]]
 
 
 async def do_persist_grounding_nodes(
     thread_context: ThreadContext,
     nodes: list[IngestedNode],
+    token_scope: list[str] | None,
     top_n: int = 2,
 ) -> None:
-    """Persist the top-N grounding nodes of this turn for the next turn to carry forward (overwrites)."""
+    """Persist the top-N grounding nodes of this turn for the next turn to carry forward (overwrites), in one value
+    with the token scope they were found under, so the two can never disagree."""
     await thread_context.set(
-        PREV_GROUNDING_NODES_KEY,
-        [node.model_dump(mode="json") for node in nodes[:top_n]],
+        PREV_GROUNDING_KEY,
+        {"nodes": [node.model_dump(mode="json") for node in nodes[:top_n]], "token_scope": token_scope},
     )
+
+
+def _same_token_scope(stored_scope: list[str] | None, token_scope: list[str] | None) -> bool:
+    if stored_scope is None or token_scope is None:
+        return stored_scope is None and token_scope is None
+    return set(stored_scope) == set(token_scope)
 
 
 async def do_context_sufficient_guard(

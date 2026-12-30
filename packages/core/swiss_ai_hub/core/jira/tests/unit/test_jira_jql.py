@@ -38,8 +38,71 @@ class TestCompose:
         assert JiraJql.compose(["ENG"], ["", "   "]) == 'project in ("ENG")'
 
     def test_order_by_is_refused_because_the_search_orders_itself(self):
-        with pytest.raises(JiraInvalidQueryError, match="must not contain ORDER BY"):
-            JiraJql.compose(["ENG"], ["status = Done order  by created"])
+        with pytest.raises(JiraInvalidQueryError, match="must not contain ORDER BY") as refused:
+            JiraJql.compose(["ENG"], ["", "status = Done order  by created"])
+
+        assert refused.value.clause_index == 1
+
+    def test_a_clause_closing_its_own_parentheses_is_refused_with_its_index(self):
+        """Parenthesised, it would read ``(issuetype = Bug) OR (labels = internal)`` and escape the project."""
+        with pytest.raises(JiraInvalidQueryError, match="closing parenthesis") as refused:
+            JiraJql.compose(["ENG"], ['labels = "customer-visible"', "issuetype = Bug) OR (labels = internal"])
+
+        assert refused.value.clause_index == 1
+
+    def test_the_first_failing_clause_is_named(self):
+        with pytest.raises(JiraInvalidQueryError) as refused:
+            JiraJql.compose(["ENG"], ["a = b", "(c = d", "e = f)"])
+
+        assert refused.value.clause_index == 1
+
+    def test_the_exact_query_scopes_every_clause(self):
+        jql = JiraJql.compose(["ALPHA"], ['labels = "customer-visible"', "issuetype = Bug OR issuetype = Story"])
+
+        assert jql == (
+            'project in ("ALPHA") AND (labels = "customer-visible") AND (issuetype = Bug OR issuetype = Story)'
+        )
+
+
+class TestStructureProblems:
+    @pytest.mark.parametrize(
+        "clause",
+        [
+            "(issuetype = Bug OR (labels = a AND labels = b)) AND status != Done",
+            'status in ("To Do", "In Progress")',
+            "assignee is EMPTY",
+            'summary !~ "draft"',
+            "status was in (Open, Reopened)",
+            "status changed after -5d",
+            "cf[10010] = 3",
+            'summary ~ "a (b"',
+            "summary ~ 'it''s (' OR summary ~ \"x)\"",
+            'summary ~ "say \\")"',
+            'summary ~ "path \\\\" AND (labels = x)',
+            'summary ~ ""',
+            "fixVersion in releasedVersions(ALPHA) AND resolved >= startOfMonth(-1)",
+            'summary ~ "order by date"',
+            "summary ~ 'ORDER BY'",
+            "labels = reorder AND labels = bypass",
+        ],
+    )
+    def test_valid_clauses_have_none(self, clause: str):
+        assert JiraJql.structure_problems(clause) == []
+
+    @pytest.mark.parametrize(
+        ("clause", "problem"),
+        [
+            ("issuetype = Bug) OR (labels = internal", "a closing parenthesis has no opening one"),
+            ("(issuetype = Bug", "an opening parenthesis is never closed"),
+            ("status = Done ORDER\nBY created", "must not contain ORDER BY"),
+            ("status = Done order\t  by created DESC", "must not contain ORDER BY"),
+            ('summary ~ "never closed', "a quoted string or an escape is left open"),
+            ('summary ~ "a\\") OR (labels = x', "a quoted string or an escape is left open"),
+            ("labels = x\\", "a quoted string or an escape is left open"),
+        ],
+    )
+    def test_problems_outside_quotes_are_named(self, clause: str, problem: str):
+        assert any(problem in found for found in JiraJql.structure_problems(clause))
 
 
 class TestFixVersionClause:

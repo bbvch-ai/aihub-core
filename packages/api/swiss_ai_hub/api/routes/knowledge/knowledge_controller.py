@@ -27,6 +27,7 @@ from swiss_ai_hub.api.i18n.dependencies.use_locale import use_locale
 from swiss_ai_hub.api.pagination.type.page_number import PageNumber
 from swiss_ai_hub.api.pagination.type.page_size import PageSize
 from swiss_ai_hub.api.routes.file.dto.signed_url_dto import SignedUrlDto
+from swiss_ai_hub.api.routes.knowledge.document_type_count_service import DocumentTypeCountService
 from swiss_ai_hub.api.routes.knowledge.dto.batch_delete_documents_request import BatchDeleteDocumentsRequest
 from swiss_ai_hub.api.routes.knowledge.dto.batch_delete_documents_response import BatchDeleteDocumentsResponse
 from swiss_ai_hub.api.routes.knowledge.dto.create_database_request import CreateDatabaseRequest
@@ -34,6 +35,8 @@ from swiss_ai_hub.api.routes.knowledge.dto.create_namespace_request import Creat
 from swiss_ai_hub.api.routes.knowledge.dto.database_dto import DatabaseDTO
 from swiss_ai_hub.api.routes.knowledge.dto.database_response import DatabaseResponse
 from swiss_ai_hub.api.routes.knowledge.dto.document_dto import DocumentDTO
+from swiss_ai_hub.api.routes.knowledge.dto.document_type_count_dto import DocumentTypeCountDTO
+from swiss_ai_hub.api.routes.knowledge.dto.document_type_counts_request import DocumentTypeCountsRequest
 from swiss_ai_hub.api.routes.knowledge.dto.document_upload_request import DocumentUploadRequest
 from swiss_ai_hub.api.routes.knowledge.dto.document_upload_response import DocumentUploadResponse
 from swiss_ai_hub.api.routes.knowledge.dto.document_upload_validation_request import DocumentUploadValidationRequest
@@ -120,6 +123,19 @@ class KnowledgeController(TenantScopedController):
                         )
                     )
             return accessible_databases
+
+        return self
+
+    @access_catalog_entry(i18n_path="api.access.capabilities.ops.knowledge.see")
+    def count_document_types(self, route: str = "/document-types") -> Self:
+        @self.router.post(route, tags=self.tags, summary="Count the documents of collections by type")
+        async def count_document_types(
+            user: Annotated[UserIdentity, Security(self.user_with_permission("aihub.user.knowledge.?>"))],
+            request: DocumentTypeCountsRequest,
+        ) -> list[DocumentTypeCountDTO]:
+            """How many documents of the collections ingestion classified as each type, the untyped last, for a
+            profile picking the one type it reads. Collections the user may not read are left out."""
+            return await DocumentTypeCountService.counts(request.collections, AccessChecker.from_user(user))
 
         return self
 

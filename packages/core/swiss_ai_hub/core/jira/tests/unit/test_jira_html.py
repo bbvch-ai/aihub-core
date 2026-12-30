@@ -47,6 +47,17 @@ class TestHtml:
 
         assert markdown == "Ada Lovelace agreed"
 
+    def test_a_picture_of_the_ticket_leaves_a_marker_when_asked_for(self):
+        html = (
+            '<p>Before <img src="/rest/api/3/attachment/content/12"> after '
+            '<img src="/rest/api/3/attachment/content/99"><img src="/images/icons/emoticons/smile.png"></p>'
+        )
+
+        assert JiraHtml.to_markdown(html, "https://acme.atlassian.net", {"12": "login.png"}) == (
+            "Before [picture: login.png] after"
+        )
+        assert JiraHtml.to_markdown(html, "https://acme.atlassian.net") == "Before  after"
+
     def test_nothing_rendered_gives_nothing(self):
         assert JiraHtml.to_markdown(None, "https://acme.atlassian.net") == ""
         assert JiraHtml.to_markdown("  ", "https://acme.atlassian.net") == ""

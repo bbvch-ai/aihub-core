@@ -46,7 +46,7 @@ in access management, network segmentation, and runtime security monitoring.
 Independently of the volume encryption, the platform encrypts the secret fields of agent profiles and knowledge source
 configurations itself. A field is secret when its form declares it as a password input or a key file; no field name is
 hard-coded. For agents these are the mailbox password and the Entra ID client secret of the Email Agent, the API key of
-an MCP Tool Agent connection, and the Jira token of the Release Notes Assistant.
+an MCP Tool Agent connection, and the Jira token of the Jira Assistant.
 
 - **Encrypted at rest**: The API encrypts a secret before it stores it, with the key in `AIHUB_CONFIG_ENCRYPTION_KEY`.
   The database, its backups and the configuration an agent fetches over NATS hold only the ciphertext.
@@ -63,7 +63,7 @@ an MCP Tool Agent connection, and the Jira token of the Release Notes Assistant.
 `AIHUB_CONFIG_ENCRYPTION_KEY` is a Fernet key, the url-safe base64 encoding of 32 random bytes. Generate one with
 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. The same key must reach the
 API, the knowledge pipelines and every agent whose profiles hold a secret: `imap_agent`, `email_classification_agent`
-and `release_notes_agent` in the shipped compose files, and any custom SDK agent that declares a password field.
+and `jira_agent` in the shipped compose files, and any custom SDK agent that declares a password field.
 
 - **Required once a secret is stored**: The API refuses to start while a stored profile holds a secret and the key is
   missing or malformed. Profiles that leave every secret blank need no key.
@@ -82,11 +82,11 @@ return a mask. After the upgrade:
 
 - Rotate the IMAP, MCP and Jira credentials. Exports and backups made before the upgrade may still hold them in
   plaintext.
-- Step traces in Langfuse recorded before this redaction may hold the decrypted values a run used. Since then, the
-  agent replaces a run's secret values in step-span inputs and outputs, span error statuses, step-failure messages and
-  log lines with `••••••••`. A value of eight characters or more is replaced wherever it appears; a shorter one only
-  where it is the whole value, so it cannot blank out unrelated words. Validation errors of agent configs no longer
-  quote the values they rejected.
+- Step traces in Langfuse recorded before this redaction may hold the decrypted values a run used. Since then, the agent
+  replaces a run's secret values in step-span inputs and outputs, span error statuses, step-failure messages and log
+  lines with `••••••••`. A value of eight characters or more is replaced wherever it appears; a shorter one only where
+  it is the whole value, so it cannot blank out unrelated words. Validation errors of agent configs no longer quote the
+  values they rejected.
 - Reload any profile form left open during the upgrade. Saving it may be refused with a request to resubmit the form.
 
 # Data Encryption in Transit

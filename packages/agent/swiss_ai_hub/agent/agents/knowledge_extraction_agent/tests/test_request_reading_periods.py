@@ -2,8 +2,8 @@
 and period_end, never as a year location (with year folders in scope, once the first reading drops the date folders
 that only repeat the period), never into the document condition and, on invoice totals, never into instructions; a
 request without a period gets none, and a period on rows that carry their own date goes into instructions alone. A form
-answer that writes a period into Document Condition moves it out of the condition, and one that asks for every document
-drops the period.
+answer that writes a period into Document Condition moves it out of the condition, one that asks for every document
+drops the period, and one that writes a year into Location replaces the period, while a folder path stays a location.
 
 Needs LiteLLM with `text-generation/gemma-4-31B-it` and the provider behind it. Run with:
 
@@ -11,6 +11,7 @@ Needs LiteLLM with `text-generation/gemma-4-31B-it` and the provider behind it. 
     uv run pytest swiss_ai_hub/agent/agents/knowledge_extraction_agent/tests/test_request_reading_periods.py -m external
 """
 
+import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -18,11 +19,6 @@ from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.generative_ai import BucketNamespacePair, LLMConfig
 
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answer import ExtractionRequestAnswer
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answers import ExtractionRequestAnswers
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form import ExtractionRequestForm
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_parts import ExtractionRequestParts
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_reading import ExtractionRequestReading
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_collection import (
     KnowledgeDocumentCollection,
 )
@@ -30,6 +26,10 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_
     KnowledgeDocumentRunScope,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import FORM, ExtractionForm
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answers import ExtractionRequestAnswers
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
 from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
 
 pytestmark = pytest.mark.external
@@ -84,8 +84,8 @@ async def _read_history(
 async def _second_reading(
     locale: str, message: str, reply: str
 ) -> tuple[ExtractionRequestAnswer, ExtractionRequestAnswers]:
-    """The model's reading of a reply typed to the request form, before the confirm step applies the parts the reply
-    dropped, and the answers that apply them."""
+    """The model's reading of a reply to the request form, typed or from the dialog, before the confirm step applies
+    the parts the reply dropped, and the answers that apply them."""
     t = AgentLocaleHandler(locale)
     understood = await _read(locale, message)
     places = [t(f"{FORM}.where.folders", folders=FOLDERS)]
@@ -93,8 +93,16 @@ async def _second_reading(
     question = ExtractionForm.text(parts, [], t)
     answers = ExtractionRequestAnswers.of(reply, understood, t)
     assert answers.correction is not None
-    history = ExtractionRequestForm.answered([ChatMessage(role=MessageRole.USER, content=message)], question, reply)
+    history = ExtractionRequestReading.with_answer(
+        [ChatMessage(role=MessageRole.USER, content=message)], question, answers.correction
+    )
     return await _read_history(locale, history), answers
+
+
+def _located(place: str) -> str:
+    """The dialog's answer that writes the Location and keeps every other part as understood."""
+    kept = {key: {"type": "option", "option_index": 0} for key in ("documents", "rows", "columns")}
+    return json.dumps({"where": {"type": "other", "text": place}, **kept})
 
 
 def _places(reading: ExtractionRequestAnswer) -> str:
@@ -241,3 +249,22 @@ async def test_every_document_written_into_document_condition_drops_the_period()
     reading = answers.applied(second)
 
     assert (reading.period_start, reading.period_end, reading.document_condition) == (None, None, None)
+
+
+@pytest.mark.asyncio
+async def test_a_year_written_into_the_dialogs_location_replaces_the_period():
+    """Any code rule for a bare year would be a second reading of it; the prompt already says a period written into
+    Location goes into period_start and period_end."""
+    second, answers = await _second_reading("en", "invoice totals 2025", _located("2024"))
+    reading = answers.applied(second)
+
+    assert (reading.period_start, reading.period_end) == ("2024-01-01", "2024-12-31")
+    assert "2024" not in _places(reading)
+
+
+@pytest.mark.asyncio
+async def test_a_folder_path_written_into_the_dialogs_location_stays_the_location():
+    second, answers = await _second_reading("en", "invoice totals 2025", _located("invoices/2024"))
+    reading = answers.applied(second)
+
+    assert "invoices/2024" in _places(reading)

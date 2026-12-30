@@ -39,9 +39,7 @@ prompt:
     nel codice. Calcolala ora con il codice sull'intero file in run_command, senza
     chiedere prima all'utente; il file si trova invariato nella cartella della conversazione
     della sandbox del codice.
-  unreadable: L'utente ha allegato «%{filename}», ma non è stato possibile leggerlo
-    (%{error}). Comunica all'utente che questo file non è stato letto e suggerisci
-    di allegarlo in un altro formato o di incollarne il testo.
+  unreadable: "L'utente ha allegato «%{filename}», ma non è stato possibile leggerlo (%{error}). All'utente viene già mostrato che questo file non è stato letto, quindi non ripeterlo; e non rispondere come se lo avessi letto."
   pages: Queste sono le pagine da %{first} a %{last} di "%{filename}", che ha %{total}
     pagine.
   pages_cut: Solo le pagine da %{first} a %{shown} delle pagine richieste da %{first}

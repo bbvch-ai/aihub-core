@@ -22,8 +22,7 @@ prompt:
     \ plus ; elles ont été supprimées après que l'utilisateur les a référencées. Dis\
     \ à l'utilisateur que tu n'as pas pu les utiliser et qu'il doit référencer une\
     \ collection existante."
-  refused: "%{collections} n'ont pas pu être consultées, car l'utilisateur n'a pas\
-    \ accès à ces collections. Dis à l'utilisateur que tu n'as pas pu les utiliser."
+  refused: "%{collections} n'ont pas pu être consultées, car l'utilisateur n'a pas accès à ces collections. L'utilisateur voit déjà lesquelles, ne les énumère donc pas à nouveau ; mais ne présente pas non plus ta réponse comme complète."
   nothing_found: Rien dans les collections consultées ne correspondait à la question.
     Dis-le à l'utilisateur si la question en dépendait.
 tool:
@@ -43,17 +42,19 @@ tool:
     toutes.
 config:
   sources_help: Les bases de connaissances, entières ou limitées à certaines collections,
-    que le modèle peut consulter lorsqu'il le juge utile. Ignoré tant que toutes les
-    collections lisibles par l'utilisateur sont proposées. L'utilisateur ne reçoit
-    que des résultats issus des collections qu'il peut lire.
+    que l'agent peut consulter. L'utilisateur ne reçoit que des résultats issus des
+    collections auxquelles il a accès.
   retrieve_k:
     label: Documents par base
     help: Combien de documents chaque base consultée renvoie, chacun avec au plus autant
       de sections que le reclassement en garde, avant que le reclassement ne garde les meilleures.
   every_readable_collection:
-    label: Toutes les collections lisibles par l'utilisateur
-    help: Le modèle peut consulter toutes les collections de connaissances que l'utilisateur
-      peut lire, au lieu de celles listées ci-dessous.
+    label: Rechercher dans toutes les collections auxquelles l'utilisateur a accès
+    help: "Activé : l'agent peut consulter toutes les collections auxquelles l'utilisateur\
+      \ a accès, et la liste ci-dessous est ignorée. Désactivé : il consulte uniquement\
+      \ les collections listées auxquelles l'utilisateur a accès. Les collections\
+      \ que l'utilisateur choisit dans le chat (#) sont toujours ajoutées, s'il y\
+      \ a accès. Les exécutions sans utilisateur utilisent toujours la liste."
   source:
     label: Base de connaissances
     help: Une base que le modèle peut consulter, entière ou limitée à certaines de

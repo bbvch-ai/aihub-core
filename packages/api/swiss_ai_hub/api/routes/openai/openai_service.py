@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import Annotated, Any, ClassVar, Literal
 
+import httpx
 from fastapi import HTTPException, UploadFile
 from llama_index.core.base.llms.types import ChatMessage, ImageBlock
 from mypy_boto3_s3 import S3Client
@@ -27,7 +28,7 @@ from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.auth.usage import ResourceType, UsageLimits
 from swiss_ai_hub.core.distributor import ExternalAgentEventDistributor
 from swiss_ai_hub.core.events import ApiPayloadContext
-from swiss_ai_hub.core.events.agent import InlineFile, StoredImage
+from swiss_ai_hub.core.events.agent import InlineFile, NoticeEvent, StoredImage
 from swiss_ai_hub.core.events.agent.control.exception.exception_event import ExceptionEvent
 from swiss_ai_hub.core.events.agent.control.stop.stop_event import StopEvent
 from swiss_ai_hub.core.events.agent.hitl.request.human_in_the_loop_request_event import HumanInTheLoopRequestEvent
@@ -41,6 +42,8 @@ from swiss_ai_hub.core.routes import ChatService, JsonResources, StreamingResour
 
 from swiss_ai_hub.api.audio.audio_chunking_service import AudioChunkingService, TranscriptionChunk
 from swiss_ai_hub.api.routes.agent.agent_service import AgentService
+from swiss_ai_hub.api.routes.model.model_service import ModelService
+from swiss_ai_hub.api.routes.openai.dto.aihub_notice import AihubNotice
 from swiss_ai_hub.api.routes.openai.dto.chat_completion_request import (
     ChatCompletionRequest,
     UserUploadedFile,
@@ -55,8 +58,11 @@ from swiss_ai_hub.api.routes.openai.dto.text_to_speech_request import TextToSpee
 from swiss_ai_hub.api.routes.openai.openai_error_handler import OpenaiErrorHandler
 from swiss_ai_hub.api.routes.openai.openai_structured_request import OpenaiStructuredRequest
 from swiss_ai_hub.api.routes.thread.thread_service import ThreadService
+from swiss_ai_hub.api.util.access_refusal import AccessRefusal
 
 logger = logging.getLogger(__name__)
+
+AIHUB_NOTICES_FIELD = "aihub_notices"
 
 
 class OpenaiService:
@@ -165,13 +171,39 @@ class OpenaiService:
         return bool(name) and access_checker.has_access_to_model(capability, name)
 
     @staticmethod
-    def _assert_model_access(user: UserIdentity, model_name: str) -> None:
+    async def _assert_model_access(user: UserIdentity, model_name: str, t: LocaleHandler) -> None:
         """Enforces per-model access for a direct model invocation. Lives on the service, not the
         controller, so internal (non-HTTP) callers cannot bypass it."""
         if not OpenaiService._has_model_access(AccessChecker.from_user(user), model_name):
-            raise HTTPException(
-                status_code=403, detail=f"User {user.id} does not have permission to access model {model_name}"
-            )
+            raise await OpenaiService.model_refused(model_name, t)
+
+    @staticmethod
+    async def model_refused(model_name: str, t: LocaleHandler) -> HTTPException:
+        """A refusal the chat shows as it is, so it names the model as the picker does and never the user's id."""
+        name = await OpenaiService._model_display_name(model_name)
+        return AccessRefusal(
+            message=t("api.common.access_refused.model"), items=[name], hint=t("api.common.access_refused.hint")
+        ).as_http_exception()
+
+    @staticmethod
+    async def _model_display_name(model_name: str) -> str:
+        """The catalog only lends the refusal a nicer name: an unreachable gateway must not turn the 403 into a 502."""
+        bare_name = model_name.partition("/")[2] or model_name
+        try:
+            catalog = await ModelService.get_catalog()
+        except (httpx.HTTPError, APIStatusError) as error:
+            logger.warning("Model catalog unavailable, refusal names '%s' by its identifier: %s", model_name, error)
+            return bare_name
+        listed = next((model for model in catalog if model.model_name == model_name), None)
+        return listed.display_name if listed else bare_name
+
+    @staticmethod
+    def assistant_refused(agent_id: str, t: LocaleHandler) -> HTTPException:
+        """Names the assistant by the id the caller sent, never by its profile: profiles are shared across tenants, so
+        a looked-up name would show another tenant's assistant and tell real assistants from made-up ones."""
+        return AccessRefusal(
+            message=t("api.common.access_refused.assistant"), items=[agent_id], hint=t("api.common.access_refused.hint")
+        ).as_http_exception()
 
     @staticmethod
     def _apply_model_identity(
@@ -214,6 +246,7 @@ class OpenaiService:
         model_name: str,
         input_text: str | list[str],
         user: UserIdentity,
+        t: LocaleHandler,
         dimensions: int | None = None,
         encoding_format: Literal["float", "base64"] | None = None,
     ) -> EmbeddingsResponse:
@@ -221,7 +254,7 @@ class OpenaiService:
         Generate text embeddings using the specified embedding model.
         Identifies the model, prepares parameters, and returns embeddings for the input text.
         """
-        OpenaiService._assert_model_access(user, model_name)
+        await OpenaiService._assert_model_access(user, model_name, t)
 
         embedding_model_names = await OpenaiService._model_names_by_type("embedding", model_name)
 
@@ -257,7 +290,7 @@ class OpenaiService:
         Delegates to the underlying chat model; supports both synchronous and streaming responses.
         """
         await OpenaiService.get_model(model_name)  # Ensures model exists
-        OpenaiService._assert_model_access(user, model_name)
+        await OpenaiService._assert_model_access(user, model_name, t)
         # Must stay after get_model: its 404 is what routes an assistant to chat_completion_with_assistants'
         # agent branch, and agents own their identity (ADR 2026_06_04). Injecting before it would hand every
         # agent a contradicting persona.
@@ -455,10 +488,7 @@ class OpenaiService:
 
         agent_class, agent_id = OpenaiService._agent_of(model_name)
         if not AccessChecker.from_user(user).has_access_to_agent(agent_class, agent_id):
-            raise HTTPException(
-                status_code=403,
-                detail=f"User {user.id} does not have permission to access assistant {model_name}",
-            )
+            raise OpenaiService.assistant_refused(agent_id, t)
 
         agent_dto = await AgentService.get_agent_instance(agent_class, agent_id, t)
 
@@ -563,6 +593,7 @@ class OpenaiService:
             model=f"{agent_class}/{agent_id}",
             choices=[JsonChoice(index=0, message=message, finish_reason=finish_reason)],
             usage=OpenaiService._usage(resources.costs),
+            **OpenaiService._notices_of(resources.notices),
         )
 
     @staticmethod
@@ -671,7 +702,12 @@ class OpenaiService:
         final = OpenaiService._resolve_final_content(
             resources.stop_event, streamed=ChatService.answer_text(streamed_parts)
         )
-        yield chunk(content=final + "".join(downloads), role=role, finish_reason="stop")
+        yield chunk(
+            content=final + "".join(downloads),
+            role=role,
+            finish_reason="stop",
+            extra=OpenaiService._notices_of(resources.notices),
+        )
         if include_usage:
             yield chunk(content=None, role=None, usage=OpenaiService._usage(resources.costs))
         yield OpenaiService.STREAM_END
@@ -691,10 +727,18 @@ class OpenaiService:
             return
         delta, finish_reason = structured.delta(resources.stop_event)
         yield chunk(content=None, role=None, delta=delta)
-        yield chunk(content=None, role=None, finish_reason=finish_reason)
+        yield chunk(
+            content=None, role=None, finish_reason=finish_reason, extra=OpenaiService._notices_of(resources.notices)
+        )
         if include_usage:
             yield chunk(content=None, role=None, usage=OpenaiService._usage(resources.costs))
         yield OpenaiService.STREAM_END
+
+    @staticmethod
+    def _notices_of(notices: list[NoticeEvent]) -> dict[str, list[dict]]:
+        """The run's notices as the `aihub_notices` extension field, absent when there are none so a response
+        without notices is exactly OpenAI's."""
+        return {AIHUB_NOTICES_FIELD: AihubNotice.all_of(notices)} if notices else {}
 
     @staticmethod
     def _error_sse(exception_event: ExceptionEvent) -> str:
@@ -730,8 +774,10 @@ class OpenaiService:
         finish_reason: Literal["stop", "tool_calls"] | None = None,
         usage: CompletionUsage | None = None,
         delta: ChoiceDelta | None = None,
+        extra: dict[str, Any] | None = None,
     ) -> str:
-        """A chunk carrying usage has no choices, the final chunk OpenAI sends when `include_usage` is set."""
+        """A chunk carrying usage has no choices, the final chunk OpenAI sends when `include_usage` is set. `extra`
+        holds the platform's own fields, such as `aihub_notices`, which OpenAI clients ignore."""
         delta = delta or ChoiceDelta(content=content, role=role)
         choices = [] if usage is not None else [Choice(index=0, delta=delta, finish_reason=finish_reason)]
         chunk = ChatCompletionChunk(
@@ -741,6 +787,7 @@ class OpenaiService:
             model=model,
             choices=choices,
             usage=usage,
+            **(extra or {}),
         )
         return f"data: {chunk.model_dump_json()}\n\n"
 
@@ -751,12 +798,13 @@ class OpenaiService:
         model_name: str,
         image_generation_request: ImageGenerationRequest,
         user: UserIdentity,
+        t: LocaleHandler,
     ) -> ImagesResponse:
         """
         Generate an image using the specified image model.
         Routes the generation request to the corresponding Azure image model client.
         """
-        OpenaiService._assert_model_access(user, model_name)
+        await OpenaiService._assert_model_access(user, model_name, t)
 
         image_model_names = await OpenaiService._model_names_by_type("image_generation", model_name)
         if len(image_model_names) == 0:
@@ -773,6 +821,7 @@ class OpenaiService:
         model_name: str,
         file: UploadFile,
         user: UserIdentity,
+        t: LocaleHandler,
         language: str | None,
         prompt: str | None,
         response_format: str | None,
@@ -784,7 +833,7 @@ class OpenaiService:
         Utilizes the specified speech-to-text model and parameters to convert audio into transcription.
         Handles chunking of large audio files to comply with API size limits.
         """
-        OpenaiService._assert_model_access(user, model_name)
+        await OpenaiService._assert_model_access(user, model_name, t)
 
         stt_model_names = await OpenaiService._model_names_by_type("audio_transcription", model_name)
         if len(stt_model_names) == 0:
@@ -914,12 +963,13 @@ class OpenaiService:
         input_text: str,
         tts_request: TextToSpeechRequest,
         user: UserIdentity,
+        t: LocaleHandler,
     ) -> HttpxBinaryResponseContent:
         """
         Convert text to speech and return the audio content.
         Sends a TTS request to the designated model and streams the resulting audio bytes.
         """
-        OpenaiService._assert_model_access(user, model_name)
+        await OpenaiService._assert_model_access(user, model_name, t)
 
         tts_model_names = await OpenaiService._model_names_by_type("audio_speech", model_name)
         if len(tts_model_names) == 0:

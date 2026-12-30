@@ -91,6 +91,7 @@ class ScheduleService:
                 schedule.message = request.message
                 schedule.owner = ScheduleActor.from_user(user)
                 schedule.locale = t.locale
+                schedule.token_scope = user.token_scope
         await ScheduleService._require_runnable_profile(request.kind, request.agent_class, request.agent_id)
         await ScheduleService._require_admissible(request.cron, None, schedule.owner, schedule.tenant_id)
         await schedule.insert()
@@ -218,6 +219,9 @@ class ScheduleService:
                 # no run gets.
                 ScheduleService._require_owner_may_run(access, schedule.agent_class, schedule.agent_id)
                 schedule.message = request.message
+                # Every edit sends the message again, so the runs take the editor's scope: otherwise a scoped token
+                # could put its own question to a schedule a login saved and have it answered with full access.
+                schedule.token_scope = access.user.token_scope
             case ScheduleKind.SYSTEM:
                 if request.message is not None:
                     raise HTTPException(status_code=400, detail="A system schedule takes no message.")

@@ -390,7 +390,7 @@ This document contains license information for all dependencies across the monor
 | ✅     | sqlglot                                          | 30.21.0         | MIT                                                     |                                                                      |
 | ✅     | sse-starlette                                    | 3.4.4           | BSD-3-Clause (override)                                 |                                                                      |
 | ✅     | stack-data                                       | 0.6.3           | MIT License                                             |                                                                      |
-| ✅     | starlette                                        | 1.6.0           | BSD-3-Clause                                            |                                                                      |
+| ✅     | starlette                                        | 1.11.2          | BSD-3-Clause                                            |                                                                      |
 | ✅     | strictyaml                                       | 1.7.3           | MIT License                                             |                                                                      |
 | ✅     | stringcase                                       | 1.2.0           | MIT                                                     |                                                                      |
 | ✅     | striprtf                                         | 0.0.26          | BSD License                                             |                                                                      |
