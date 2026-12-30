@@ -180,6 +180,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.semantic.semantic_event import SemanticEvent
     from swiss_ai_hub.core.events.agent.semantic.tool.tool_event import ToolEvent
     from swiss_ai_hub.core.events.agent.tool_loop.run_tool_loop_event import RunToolLoopEvent
+    from swiss_ai_hub.core.events.agent.tool_loop.tool_approval_choice import ToolApprovalChoice
     from swiss_ai_hub.core.events.agent.tool_loop.tool_approval_request_event import ToolApprovalRequestEvent
     from swiss_ai_hub.core.events.agent.tool_loop.tool_approval_response_event import ToolApprovalResponseEvent
     from swiss_ai_hub.core.events.agent.tool_loop.tool_call_approved_event import ToolCallApprovedEvent
@@ -340,6 +341,7 @@ __all__ = [
     "StoredImage",
     "UserUploadedFile",
     "RunToolLoopEvent",
+    "ToolApprovalChoice",
     "ToolApprovalRequestEvent",
     "ToolApprovalResponseEvent",
     "ToolCallApprovedEvent",
@@ -503,6 +505,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "StoredImage": "swiss_ai_hub.core.events.agent.user.stored_image",
     "UserUploadedFile": "swiss_ai_hub.core.events.agent.user.user_uploaded_file",
     "RunToolLoopEvent": "swiss_ai_hub.core.events.agent.tool_loop.run_tool_loop_event",
+    "ToolApprovalChoice": "swiss_ai_hub.core.events.agent.tool_loop.tool_approval_choice",
     "ToolApprovalRequestEvent": "swiss_ai_hub.core.events.agent.tool_loop.tool_approval_request_event",
     "ToolApprovalResponseEvent": "swiss_ai_hub.core.events.agent.tool_loop.tool_approval_response_event",
     "ToolCallApprovedEvent": "swiss_ai_hub.core.events.agent.tool_loop.tool_call_approved_event",

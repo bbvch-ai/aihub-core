@@ -407,7 +407,9 @@ the model:
 - **LlamaIndex tool specs** (`BaseToolSpec` subclasses, built per run with a `ToolContext`) and **LlamaIndex tools**
   (`FunctionTool.from_defaults(...)`), run in `run_function_step`; a raising tool returns an error result instead of
   ending the run. `@ToolOptions.of(...)` on the function sets its label, approval summary, default approval, whether
-  every call needs approval, and the chat toggle it needs. `ToolContext.topic` is the run's `AgentInstanceTopic`; the
+  every call needs approval, the chat toggle it needs, the argument in which the model says what a call is for
+  (`purpose_argument`, shown labelled and never trusted) and the tools a remembered approval of it also lets through
+  (`approval_covers`, one-way). `ToolContext.topic` is the run's `AgentInstanceTopic`; the
   dispatcher injects a topic only into a parameter annotated exactly `AgentInstanceTopic`, never
   `AgentInstanceTopic | None`.
 - **`SandboxTools`** (`capabilities/sandbox/`) is such a spec: open-terminal's own operations (`run_command`,
@@ -418,7 +420,10 @@ the model:
   because the sandbox's text has no pages. `display_file` copies the file to `agent-files` and emits
   `SandboxFileDisplayedEvent`, which the pipe registers as an OpenWebUI file on the answer. `SandboxWorkspace.for_user`
   serves steps that run code without a loop (`playground/minimal_workflow/code_execution_workflow`). Every write goes
-  through the sandbox API (issue #2031 mirrors the homes one way).
+  through the sandbox API (issue #2031 mirrors the homes one way). `run_command`, `send_process_input`, `write_file`
+  and `replace_file_content` ask once per conversation, take an optional `purpose` the sandbox never receives, and
+  cover one-way: `run_command` covers the other three, `send_process_input` the two file tools, and each file tool the
+  other; nothing covers `run_command`.
 
 **Knowledge documents and table extraction** (#1888) are two more tool sources, both off unless the profile's
 `KnowledgeDocumentFields.knowledge_documents.enabled` is set:
@@ -548,7 +553,7 @@ the model:
     pipe and the API on the way in) replaces earlier ones with a line.
 
 Every stage is an event: `ToolEvent` per call (with the localized `label`) and `ToolCallsDecidedEvent` (decide),
-`ToolApprovalRequestEvent` / `ToolApprovalResponseEvent` (a yes/no confirmation in the chat), `ToolCallApprovedEvent`,
+`ToolApprovalRequestEvent` / `ToolApprovalResponseEvent` (a confirmation in the chat), `ToolCallApprovedEvent`,
 `ToolResultEvent` (the pipe puts it into the tool's collapsible block), `ToolLoopIterationEvent` per round and
 `ToolLoopStatusEvent` while gathering decides. The loop's state travels on those events (`ToolLoopState`, carrying the
 set's name as `loop`), never in the run context, and the join fires once per iteration of its loop, because the
@@ -560,7 +565,15 @@ of that answer when the loop starts on a later turn; without them a model asked 
 from its earlier wording instead of reading it. Approval policies: never, every call, once per run, once per
 conversation (remembered per tool and, in the thread context, per user, so a shared thread's members each approve; a
 call let through by a remembered approval records that user as `approved_by`); `approve_every_call` never lets one carry
-over. `gate_step` keeps each request in the run context (`PendingToolApprovals`, by request id) and `approval_step`
+over. A once-per-run or once-per-conversation request offers choices (`ToolApprovalPrompt`: `ToolApprovalChoice`s, this
+call only or the rest of the answer/conversation, naming the covered tools); `_settle` remembers only when the answer
+says `remember` and the stored request offered a remembering choice, so a plain yes approves the call only. Coverage
+(`ToolApprovalCoverage`, one source for the label and the memory) remembers each covered tool the run may use and whose
+own policy carries over, no wider than the approval (`ToolApprovals.remember(..., within=)`; a once-per-conversation
+tool also runs on a run-scoped approval); every-call and never tools are neither named nor remembered. Declines stay
+per tool. The model's `purpose` argument (`ToolCallPurpose`: one line, at most 300 characters, labelled) goes on the
+request and on `ToolEvent.purpose` for the status line; it never reaches the policy, `needs_approval` or the choices.
+ADR `2026_12_18_sandbox_approvals_last_the_conversation_at_the_users_choice`. `gate_step` keeps each request in the run context (`PendingToolApprovals`, by request id) and `approval_step`
 takes it back out, so only the stored request runs, once, never the copy the client returns. A run asks one approval at
 a time (`PendingToolApprovals.queue` / `next_to_ask`, a `set_if_absent` turn key): chat streams end at the first HITL
 request and only see later events, so a second request published beside it was never shown and the run waited forever.
@@ -569,7 +582,7 @@ so a just-remembered approval lets it run unasked and a just-declined tool is de
 requires `responded_by` (stamped by the distributor) to be the run's user, and re-checks `ToolAvailability` (declared,
 not disabled, toggle on), as `gate_step` does. A tool the profile disables is never built
 (`ToolSet.function_tools(context, config)`). `run_command`, `send_process_input`, `write_file` and
-`replace_file_content` default to `EVERY_CALL`; the approval picker labels tools by their non-`never` default. At the
+`replace_file_content` default to `ONCE_PER_THREAD`; the approval picker labels tools by their non-`never` default. At the
 limits the model answers without tools and a fixed notice says it stopped early. The answering turn streams
 (`EventDisplayer.display_llm_stream(..., tools=...)`); text streamed before a tool call moves into a collapsed thought.
 Results are capped only by `max_result_tokens`. When the conversation and the tool schemas outgrow

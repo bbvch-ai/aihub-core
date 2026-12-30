@@ -1,6 +1,6 @@
 ---
 title: Human-in-the-Loop
-source_sha: 30913b915faa01d2376743103eb637f46df35e5bce64ffd82af521bf0a18435d
+source_sha: ef2582c665355f2c871af4dee097c99fc7e5d0f4bffec12b40dca831ebd2a398
 ---
 
 # Human-in-the-Loop
@@ -204,6 +204,22 @@ class HitlDemoAgent(Agent):
             result = f"Response: {event.response}"
         return StopEvent()
 ```
+
+## Werkzeugfreigaben
+
+Die Werkzeugschleife stellt ihre Freigaben als eigene Bestätigung, `ToolApprovalRequestEvent`, beantwortet mit
+`ToolApprovalResponseEvent`. Neben der Ja/Nein-Frage enthält sie:
+
+- `purpose`: die eigene Beschreibung des Aufrufs durch das Modell, bereits als solche beschriftet und auf eine Zeile
+  gekürzt, nur zur Anzeige.
+- `choices`: eine Liste von `ToolApprovalChoice` (`label`, `remember`), wenn eine Freigabe für spätere Aufrufe gelten
+  kann, zum Beispiel «Nur diesen Aufruf erlauben» und «Für den Rest dieser Unterhaltung erlauben». Bei einem Werkzeug,
+  das bei jedem Aufruf fragt, ist sie leer.
+
+`remember` in der Antwort sagt, ob der Benutzer auch spätere Aufrufe erlaubt hat; der Standardwert `false` erlaubt nur
+diesen Aufruf. Ein Client, der keine Wahl anzeigt, antwortet wie bisher mit Ja oder Nein, und nichts wird gemerkt. Wie
+sich die Schleife Freigaben merkt und was eine Freigabe mit abdeckt, steht unter
+[Capabilities und Werkzeuge](../12_capabilities_and_tools/).
 
 ## Bot-in-the-Loop (Teams/Slack-Integration)
 

@@ -27,8 +27,7 @@ from swiss_ai_hub.core.events.agent import (
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.rpc import CallableAgentsClient
-from swiss_ai_hub.core.topic_managers import AgentTopicManager
-from swiss_ai_hub.core.topics import AgentInstanceTopic, PartialAgentTopic
+from swiss_ai_hub.core.topics import AgentInstanceTopic
 
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.capability import Capability
@@ -38,12 +37,16 @@ from swiss_ai_hub.agent.capabilities.requested_features import RequestedFeatures
 from swiss_ai_hub.agent.capabilities.requested_response_schema import RequestedResponseSchema
 from swiss_ai_hub.agent.capabilities.tool_loop.earlier_tool_turns import EarlierToolTurns
 from swiss_ai_hub.agent.capabilities.tool_loop.pending_tool_approvals import PendingToolApprovals
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_coverage import ToolApprovalCoverage
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_prompt import ToolApprovalPrompt
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approvals import ToolApprovals
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_availability import ToolAvailability
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_call_purpose import ToolCallPurpose
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_condenser import ToolLoopCondenser
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_set import ToolSet
 from swiss_ai_hub.agent.capabilities.tool_loop.withheld_tools import WithheldTools
 from swiss_ai_hub.agent.context.run.run_context import RunContext
@@ -298,22 +301,8 @@ class ToolLoop(Capability):
                     content=t("agent.tool_loop.prompt.needs_approval", tool=call.name),
                     is_error=True,
                 )
-            summary = options.summary_in(arguments, t.locale)
-            request = ToolApprovalRequestEvent(
-                question=t(
-                    "agent.tool_loop.approval.question" if summary else "agent.tool_loop.approval.question_plain",
-                    tool=options.label_in(call.name, t.locale),
-                    summary=summary,
-                ),
-                topic=PartialAgentTopic(
-                    event_type=AgentTopicManager.CONTROL_EVENT,
-                    event_name=ToolApprovalResponseEvent.event_name_from_class(),
-                ),
-                tool_call_id=call.tool_call_id,
-                name=call.name,
-                arguments=arguments,
-                kind=tool_set.kind(call.name),
-                cite_sources=cite_sources,
+            request = await ToolApprovalPrompt.request(
+                type(agent), call, tool_set, options, loop.tool_loop, run_context, t, family, cite_sources
             )
             await PendingToolApprovals.queue(request, run_context)
             return await PendingToolApprovals.next_to_ask(run_context)
@@ -380,15 +369,20 @@ class ToolLoop(Capability):
         tool_set = type(agent).tool_set_offering(request.name)
         if not await ToolAvailability.allows(request.name, tool_set, loop.tool_loop, run_context, type(agent)):
             return ToolLoop._unavailable(request.tool_call_id, request.name, t)
-        await ToolApprovals.remember(
-            request.name,
-            await tool_set.options_in_run(request.name, run_context),
-            loop.tool_loop,
-            run_context,
-            thread_context,
-            user,
-            tool_set.family_of(request.name),
-        )
+        if answer.remember and any(choice.remember for choice in request.choices):
+            options = await tool_set.options_in_run(request.name, run_context)
+            await ToolApprovals.remember(
+                request.name,
+                options,
+                loop.tool_loop,
+                run_context,
+                thread_context,
+                user,
+                tool_set.family_of(request.name),
+            )
+            await ToolApprovalCoverage.remember(
+                type(agent), tool_set, request.name, options, loop.tool_loop, run_context, thread_context, user
+            )
         return ToolCallApprovedEvent(
             tool_call_id=request.tool_call_id,
             name=request.name,
@@ -734,15 +728,16 @@ class ToolLoop(Capability):
             arguments = {}
         name = function["name"]
         definition = next((tool for tool in offered if tool.name == name), None)
+        options = await tool_set.options_in_run(name, run_context) if tool_set.kind(name) else ToolOptions()
+        parameters = arguments if isinstance(arguments, dict) else {}
         return ToolEvent(
             tool_call_id=tool_call["id"],
             name=name,
-            label=(await tool_set.options_in_run(name, run_context)).label_in(name, t.locale)
-            if tool_set.kind(name)
-            else name,
+            label=options.label_in(name, t.locale) if tool_set.kind(name) else name,
             description=definition.description if definition else None,
             json_schema=definition.parameters if definition else None,
-            parameters=arguments if isinstance(arguments, dict) else {},
+            parameters=parameters,
+            purpose=ToolCallPurpose.for_status(parameters, options, t),
         )
 
     @staticmethod

@@ -66,6 +66,13 @@ prompt:
 approval:
   question: "The assistant wants to use \"%{tool}\": %{summary}\nAllow it?"
   question_plain: The assistant wants to use "%{tool}". Allow it?
+  purpose: "The assistant's own description (not checked): %{purpose}"
+  choices:
+    once: Allow only this call
+    thread: Allow for the rest of this conversation
+    thread_covering: Allow for the rest of this conversation, also for %{tools}
+    run: Allow for the rest of this answer
+    run_covering: Allow for the rest of this answer, also for %{tools}
 config:
   approvals_help: Tools whose calls the user must approve before they run, overriding
     each tool's own default. Tools not listed keep their default.
@@ -99,3 +106,4 @@ status:
   deciding: Deciding what to look up
   gathered: Gathered what the answer needs
   stopped_early: Stopped looking up more, the limit for this answer is reached
+  purpose: 'the assistant says: %{purpose}'

@@ -12,13 +12,25 @@ from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 
+PURPOSE_HINT = (
+    "Optional: a few plain words for the user on what this call does and why, e.g. 'Sum the Q3 revenue per region "
+    "in sales.xlsx'. Shown to the user next to the call when they are asked to allow it."
+)
 
-def _options(tool: str, default_approval: ToolApprovalPolicy = ToolApprovalPolicy.NEVER) -> dict[str, Any]:
+
+def _options(
+    tool: str,
+    default_approval: ToolApprovalPolicy = ToolApprovalPolicy.NEVER,
+    covers: tuple[str, ...] = (),
+    purpose_argument: str | None = None,
+) -> dict[str, Any]:
     return {
         "label": AgentLocaleString.from_i18n_path(f"agent.sandbox.tools.{tool}.label"),
         "approval_summary": AgentLocaleString.from_i18n_path(f"agent.sandbox.tools.{tool}.approval"),
         "chat_feature": ChatFeature.CODE_INTERPRETER,
         "default_approval": default_approval,
+        "approval_covers": list(covers),
+        "purpose_argument": purpose_argument,
     }
 
 
@@ -27,8 +39,11 @@ class SandboxTools(BaseToolSpec):
 
     Each runs in the asking user's sandbox home, in this conversation's folder, which holds the conversation's
     attached files. Offered only while the user has Code Interpreter switched on. Running a command, typing into one,
-    writing a file and editing one ask the user on every call unless the profile relaxes it, since a document the
-    model read can ask for them.
+    writing a file and editing one ask the user once per conversation unless the profile says otherwise, since a
+    document the model read can ask for them; the user chooses whether an approval lasts. Allowing commands covers
+    typing into them and changing files, never the other way round, since a command can do all of that anyway. The
+    four take an optional `purpose`, the model's own words on the call, which the user sees labelled as such and
+    which the sandbox never receives.
     """
 
     spec_functions = [
@@ -49,13 +64,21 @@ class SandboxTools(BaseToolSpec):
     def __init__(self, context: ToolContext) -> None:
         self.context = context
 
-    @ToolOptions.of(**_options("run_command", default_approval=ToolApprovalPolicy.EVERY_CALL))
+    @ToolOptions.of(
+        **_options(
+            "run_command",
+            default_approval=ToolApprovalPolicy.ONCE_PER_THREAD,
+            covers=("send_process_input", "write_file", "replace_file_content"),
+            purpose_argument="purpose",
+        )
+    )
     async def run_command(
         self,
         command: Annotated[
             str, "A shell command, e.g. `python3 -c '...'` or `python3 script.py`; chaining, pipes and redirects work."
         ],
         wait: Annotated[int, "Seconds to wait for it to finish, at most 300; a longer run keeps going."] = 60,
+        purpose: Annotated[str, PURPOSE_HINT] = "",
     ) -> str:
         """Run a shell command in the user's code sandbox, in this conversation's folder.
 
@@ -89,11 +112,19 @@ class SandboxTools(BaseToolSpec):
         workspace = await self._workspace()
         return self._process(await workspace.client.process_status(process_id, wait=min(max(wait, 0), 300)))
 
-    @ToolOptions.of(**_options("send_process_input", default_approval=ToolApprovalPolicy.EVERY_CALL))
+    @ToolOptions.of(
+        **_options(
+            "send_process_input",
+            default_approval=ToolApprovalPolicy.ONCE_PER_THREAD,
+            covers=("write_file", "replace_file_content"),
+            purpose_argument="purpose",
+        )
+    )
     async def send_process_input(
         self,
         process_id: Annotated[str, "The id of the running command."],
         text: Annotated[str, "What to type into it; end a line with a newline."],
+        purpose: Annotated[str, PURPOSE_HINT] = "",
     ) -> str:
         """Type into a command that run_command left running and that waits for input, such as an answer to a
         prompt it showed. End a line with a newline. Prefer commands that need no input."""
@@ -142,11 +173,19 @@ class SandboxTools(BaseToolSpec):
         workspace = await self._workspace()
         return self._json(await workspace.client.read_file(workspace.path(path), start_line, end_line))
 
-    @ToolOptions.of(**_options("write_file", default_approval=ToolApprovalPolicy.EVERY_CALL))
+    @ToolOptions.of(
+        **_options(
+            "write_file",
+            default_approval=ToolApprovalPolicy.ONCE_PER_THREAD,
+            covers=("replace_file_content",),
+            purpose_argument="purpose",
+        )
+    )
     async def write_file(
         self,
         path: Annotated[str, "The file, relative to this conversation's folder or starting with ~/."],
         content: Annotated[str, "The file's whole text."],
+        purpose: Annotated[str, PURPOSE_HINT] = "",
     ) -> str:
         """Write a text file in the sandbox, such as a script or a CSV you build, creating its folders; an
         existing file is overwritten. To create a spreadsheet, document or chart, write and run code with
@@ -154,13 +193,21 @@ class SandboxTools(BaseToolSpec):
         workspace = await self._workspace()
         return self._json(await workspace.client.write_file(workspace.path(path), content))
 
-    @ToolOptions.of(**_options("replace_file_content", default_approval=ToolApprovalPolicy.EVERY_CALL))
+    @ToolOptions.of(
+        **_options(
+            "replace_file_content",
+            default_approval=ToolApprovalPolicy.ONCE_PER_THREAD,
+            covers=("write_file",),
+            purpose_argument="purpose",
+        )
+    )
     async def replace_file_content(
         self,
         path: Annotated[str, "The file, relative to this conversation's folder or starting with ~/."],
         target: Annotated[str, "The exact text to find, whitespace included."],
         replacement: Annotated[str, "The text to put in its place."],
         allow_multiple: Annotated[bool, "Replace every occurrence instead of failing when there are several."] = False,
+        purpose: Annotated[str, PURPOSE_HINT] = "",
     ) -> str:
         """Change a piece of a text file in the sandbox, such as a line of a script, without rewriting the whole
         file. The target must match the file's text exactly, whitespace included; it fails when the text is missing

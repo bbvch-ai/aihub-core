@@ -137,6 +137,45 @@ async def test_text_streamed_before_a_tool_call_moves_out_of_the_answer(pipe: An
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("purpose", "status"),
+    [
+        ("the assistant says: Sum Q3 revenue", "Weather — the assistant says: Sum Q3 revenue"),
+        ("the assistant says: Sum\n\n  Q3   revenue", "Weather — the assistant says: Sum Q3 revenue"),
+    ],
+    ids=["plain", "line-breaks"],
+)
+async def test_a_tool_status_shows_the_labelled_purpose_on_one_line(pipe: Any, purpose: str, status: str) -> None:
+    emitter = _Recorder()
+
+    await _process(pipe, _context(pipe, emitter), {**_tool_call(), "purpose": purpose})
+
+    assert emitter.statuses[0]["description"] == status
+
+
+@pytest.mark.asyncio
+async def test_a_long_purpose_is_cut_to_one_short_status_line(pipe: Any) -> None:
+    emitter = _Recorder()
+
+    await _process(pipe, _context(pipe, emitter), {**_tool_call(), "purpose": "the assistant says: " + "x" * 300})
+
+    description = emitter.statuses[0]["description"]
+    assert description.startswith("Weather — the assistant says: xxx")
+    assert len(description) == 120
+    assert description.endswith("…")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("purpose", [None, ""], ids=["absent", "empty"])
+async def test_a_tool_status_without_purpose_is_its_label(pipe: Any, purpose: str | None) -> None:
+    emitter = _Recorder()
+
+    await _process(pipe, _context(pipe, emitter), {**_tool_call(), "purpose": purpose})
+
+    assert emitter.statuses[0]["description"] == "Weather"
+
+
+@pytest.mark.asyncio
 async def test_the_loop_says_what_it_does_while_nothing_else_shows(pipe: Any) -> None:
     emitter = _Recorder()
     status = {"_event_name": "ToolLoopStatusEvent", "loop": "tools", "description": "Deciding", "done": False}

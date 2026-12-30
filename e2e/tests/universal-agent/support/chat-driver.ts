@@ -6,6 +6,22 @@ import { ChatMessage } from './chat-message'
 import { LLM_TURN_TIMEOUT, OPENWEBUI_URL } from './env'
 import type { OpenWebuiApi, OwuiChat, OwuiMessage } from './openwebui-api'
 
+export type ApprovalScope = 'once' | 'conversation'
+
+/** What an approval dialog showed when it came up, read before it was answered. */
+export interface ApprovalDialogSeen {
+  text: string
+  options: string[]
+  selected: string | undefined
+  renderedBold: boolean
+  images: number
+}
+
+export const APPROVAL_SCOPE_LABELS: Record<ApprovalScope, string> = {
+  once: 'Allow only this call',
+  conversation: 'Allow for the rest of this conversation',
+}
+
 /**
  * Drives one OpenWebUI chat the way a user does, and reads its outcome from the chat JSON rather than the DOM,
  * which streams, collapses and re-renders while the agent works.
@@ -140,22 +156,57 @@ export class ChatDriver {
     return this.page.getByRole('dialog', { name: 'Agent Question' })
   }
 
-  /** Waits for the answer, giving `choice` to every approval question on the way, and counts the questions. */
+  /**
+   * Waits for the answer, giving `choice` to every approval question on the way, and counts the questions. A question
+   * that offers how long the approval lasts gets `scope` picked first; without `scope` the preselected choice stands.
+   */
   async answerApprovals(
     choice: 'Confirm' | 'Cancel',
+    scope?: ApprovalScope,
     timeout = LLM_TURN_TIMEOUT,
-  ): Promise<{ answer: ChatMessage; approvals: number }> {
-    let approvals = 0
+  ): Promise<{ answer: ChatMessage; approvals: number; dialogs: ApprovalDialogSeen[] }> {
+    const dialogs: ApprovalDialogSeen[] = []
     const message = await this.newAssistantMessage(async (candidate) => {
       if (await this.approvalDialog.isVisible()) {
+        dialogs.push(await this.approvalDialogSeen())
+        if (scope !== undefined) {
+          await this.chooseApprovalScope(scope)
+        }
         await this.approvalDialog.getByRole('button', { name: choice, exact: true }).click()
         await expect(this.approvalDialog).toBeHidden()
-        approvals += 1
       }
       return candidate.done === true
     }, timeout)
     this.seenAssistantIds.add(message.id)
-    return { answer: new ChatMessage(message), approvals }
+    return { answer: new ChatMessage(message), approvals: dialogs.length, dialogs }
+  }
+
+  /** The select of an approval that can last; absent when the tool asks for every call. */
+  get approvalScopeSelect(): Locator {
+    return this.approvalDialog.getByRole('combobox')
+  }
+
+  /** Picks the option by the start of its label, since the remembering one names the tools it also covers. */
+  async chooseApprovalScope(scope: ApprovalScope): Promise<void> {
+    if ((await this.approvalScopeSelect.count()) === 0) {
+      return
+    }
+    const options = await this.approvalScopeSelect.locator('option').allTextContents()
+    const label = options.map((option) => option.trim()).find((option) => option.startsWith(APPROVAL_SCOPE_LABELS[scope]))
+    expect(label, `the dialog offers "${APPROVAL_SCOPE_LABELS[scope]}"`).toBeDefined()
+    await this.approvalScopeSelect.selectOption({ label: label as string })
+  }
+
+  private async approvalDialogSeen(): Promise<ApprovalDialogSeen> {
+    const select = this.approvalScopeSelect
+    const hasSelect = (await select.count()) > 0
+    return {
+      text: (await this.approvalDialog.innerText()).trim(),
+      options: hasSelect ? (await select.locator('option').allTextContents()).map((option) => option.trim()) : [],
+      selected: hasSelect ? ((await select.locator('option:checked').textContent()) ?? '').trim() : undefined,
+      renderedBold: (await this.approvalDialog.locator('b, strong').count()) > 0,
+      images: await this.approvalDialog.locator('img').count(),
+    }
   }
 
   /** Waits until the assistant message being written satisfies `ready`, e.g. shows a tool call, while not done. */

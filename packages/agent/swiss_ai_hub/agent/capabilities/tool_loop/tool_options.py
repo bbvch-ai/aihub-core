@@ -34,6 +34,18 @@ class ToolOptions(BaseModel):
     list_arguments: Annotated[
         bool, Field(description="Whether the approval prompt lists the call's arguments under its own summary.")
     ] = False
+    purpose_argument: Annotated[
+        str | None,
+        Field(description="The argument in which the model says what a call is for; shown to the user, never trusted."),
+    ] = None
+    approval_covers: Annotated[
+        list[str],
+        Field(
+            description=(
+                "Tools a remembered approval of this one also lets through, at the narrower scope; one-way on purpose."
+            )
+        ),
+    ] = []
 
     @classmethod
     def of(cls, **options: Any) -> Callable[[Callable], Callable]:

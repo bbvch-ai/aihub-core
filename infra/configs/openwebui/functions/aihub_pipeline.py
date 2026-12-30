@@ -1147,6 +1147,8 @@ class ChunkEventHandler(EventHandler):
 class ToolEventHandler(EventHandler):
     """Handler for tool execution events"""
 
+    STATUS_CHARACTERS = 120
+
     async def can_handle(
         self, event: Annotated[dict[str, Any], "Event to check"]
     ) -> Annotated[bool, "True if event contains ToolEvent"]:
@@ -1164,7 +1166,7 @@ class ToolEventHandler(EventHandler):
         await context.emitter(
             {
                 "type": "status",
-                "data": {"action": None, "description": tool_name, "done": False},
+                "data": {"action": None, "description": self._status(tool_name, event.get("purpose")), "done": False},
             }
         )
 
@@ -1177,6 +1179,19 @@ class ToolEventHandler(EventHandler):
             }
         )
         return True
+
+    @staticmethod
+    def _status(
+        tool_name: Annotated[str, "The tool's label"],
+        purpose: Annotated[Optional[str], "The agent's labelled description of the call"],
+    ) -> Annotated[str, "One status line"]:
+        """The agent sends the call's purpose already labelled as the assistant's own words; the status line stays one
+        short line, since a long one hides the label behind it."""
+        if not purpose:
+            return tool_name
+        line = " ".join(f"{tool_name} — {purpose}".split())
+        limit = ToolEventHandler.STATUS_CHARACTERS
+        return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
 
 
 class ToolResultEventHandler(EventHandler):
@@ -1304,6 +1319,11 @@ class HumanInTheLoopHandler(EventHandler):
             # Don't send response here - it will come via the next user message
             return True
 
+        if hitl_type == "confirmation" and event.get("choices"):
+            approved, remember = await self._choose_approval(event, question, context)
+            await self._send_response(approved, event, context, remember)
+            return True
+
         if hitl_type == "confirmation":
             await self._send_response(await self._confirm(event, question, context), event, context)
             return True
@@ -1337,7 +1357,7 @@ class HumanInTheLoopHandler(EventHandler):
         see while the chat shows the response as completed."""
         event_names = [event.get("_event_name"), *event.get("_parent_event_names", [])]
         message = (
-            self._tool_approval_message(question)
+            self._tool_approval_message(question, event.get("purpose"))
             if "ToolApprovalRequestEvent" in event_names
             else self._capped_markdown(question)
         )
@@ -1349,27 +1369,78 @@ class HumanInTheLoopHandler(EventHandler):
             result = {"error": str(e)}
         if result is None or result == "" or isinstance(result, dict):
             logger.warning(f"Confirmation dialog not answered ({result!r}), declining it")
-            context.state_manager.start_text_block(f"\n\n> [!WARNING]\n> {self.UNANSWERED_CONFIRMATION_NOTICE}\n\n")
-            await context.emitter({"type": "replace", "data": {"content": context.state_manager.serialize_to_html()}})
+            await self._say_unanswered(context)
             return False
         return result is not False
 
+    async def _choose_approval(
+        self,
+        event: Annotated[dict[str, Any], "Tool approval request offering choices"],
+        question: Annotated[str, "Agent question"],
+        context: Annotated[EventContext, "Processing context"],
+    ) -> Annotated[tuple[bool, bool], "Whether the call is approved, and whether the approval is to be remembered"]:
+        """Open WebUI's input dialog with a select: the same capped modal as the yes/no confirmation, Cancel declines.
+        The choice that remembers is preselected. Anything but one of the offered values declines and says so, like a
+        lost confirmation."""
+        options = [
+            {"label": choice.get("label", ""), "value": "remember" if choice.get("remember") else "once"}
+            for choice in event["choices"]
+        ]
+        try:
+            result = await context.caller(
+                {
+                    "type": "input",
+                    "data": {
+                        "title": "Agent Question",
+                        "message": self._tool_approval_message(question, event.get("purpose")),
+                        "value": "remember",
+                        "input": {"type": "select", "options": options},
+                    },
+                }
+            )
+        except Exception as e:
+            result = {"error": str(e)}
+        if result is False:
+            return False, False
+        value = result.get("value") if isinstance(result, dict) else result
+        if value in ("once", "remember"):
+            return True, value == "remember"
+        logger.warning(f"Approval dialog not answered ({result!r}), declining it")
+        await self._say_unanswered(context)
+        return False, False
+
+    async def _say_unanswered(self, context: Annotated[EventContext, "Processing context"]) -> None:
+        context.state_manager.start_text_block(f"\n\n> [!WARNING]\n> {self.UNANSWERED_CONFIRMATION_NOTICE}\n\n")
+        await context.emitter({"type": "replace", "data": {"content": context.state_manager.serialize_to_html()}})
+
     @staticmethod
-    def _tool_approval_message(question: Annotated[str, "Tool approval question"]) -> Annotated[str, "Dialog HTML"]:
+    def _tool_approval_message(
+        question: Annotated[str, "Tool approval question"],
+        purpose: Annotated[Optional[str], "The agent's labelled description of the call"] = None,
+    ) -> Annotated[str, "Dialog HTML"]:
         """OpenWebUI's confirm dialog cannot scroll, so a long tool input would push its buttons off-screen; the input
-        goes into a capped, scrollable box and is escaped because it is model-written code, not markdown."""
+        goes into a capped, scrollable box and is escaped because it is model-written code, not markdown. The agent's
+        description of the call is model-written too: one escaped line in an HTML paragraph, which markdown leaves
+        alone, so it cannot load an image or pass for the dialog's own text."""
         lines = html.escape(question).split("\n")
         box_style = (
             "max-height:50vh;overflow:auto;white-space:{wrap};font-family:ui-monospace,SFMono-Regular,Menlo,monospace;"
             "font-size:12px;margin:.5rem 0;padding:.5rem;border-radius:.5rem;"
             "background:rgba(127,127,127,.1);border:1px solid rgba(127,127,127,.25)"
         )
+        one_line = html.escape(" ".join((purpose or "").split()))
+        said = [f'<p style="font-style:italic;opacity:.8;overflow-wrap:anywhere">{one_line}</p>'] if one_line else []
         if len(lines) < 3:
             everything = "\n".join(lines)
-            return f'<pre style="{box_style.format(wrap="pre-wrap")}">{everything}</pre>'
+            return "\n\n".join([*said, f'<pre style="{box_style.format(wrap="pre-wrap")}">{everything}</pre>'])
         middle = "\n".join(lines[1:-1])
         return "\n\n".join(
-            [f"<p>{lines[0]}</p>", f'<pre style="{box_style.format(wrap="pre")}">{middle}</pre>', f"<p>{lines[-1]}</p>"]
+            [
+                f"<p>{lines[0]}</p>",
+                *said,
+                f'<pre style="{box_style.format(wrap="pre")}">{middle}</pre>',
+                f"<p>{lines[-1]}</p>",
+            ]
         )
 
     @staticmethod
@@ -1382,11 +1453,15 @@ class HumanInTheLoopHandler(EventHandler):
         result: Annotated[Any, "The human's answer"],
         event: Annotated[dict[str, Any], "HITL request event"],
         context: Annotated[EventContext, "Processing context"],
+        remember: Annotated[Optional[bool], "Whether an approval lasts, when the request offered the choice"] = None,
     ) -> None:
         topic = event.get("topic", {})
+        payload = {"response": result, "request_event": event}
+        if remember is not None:
+            payload["remember"] = remember
         await context.stream_service.send_hitl_response(
             topic.get("event_name", "HumanInTheLoopResponseEvent"),
-            {"response": result, "request_event": event},
+            payload,
             topic.get("display_id", ""),
             context,
             topic.get("agent_class", ""),

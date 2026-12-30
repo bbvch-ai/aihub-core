@@ -1338,6 +1338,7 @@ export {
   type ToggleSwitch,
   type ToggleSwitchWritable,
   type TokenResponse,
+  type ToolApprovalChoice,
   type ToolApprovalRequestEvent,
   type ToolApprovalRequestEventWritable,
   type ToolApprovalResponseEvent,

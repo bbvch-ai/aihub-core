@@ -79,8 +79,9 @@ The loop stays inside controls an admin sets per profile:
 
 - **Only what is offered runs.** A tool is offered only if the profile enables it, the user's access allows it and, for
   Code Interpreter or My Files, the chat toggle is on. A call to anything else is refused.
-- **Approvals.** A tool can ask the user to confirm first: on every call, once per answer or once per conversation. A
-  declined tool is not requested again for that answer.
+- **Approvals.** A tool can ask the user to confirm first: on every call, once per answer or once per conversation. When
+  it asks once per answer or conversation, the user chooses whether the approval covers only this call or the rest of
+  it. A declined tool is not requested again for that answer.
 - **Limits.** The profile caps the number of decisions and tool calls. At the cap the model answers with what it has and
   the chat says it stopped early.
 - **Transparency.** Every call and result appears in the chat and in the event history, so the path to an answer can be

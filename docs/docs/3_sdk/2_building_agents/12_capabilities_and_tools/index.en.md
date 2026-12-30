@@ -112,26 +112,40 @@ All look the same to the model.
 
 A tool that raises returns an error result to the model instead of ending the run. `@ToolOptions.of(...)` adds what
 users need and the model does not: a localized label, an approval summary, an approval default, and the chat toggle the
-tool needs.
+tool needs. Two more options shape approvals:
+
+- `purpose_argument` names an argument in which the model says, in its own words, what a call is for. The approval
+  question shows it on one line, at most 300 characters, labelled as the assistant's own unchecked description, and
+  `ToolEvent.purpose` carries it labelled for the status line. It never decides whether or how a call is approved, and
+  the tool itself can ignore it.
+- `approval_covers` lists the tools a remembered approval of this one also lets through. Coverage is one-way on purpose:
+  the sandbox's `run_command` covers `send_process_input`, `write_file` and `replace_file_content`, but none of them
+  covers `run_command`.
 
 ### What stays under the admin's control
 
 The runner publishes the loop's form with the blueprint's tools as options, so profiles get limits (decisions and tool
 calls), a list of disabled tools, and per-tool approvals (never, every call, once per answer, once per conversation).
-Approval is asked as a yes/no confirmation in the chat; a declined tool is withdrawn for the rest of the answer. The run
-keeps each pending request itself and answers it once, as it asked it: the copy a chat client sends back only names the
-request, an answer to a request the run is not waiting on runs nothing, and only the user who started the run can answer
-it. A run asks one approval at a time: when the model calls several tools that need one in the same turn, the next is
-asked once the previous is answered, and one that an earlier answer approved for the rest of the run or conversation
-runs without asking. A call to a tool the user just declined is declined without asking again. The approved call records
-who approved it (`ToolCallApprovedEvent.approved_by`), also when an earlier approval carried over. An approval for the
-whole conversation counts only for the member who gave it. A tool without a rule on the profile follows its own default,
-which the approval picker shows next to its name: the sandbox's `run_command`, `send_process_input`, `write_file` and
-`replace_file_content` ask on every call until an admin relaxes them. Only tools actually offered can run: a call to a
-disabled tool, a tool whose toggle is off, or a name the model made up goes back to it as an unknown tool, and the same
-check runs again when an approval arrives. A tool the profile disables is not even built. At a limit the model answers
-without tools and a notice says it stopped early. When the conversation and the tool schemas outgrow the input budget,
-earlier results and turns are condensed in place and the chat shows a status.
+Approval is asked as a confirmation in the chat; a declined tool is withdrawn for the rest of the answer. When the
+tool's policy is once per answer or once per conversation, the request offers choices
+(`ToolApprovalRequestEvent.choices`): this call only, or the rest of the answer or conversation, naming the tools the
+approval also covers. An approval is remembered only when the answer says so (`ToolApprovalResponseEvent.remember`) and
+the request offered it; a plain yes approves this call only. A covered tool is remembered no wider than the approval
+that covers it, and only when it may run here and its own policy lets an approval carry over: a tool asked on every call
+is neither remembered nor named. The run keeps each pending request itself and answers it once, as it asked it: the copy
+a chat client sends back only names the request, an answer to a request the run is not waiting on runs nothing, and only
+the user who started the run can answer it. A run asks one approval at a time: when the model calls several tools that
+need one in the same turn, the next is asked once the previous is answered, and one that an earlier answer approved for
+the rest of the run or conversation runs without asking. A call to a tool the user just declined is declined without
+asking again. The approved call records who approved it (`ToolCallApprovedEvent.approved_by`), also when an earlier
+approval carried over. An approval for the whole conversation counts only for the member who gave it. A tool without a
+rule on the profile follows its own default, which the approval picker shows next to its name: the sandbox's
+`run_command`, `send_process_input`, `write_file` and `replace_file_content` ask once per conversation unless an admin
+sets them otherwise. Only tools actually offered can run: a call to a disabled tool, a tool whose toggle is off, or a
+name the model made up goes back to it as an unknown tool, and the same check runs again when an approval arrives. A
+tool the profile disables is not even built. At a limit the model answers without tools and a notice says it stopped
+early. When the conversation and the tool schemas outgrow the input budget, earlier results and turns are condensed in
+place and the chat shows a status.
 
 ### Events
 

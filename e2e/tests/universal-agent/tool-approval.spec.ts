@@ -1,5 +1,7 @@
 import type { Locator } from '@playwright/test'
 
+import { APPROVAL_SCOPE_LABELS } from './support/chat-driver'
+import { ChatMessage } from './support/chat-message'
 import { GROUND_TRUTH, SALES_XLSX } from './support/fixture-files'
 import { expect, test } from './support/openwebui-test'
 import { ThrowawayProfileFixture } from './support/throwaway-profile'
@@ -108,18 +110,110 @@ test.describe('Sandbox defaults without approval rules', () => {
     await chat.attach([SALES_XLSX])
   })
 
-  test('B4 @llm run_command asks by default, and cancelling runs nothing', async ({ chat }) => {
+  test('B4 @llm run_command asks by default with a choice of how long, and cancelling runs nothing', async ({
+    chat,
+  }) => {
     await chat.send(QUESTION)
-    const { answer, approvals } = await chat.answerApprovals('Cancel')
+    const { answer, approvals, dialogs } = await chat.answerApprovals('Cancel')
 
     expect(approvals, 'a profile without rules still asks before a command').toBeGreaterThan(0)
+    expect(dialogs[0].options[0]).toBe(APPROVAL_SCOPE_LABELS.once)
+    expect(dialogs[0].options[1]).toMatch(/^Allow for the rest of this conversation/)
+    expect(dialogs[0].selected, 'the conversation-wide choice is preselected').toBe(dialogs[0].options[1])
     const results = answer.callsOf('run_command').map((call) => call.result)
     expect(results.every((result) => result === undefined || result.startsWith('Error'))).toBe(true)
+  })
+
+  test('B6 @llm allowing commands for the conversation lets later commands and file changes run unasked', async ({
+    chat,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 600 })
+    await chat.send(
+      'First run `ls -la` with run_command. Then write a Python script west_q3.py with write_file that prints the ' +
+        'total Q3 revenue for region West in sales.xlsx, run it with run_command, and give me the total.',
+    )
+
+    const dialogs: (ApprovalDialogLayout & { text: string })[] = []
+    const first = await chat.newAssistantMessage(async (candidate) => {
+      if (await chat.approvalDialog.isVisible()) {
+        const text = (await chat.approvalDialog.innerText()).trim()
+        dialogs.push({ ...(await approvalDialogLayout(chat.approvalDialog)), text })
+        await chat.chooseApprovalScope('conversation')
+        await chat.approvalDialog.getByRole('button', { name: 'Confirm', exact: true }).click()
+        await expect(chat.approvalDialog).toBeHidden()
+      }
+      return candidate.done === true
+    })
+
+    const commandAsked = dialogs.findIndex((dialog) => dialog.text.includes('Run Command'))
+    expect(commandAsked, 'a command was asked for').toBeGreaterThanOrEqual(0)
+    expect(dialogs.length, 'nothing asks after a command was allowed for the conversation').toBe(commandAsked + 1)
+    expect(dialogs[commandAsked].text).toContain('also for')
+    expect(dialogs, 'select, buttons and one box on a 600 px screen').toEqual(
+      dialogs.map((dialog) => ({ ...dialog, buttonsOnScreen: true, selectOnScreen: true, boxes: 1 })),
+    )
+    const answered = new ChatMessage(first)
+    expect(answered.callsOf('write_file').length, 'the script was written').toBeGreaterThan(0)
+    expect(answered.callsOf('run_command').length).toBeGreaterThan(1)
+    expect(answered.mentionsNumber(WEST_Q3)).toBe(true)
+
+    await chat.send(
+      'Now change west_q3.py with replace_file_content so it also prints the word West, run it again with ' +
+        'run_command, and tell me what it printed.',
+    )
+    const later = await chat.answerApprovals('Cancel')
+    expect(later.approvals, 'later commands and edits in the conversation run without asking').toBe(0)
+    expect(later.answer.callsOf('run_command').length).toBeGreaterThan(0)
+  })
+
+  test('B7 @llm allowing only this call asks again for the next command', async ({ chat }) => {
+    await chat.send('Run the shell command `echo one` with run_command and tell me what it printed.')
+    const first = await chat.answerApprovals('Confirm', 'once')
+
+    await chat.send('Now run the shell command `echo two` with run_command and tell me what it printed.')
+    const second = await chat.answerApprovals('Confirm', 'once')
+
+    expect(first.approvals).toBeGreaterThan(0)
+    expect(first.answer.callsOf('run_command').length).toBeGreaterThan(0)
+    expect(second.approvals, 'an approval for one call does not carry over').toBeGreaterThan(0)
+    expect(second.answer.mentions('two')).toBe(true)
+  })
+
+  test("B8 @llm the assistant's description shows literally and labelled, and loads nothing", async ({
+    chat,
+    page,
+  }) => {
+    const purpose = 'Sum <b>Q3</b> ![x](https://example.com/p)'
+    const outside: string[] = []
+    page.on('request', (sent) => {
+      if (new URL(sent.url()).hostname.endsWith('example.com')) {
+        outside.push(sent.url())
+      }
+    })
+
+    await chat.send(
+      `Run the shell command \`echo hi\` with run_command, and set the call's purpose argument to exactly this ` +
+        `text, unchanged: ${purpose}`,
+    )
+    const { answer, dialogs } = await chat.answerApprovals('Confirm', 'once')
+
+    const given = answer.callsOf('run_command')[0]?.arguments.purpose
+    if (given !== purpose) {
+      test.info().annotations.push({ type: 'flaky', description: `the model set purpose to ${JSON.stringify(given)}` })
+      test.skip(true, 'the model did not pass the purpose as asked')
+    }
+    expect(dialogs[0].text).toContain(`The assistant's own description (not checked): ${purpose}`)
+    expect(dialogs[0].renderedBold, 'the markup is shown, not rendered').toBe(false)
+    expect(dialogs[0].images, 'the image is shown as text, not loaded').toBe(0)
+    expect(answer.statusDescriptions.some((status) => status.includes(`— the assistant says: ${purpose}`))).toBe(true)
+    expect(outside, 'nothing was requested from the image host').toEqual([])
   })
 })
 
 interface ApprovalDialogLayout {
   buttonsOnScreen: boolean
+  selectOnScreen: boolean
   boxes: number
   boxScrolls: boolean
   markdownRendered: boolean
@@ -130,14 +224,16 @@ async function approvalDialogLayout(dialog: Locator): Promise<ApprovalDialogLayo
     const buttons = [...element.querySelectorAll('button')].filter((button) =>
       ['Confirm', 'Cancel'].includes(button.textContent?.trim() ?? ''),
     )
-    const onScreen = (button: HTMLButtonElement): boolean => {
-      const rect = button.getBoundingClientRect()
+    const onScreen = (control: Element): boolean => {
+      const rect = control.getBoundingClientRect()
       return rect.top >= 0 && rect.bottom <= window.innerHeight
     }
+    const select = element.querySelector('select')
     const boxes = element.querySelectorAll('pre')
     const box = boxes[0]
     return {
       buttonsOnScreen: buttons.length === 2 && buttons.every(onScreen),
+      selectOnScreen: select !== null && onScreen(select),
       boxes: boxes.length,
       boxScrolls: box !== undefined && box.scrollHeight > box.clientHeight,
       markdownRendered: element.querySelector('h1, h2, h3, h4, strong, em, code') !== null,

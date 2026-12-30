@@ -3,6 +3,8 @@ import type { OwuiMessage, OwuiSource } from './openwebui-api'
 export type ToolName =
   | 'run_command'
   | 'send_process_input'
+  | 'write_file'
+  | 'replace_file_content'
   | 'display_file'
   | 'read_attached_files'
   | 'search_knowledge'
@@ -20,6 +22,8 @@ export type ToolName =
 const TOOL_LABELS: Record<ToolName, string[]> = {
   run_command: ['Run Command', 'Befehl ausführen', 'Exécuter une commande', 'Esegui comando'],
   send_process_input: ['Type into Command', 'In Befehl eingeben', 'Saisir dans la commande', 'Digita nel comando'],
+  write_file: ['Write File', 'Datei schreiben', 'Écrire un fichier', 'Scrivi file'],
+  replace_file_content: ['Edit File', 'Datei bearbeiten', 'Modifier un fichier', 'Modifica file'],
   display_file: ['Show File', 'Datei zeigen', 'Afficher un fichier', 'Mostra file'],
   read_attached_files: [
     'Read attached files',

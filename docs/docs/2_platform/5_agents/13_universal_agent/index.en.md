@@ -81,11 +81,30 @@ found and says that it stopped early. Any tool can be set to need the user's app
 per answer, or once per conversation. The approval question shows the call's input exactly as the model wrote it; a long
 command scrolls in its own box.
 
-::: warning Keep approvals on for running commands
-Running a command, typing into one, writing a file and editing one need approval on every call by default. Relaxing that
-for a profile lets the model run whatever an attached file tells it to: a README inside an attached zip that asked for a
-script to be run was followed in testing, although the agent's instructions forbid it. The approval is the safeguard;
-the instructions are not.
+Running a command, typing into one, writing a file and editing one ask **once per conversation** by default, per user.
+When a tool asks once per answer or once per conversation, the dialog lets the user choose:
+
+- **Allow only this call**: the next call asks again.
+- **Allow for the rest of this conversation** (or *of this answer*): later calls run without asking. This choice is
+  preselected. Cancel declines the call.
+
+Allowing commands also covers typing into them and writing and editing files, and the choice names the tools it covers.
+The other way round never holds: allowing a file change, or typing into a command, does not let a new command run
+without asking. A covered tool is never allowed for longer than the approval that covers it, and a tool the profile sets
+to *Ask for every call* is never covered.
+
+The dialog always shows the command itself, or for writes and edits the file's path. The assistant may add a short
+description of the call in its own words; it is shown beside the call, labelled *The assistant's own description (not
+checked)*, and the status line shows it as "— the assistant says: …". It decides nothing: whether and how long a call is
+allowed never depends on it.
+
+::: warning Allowing commands for a conversation trusts the rest of that conversation
+Once a user allows commands for the conversation, an instruction hidden in a file or page the agent reads later in that
+conversation can run commands in that user's own sandbox without asking: a README inside an attached zip that asked for
+a script to be run was followed in testing, although the agent's instructions forbid it. Such commands can change or
+delete the user's sandbox files, and leave instructions behind that later conversations read. Users who handle files
+they do not trust should choose *Allow only this call*. To ask on every call again, set the four tools to **Ask for
+every call** under the profile's approvals; the dialog then asks a plain yes or no.
 :::
 
 ## What it does *not* do

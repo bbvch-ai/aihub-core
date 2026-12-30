@@ -69,6 +69,14 @@ prompt:
 approval:
   question: "L'assistant souhaite utiliser « %{tool} » : %{summary}\nL'autoriser ?"
   question_plain: L'assistant souhaite utiliser « %{tool} ». L'autoriser ?
+  purpose: "Description fournie par l'assistant (non vérifiée) : %{purpose}"
+  choices:
+    once: Autoriser uniquement cet appel
+    thread: Autoriser pour le reste de cette conversation
+    thread_covering: Autoriser pour le reste de cette conversation, ainsi que pour
+      %{tools}
+    run: Autoriser pour le reste de cette réponse
+    run_covering: Autoriser pour le reste de cette réponse, ainsi que pour %{tools}
 config:
   approvals_help: Outils dont l'utilisateur doit approuver les appels avant leur exécution,
     en remplaçant le réglage par défaut de chaque outil. Les outils non listés gardent
@@ -103,3 +111,4 @@ status:
   deciding: Choix de ce qu'il faut consulter
   gathered: Tout le nécessaire pour la réponse est réuni
   stopped_early: Recherches arrêtées, la limite de cette réponse est atteinte
+  purpose: "selon l'assistant : %{purpose}"

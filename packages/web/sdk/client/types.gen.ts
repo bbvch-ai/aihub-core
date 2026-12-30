@@ -21476,9 +21476,31 @@ export type TokenResponse = {
 };
 
 /**
+ * ToolApprovalChoice
+ *
+ * One way the user may approve a tool call, as the request offers it: for this call only, or for later calls
+ * too.
+ */
+export type ToolApprovalChoice = {
+  /**
+   * Label
+   *
+   * The choice in the user's words, in the run's locale.
+   */
+  label: string;
+  /**
+   * Remember
+   *
+   * Whether choosing it lets later calls through, as the label says, without asking.
+   */
+  remember: boolean;
+};
+
+/**
  * ToolApprovalRequestEvent
  *
- * Asks the user to approve a tool call before it runs; chat clients show it as a yes/no confirmation.
+ * Asks the user to approve a tool call before it runs; chat clients show it as a yes/no confirmation, or let the
+ * user pick one of its choices when it offers some.
  */
 export type ToolApprovalRequestEvent = {
   /**
@@ -21554,6 +21576,18 @@ export type ToolApprovalRequestEvent = {
    */
   cite_sources?: boolean;
   /**
+   * Purpose
+   *
+   * What the call is for in the model's own words, labelled as such for the user, on one line; it decides nothing.
+   */
+  purpose?: string | null;
+  /**
+   * Choices
+   *
+   * The ways the user may approve the call when an approval can carry over to later calls; empty for a plain yes/no.
+   */
+  choices?: Array<ToolApprovalChoice>;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -21609,6 +21643,12 @@ export type ToolApprovalResponseEvent = {
    * The id of the user who answered. Set by the server from the authenticated sender, never taken from the client; none when no user answered.
    */
   responded_by?: string | null;
+  /**
+   * Remember
+   *
+   * Whether the user allowed later calls too, as one of the request's choices offered; false approves this call only.
+   */
+  remember?: boolean;
   /**
    * Event Name
    *
@@ -21878,6 +21918,12 @@ export type ToolEvent = {
   parameters?: {
     [key: string]: unknown;
   } | null;
+  /**
+   * Purpose
+   *
+   * What this one call is for in the model's own words, labelled as such, for the status line only; unlike description, it is not the tool's, and it decides nothing
+   */
+  purpose?: string | null;
   /**
    * Event Name
    *
@@ -35965,7 +36011,8 @@ export type ToggleSwitchWritable = {
 /**
  * ToolApprovalRequestEvent
  *
- * Asks the user to approve a tool call before it runs; chat clients show it as a yes/no confirmation.
+ * Asks the user to approve a tool call before it runs; chat clients show it as a yes/no confirmation, or let the
+ * user pick one of its choices when it offers some.
  */
 export type ToolApprovalRequestEventWritable = {
   /**
@@ -36040,6 +36087,18 @@ export type ToolApprovalRequestEventWritable = {
    * Whether the tool tells the model to cite what it returns.
    */
   cite_sources?: boolean;
+  /**
+   * Purpose
+   *
+   * What the call is for in the model's own words, labelled as such for the user, on one line; it decides nothing.
+   */
+  purpose?: string | null;
+  /**
+   * Choices
+   *
+   * The ways the user may approve the call when an approval can carry over to later calls; empty for a plain yes/no.
+   */
+  choices?: Array<ToolApprovalChoice>;
   [key: string]: unknown;
 };
 
@@ -36083,6 +36142,12 @@ export type ToolApprovalResponseEventWritable = {
    * The id of the user who answered. Set by the server from the authenticated sender, never taken from the client; none when no user answered.
    */
   responded_by?: string | null;
+  /**
+   * Remember
+   *
+   * Whether the user allowed later calls too, as one of the request's choices offered; false approves this call only.
+   */
+  remember?: boolean;
   [key: string]: unknown;
 };
 
@@ -36253,6 +36318,12 @@ export type ToolEventWritable = {
   parameters?: {
     [key: string]: unknown;
   } | null;
+  /**
+   * Purpose
+   *
+   * What this one call is for in the model's own words, labelled as such, for the status line only; unlike description, it is not the tool's, and it decides nothing
+   */
+  purpose?: string | null;
   [key: string]: unknown;
 };
 

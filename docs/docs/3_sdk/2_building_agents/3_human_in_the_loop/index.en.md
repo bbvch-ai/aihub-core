@@ -199,6 +199,20 @@ class HitlDemoAgent(Agent):
         return StopEvent()
 ```
 
+## Tool approvals
+
+The tool loop asks its approvals as a confirmation of its own, `ToolApprovalRequestEvent`, answered by
+`ToolApprovalResponseEvent`. Besides the yes/no question it carries:
+
+- `purpose`: the model's own description of the call, already labelled as such and kept to one line, for display only.
+- `choices`: a list of `ToolApprovalChoice` (`label`, `remember`) when an approval can carry over to later calls, for
+  example "Allow only this call" and "Allow for the rest of this conversation". It is empty for a tool asked on every
+  call.
+
+The answer's `remember` says whether the user allowed later calls too; it defaults to `false`, which approves this call
+only. A client that shows no choices answers yes or no as before, and nothing is remembered. See
+[Capabilities and Tools](../12_capabilities_and_tools/) for how the loop remembers and what an approval covers.
+
 ## Bot-in-the-Loop (Teams/Slack integration)
 
 Bot-in-the-Loop (BITL) enables workflows to interact with external messaging platforms via the Azure Bot Framework.

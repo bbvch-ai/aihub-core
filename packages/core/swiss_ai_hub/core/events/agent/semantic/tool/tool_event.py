@@ -26,6 +26,15 @@ class ToolEvent(SemanticEvent):
     parameters: Annotated[
         dict[str, Any] | None, Field(description="The parameters definition for invoking the tool")
     ] = None
+    purpose: Annotated[
+        str | None,
+        Field(
+            description=(
+                "What this one call is for in the model's own words, labelled as such, for the status line only; "
+                "unlike description, it is not the tool's, and it decides nothing"
+            )
+        ),
+    ] = None
 
     @field_validator("json_schema")
     @classmethod

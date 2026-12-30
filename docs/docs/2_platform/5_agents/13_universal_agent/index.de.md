@@ -88,6 +88,34 @@ werden, dass es vor der Ausführung die Freigabe des Benutzers braucht — jedes
 Unterhaltung. Die Freigabefrage zeigt die Eingabe des Aufrufs genau so, wie das Modell sie geschrieben hat; ein langer
 Befehl lässt sich in einem eigenen Feld scrollen.
 
+Einen Befehl ausführen, in einen Befehl tippen, eine Datei schreiben und eine Datei bearbeiten fragen standardmässig
+**einmal pro Unterhaltung**, für jeden Benutzer einzeln. Fragt ein Werkzeug einmal pro Antwort oder einmal pro
+Unterhaltung, lässt der Dialog den Benutzer wählen:
+
+- **Nur diesen Aufruf erlauben**: Der nächste Aufruf fragt wieder.
+- **Für den Rest dieser Unterhaltung erlauben** (oder *dieser Antwort*): Spätere Aufrufe laufen ohne Rückfrage. Diese
+  Wahl ist vorausgewählt. Abbrechen lehnt den Aufruf ab.
+
+Wer Befehle erlaubt, erlaubt damit auch das Tippen in Befehle sowie das Schreiben und Bearbeiten von Dateien; die Wahl
+nennt die Werkzeuge, die sie mit abdeckt. Umgekehrt gilt das nie: Eine erlaubte Dateiänderung oder das Tippen in einen
+Befehl lässt keinen neuen Befehl ohne Rückfrage laufen. Ein mit abgedecktes Werkzeug ist nie länger erlaubt als die
+Freigabe, die es abdeckt, und ein Werkzeug, das das Profil auf *Bei jedem Aufruf fragen* stellt, wird nie mit abgedeckt.
+
+Der Dialog zeigt immer den Befehl selbst, beim Schreiben und Bearbeiten den Pfad der Datei. Der Assistent kann den
+Aufruf zusätzlich in eigenen Worten kurz beschreiben; diese Beschreibung steht neben dem Aufruf, beschriftet mit *Eigene
+Beschreibung des Assistenten (nicht geprüft)*, und die Statuszeile zeigt sie als «— laut Assistent: …». Sie entscheidet
+nichts: Ob und wie lange ein Aufruf erlaubt ist, hängt nie von ihr ab.
+
+::: warning Wer Befehle für eine Unterhaltung erlaubt, vertraut dem Rest dieser Unterhaltung
+Sobald ein Benutzer Befehle für die Unterhaltung erlaubt, kann eine Anweisung, die in einer später in dieser
+Unterhaltung gelesenen Datei oder Seite versteckt ist, ohne Rückfrage Befehle in der eigenen Sandbox dieses Benutzers
+ausführen: Ein README in einem angehängten Zip, das verlangte, ein Skript auszuführen, wurde im Test befolgt, obwohl die
+Anweisungen des Agenten das verbieten. Solche Befehle können die Sandbox-Dateien des Benutzers ändern oder löschen und
+Anweisungen hinterlassen, die spätere Unterhaltungen lesen. Wer mit Dateien arbeitet, denen er nicht traut, wählt *Nur
+diesen Aufruf erlauben*. Damit wieder bei jedem Aufruf gefragt wird, stellen Sie die vier Werkzeuge in den Freigaben des
+Profils auf **Bei jedem Aufruf fragen**; der Dialog fragt dann ein einfaches Ja oder Nein.
+:::
+
 ## Was er *nicht* tut
 
 - **Er ist kein fester Ablauf.** Das Modell entscheidet, welche Werkzeuge es nutzt, daher können zwei ähnliche Fragen
