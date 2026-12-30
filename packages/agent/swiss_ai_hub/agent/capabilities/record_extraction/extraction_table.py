@@ -50,6 +50,7 @@ CONDITION_CHARACTERS = 500
 # a thousand connections.
 ROW_FILES_AT_ONCE = 16
 SUMMARY_KEY = "agent.record_extraction.summary"
+PATH_KEY = "agent.record_extraction.table.path"
 
 
 class ExtractionTable:
@@ -149,7 +150,7 @@ class ExtractionTable:
         amounts = DiscountedAmounts.among(columns)
         if amounts is None:
             return []
-        path = ExtractionTable._source_columns(run, t).index(t("agent.record_extraction.table.path"))
+        path = ExtractionTable._source_columns(run, t).index(t(PATH_KEY))
         named: list[str] = []
         for row in rows:
             contradiction = amounts.contradiction(row)
@@ -168,7 +169,7 @@ class ExtractionTable:
         amounts = DiscountedAmounts.among(columns)
         if amounts is None:
             return []
-        path = ExtractionTable._source_columns(run, t).index(t("agent.record_extraction.table.path"))
+        path = ExtractionTable._source_columns(run, t).index(t(PATH_KEY))
         unread = [str(row[path]) for row in rows if row[amounts.after] in (None, "")]
         return unread if len(unread) < len(rows) else []
 
@@ -246,7 +247,7 @@ class ExtractionTable:
     @staticmethod
     def _source_columns(run: ExtractionRun, t: LocaleHandler) -> list[str]:
         """The columns naming each row's document, before the fields; `_values` fills them in the same order."""
-        source = [t("agent.record_extraction.table.path"), t("agent.record_extraction.table.filename")]
+        source = [t(PATH_KEY), t("agent.record_extraction.table.filename")]
         if run.show_collection:
             source.insert(0, t("agent.record_extraction.table.collection"))
         return source
