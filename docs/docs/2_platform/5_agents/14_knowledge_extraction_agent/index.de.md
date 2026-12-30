@@ -261,8 +261,9 @@ nach Pfad ohne Anzahlen auf, da der Rest nicht angesehen wurde.
 
 Das entscheidet die Anfrage, nicht die Spalten allein: *«Nummer, Datum und Betrag aller Rechnungen»* ergibt eine Zeile
 pro Rechnung mit ihrem Endbetrag inklusive Steuer, und *«alle Positionen der Rechnung 4711»* eine Zeile pro Position.
-Die Antwort nennt es unter **Anfrage, wie verstanden** als *Eine Zeile pro*. Ist etwas anderes gemeint, sagen Sie es in
-der Anfrage, zum Beispiel *«eine Zeile pro Position»*.
+Eine Frage nach einem Produkt, etwa *«was hat das Hosting auf den Rechnungen 2025 gekostet»*, ergibt die Positionen
+dafür, nicht die Totale der Rechnungen. Die Antwort nennt es unter **Anfrage, wie verstanden** als *Eine Zeile pro*. Ist
+etwas anderes gemeint, sagen Sie es in der Anfrage, zum Beispiel *«eine Zeile pro Position»*.
 
 ### Discovery-Modus
 

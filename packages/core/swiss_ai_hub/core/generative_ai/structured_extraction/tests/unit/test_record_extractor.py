@@ -363,6 +363,24 @@ async def test_a_record_carrying_only_its_match_mark_is_dropped() -> None:
     assert [record.values for record in result.records] == [{"position": 1, "amount": 5.0, "record_match": "unsure"}]
 
 
+@pytest.mark.asyncio
+async def test_a_record_marked_as_not_matching_is_dropped() -> None:
+    llm = Mock()
+
+    def answer(records_model: type[BaseModel], _prompt: Any, **_window_args: Any) -> BaseModel:
+        other = {"position": 1, "amount": 4.93, "record_match": "no"}
+        asked = {"position": 2, "amount": 14.29, "record_match": "yes"}
+        return records_model(records=[other, asked])
+
+    llm.astructured_predict = AsyncMock(side_effect=answer)
+
+    result = await RecordExtractor.extract(
+        _SCHEMA, _document(_invoice(1)), llm, _llm_config(), LocaleHandler("en"), instructions="only hosting"
+    )
+
+    assert [record.values["position"] for record in result.records] == [2]
+
+
 def _rendered_prompt(locale: str, instructions: str, document_condition: str, record_kind: str = "") -> str:
     """Every message of the extraction prompt, as the fixtures captured from main hold it."""
     t = LocaleHandler(locale)

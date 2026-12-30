@@ -237,9 +237,10 @@ years of the first 1000 documents by path without counts, since the rest were no
 ### What one row stands for
 
 The request decides it, not the columns alone: *"number, date and amount of all invoices"* gives one row per invoice,
-with its final total including tax, and *"all line items of invoice 4711"* gives one row per line item. The answer names
-it under **Request as understood**, as *One row per*. If it is not what you meant, say so in the request, for example
-*"one row per line item"*.
+with its final total including tax, and *"all line items of invoice 4711"* gives one row per line item. A question about
+one product, such as *"what did hosting cost on the 2025 invoices"*, gives the line items for it, not the invoices'
+totals. The answer names it under **Request as understood**, as *One row per*. If it is not what you meant, say so in
+the request, for example *"one row per line item"*.
 
 ### Discovery mode
 

@@ -1,0 +1,103 @@
+import pytest
+
+from swiss_ai_hub.core.generative_ai.document.loaders.mineru_text_layer_repair import MineruTextLayerRepair
+from swiss_ai_hub.core.generative_ai.document.loaders.pdf_text_layer import PdfTextLayer
+
+HEADER = ["Pos.", "ID", "Description", "Qty", "Unit", "Price CHF", "%", "Amount CHF"]
+HOSTING = "Hosting on Demand: small server 2.00 x 4.00 CHF = 8.00 CHF"
+
+
+def table(*rows: list[str]) -> str:
+    return "<table>" + "".join(f"<tr>{''.join(f'<td>{cell}</td>' for cell in row)}</tr>" for row in rows) + "</table>"
+
+
+def repaired(markdown: str, *lines: str) -> str:
+    return MineruTextLayerRepair.repair(markdown, PdfTextLayer(lines=list(lines)))
+
+
+def test_the_values_after_a_long_description_are_put_back() -> None:
+    result = repaired(
+        table(HEADER, ["15", "4711", HOSTING, "", "", "", "", ""]),
+        "Pos.   ID     Description          Qty   Unit   Price CHF   %   Amount CHF",
+        "15     4711   Hosting on Demand:   1     Mt.    16.24       12  14.29",
+        "small server",
+        "2.00 x 4.00 CHF = 8.00 CHF",
+    )
+
+    assert result == table(HEADER, ["15", "4711", HOSTING, "1", "Mt.", "16.24", "12", "14.29"])
+
+
+def test_a_quantity_that_reads_like_the_description_going_on_is_a_value() -> None:
+    result = repaired(
+        table(HEADER, ["14", "4712", "Managed Hosting 1 x 37.40 CHF = 37.40 CHF", "", "", "", "", ""]),
+        "14   4712   Managed Hosting   1   Mt.   1’761.22   13   1’532.26",
+    )
+
+    assert result == table(
+        HEADER,
+        ["14", "4712", "Managed Hosting 1 x 37.40 CHF = 37.40 CHF", "1", "Mt.", "1’761.22", "13", "1’532.26"],
+    )
+
+
+def test_a_surplus_column_without_a_name_stays_empty() -> None:
+    result = repaired(
+        table([*HEADER, ""], ["15", "4711", HOSTING, "", "", "", "", "", ""]),
+        "15     4711   Hosting on Demand:   1     Mt.    16.24       12  14.29",
+    )
+
+    assert result == table([*HEADER, ""], ["15", "4711", HOSTING, "1", "Mt.", "16.24", "12", "14.29", ""])
+
+
+def test_a_single_lost_amount_is_put_back() -> None:
+    result = repaired(
+        table(HEADER, ["15", "4711", HOSTING, "1", "Mt.", "16.24", "12", ""]),
+        "15     4711   Hosting on Demand: small server 2.00 x 4.00 CHF = 8.00 CHF   1   Mt.   16.24   12   14.29",
+    )
+
+    assert result == table(HEADER, ["15", "4711", HOSTING, "1", "Mt.", "16.24", "12", "14.29"])
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        pytest.param(["15   4711   Hosting on Demand:   1   Mt.   16.24   14.29"], id="fewer values than empty cells"),
+        pytest.param(["15   4711   Hosting on Demand:"], id="the PDF leaves the cells empty too"),
+        pytest.param(["15   4711   Hosting   on   Demand:   Mt.   16.24"], id="a widely spaced description"),
+        pytest.param(["15   9999   Hosting on Demand:   1   Mt.   16.24   12   14.29"], id="another row"),
+        pytest.param(["15   4711   1   Mt.   16.24   12   14.29"], id="a line without the description"),
+        pytest.param(
+            [
+                "15   4711   Hosting on Demand:   1   Mt.   16.24   12   14.29",
+                "15   4711   Hosting on Demand:   1   Mt.   99.00   12   87.12",
+            ],
+            id="two lines that disagree",
+        ),
+        pytest.param([], id="a scan without text"),
+    ],
+)
+def test_a_row_the_text_layer_does_not_settle_stays_as_it_is(lines: list[str]) -> None:
+    markdown = table(HEADER, ["15", "4711", HOSTING, "", "", "", "", ""])
+
+    assert repaired(markdown, *lines) == markdown
+
+
+def test_a_row_known_by_one_cell_only_stays_as_it_is() -> None:
+    markdown = table(["Item", "Amount"], ["Subtotal", ""])
+
+    assert repaired(markdown, "Subtotal   12.00") == markdown
+
+
+def test_a_misread_capital_i_is_corrected_and_does_not_hide_the_row() -> None:
+    result = repaired(
+        table(["Pos.", "Description", "Amount"], ["1", "Al on Demand: all models", ""]) + "\n\nAl on Demand",
+        "1   AI on Demand:   14.29",
+    )
+
+    assert result == (
+        table(["Pos.", "Description", "Amount"], ["1", "AI on Demand: all models", "14.29"]) + "\n\nAI on Demand"
+    )
+
+
+def test_a_word_the_pdf_spells_both_ways_stays_as_it_is() -> None:
+    assert repaired("Al Smith sells AI", "Al Smith sells AI") == "Al Smith sells AI"
+    assert repaired("lll", "IlI   llI") == "lll"

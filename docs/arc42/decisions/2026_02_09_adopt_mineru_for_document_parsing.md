@@ -132,3 +132,20 @@ and the caller limits against the queue is #2440.
 
 **GPU driver.** `mineru-vlm` builds on `vllm/vllm-openai:v0.21.0-cu129`, the CUDA 12.9 base the `vllm` services already
 use, so the host needs an NVIDIA driver of R575 or newer. vLLM's default 0.21 image needs CUDA 13.0 (R580).
+
+## Amendment 2026-12-29: repairs from the PDF's text layer
+
+`MinerU2.5-2509-1.2B` leaves cells empty in table rows whose description runs over many lines, the same cells on every
+parse and with MinerU 2.7.5 and 3.4.5 alike, so an invoice position loses its price and amount and a total comes out too
+low. It also reads capital I as small l ("Al on Demand"). MinerU's VLM backend has no option to use the text a PDF
+already holds.
+
+`MineruLoader` therefore compares MinerU's markdown with the PDF's text layer (`PdfTextLayer`, read with pypdf, which is
+already a dependency) before it is cached. `MineruTextLayerRepair` fills the empty cells at the end of a row only when a
+line of the PDF starts with the row's own text and holds exactly as many values as cells are empty; it corrects a word
+only when the PDF spells it one way. Everything else stays as MinerU wrote it.
+
+- *Not chosen*: another OCR model, because Swiss LLM Cloud serves only this one; asking a language model to fill the
+  cells, because it can invent an amount.
+- Scans gain nothing: they have no text layer, and text drawn invisibly over a scan is ignored, as it is OCR too.
+- The parse cache starts fresh, and documents already ingested keep their old text until they are ingested again.

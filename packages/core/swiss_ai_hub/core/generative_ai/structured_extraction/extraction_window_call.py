@@ -176,5 +176,6 @@ class ExtractionWindowCall:
         return [
             record
             for record in dumped
-            if any(value is not None for name, value in record.items() if name != RecordSchema.MATCH_FIELD)
+            if record.get(RecordSchema.MATCH_FIELD) != RecordSchema.MATCH_NO
+            and any(value is not None for name, value in record.items() if name != RecordSchema.MATCH_FIELD)
         ]
