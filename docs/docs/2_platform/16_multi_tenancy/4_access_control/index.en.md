@@ -360,14 +360,15 @@ Import reads such a file into a tenant (another one, or the same tenant on anoth
 lists the tenant rules and every role with their rules. For each rule it shows whether the source and the destination
 have it, and what the import may do:
 
-| Source  | Destination | Import action                        |
-| ------- | ----------- | ------------------------------------ |
-| Present | Missing     | **Add** (preselected) or **Skip**    |
-| Missing | Present     | **Remove** or **Skip** (preselected) |
-| Present | Present     | No change                            |
+| Source      | Destination | Import action                        |
+| ----------- | ----------- | ------------------------------------ |
+| Present     | Not present | **Add** (preselected) or **Skip**    |
+| Not present | Present     | **Remove** or **Skip** (preselected) |
+| Present     | Present     | No change                            |
 
-A new role has its own **Add** or **Skip**; skipping it leaves out its rules too. Left as they start, the choices never
-remove a rule. Nothing is written until **Import**, and **Cancel** leaves the tenant as it was.
+The list starts with **Changes only**; **All** also shows the rules and roles that stay as they are. **Add all** and
+**Skip all** on a new role set every rule in it, and a new role whose rules are all skipped is not created. Left as they
+start, the choices never remove a rule. Nothing is written until **Import**, and **Cancel** leaves the tenant as it was.
 
 An import never deletes a role and never changes a description; a role it creates starts without one. A file exported
 before descriptions were left out is rejected at its first `description` line: export it again, or delete those lines.

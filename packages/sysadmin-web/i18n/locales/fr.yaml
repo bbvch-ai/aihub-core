@@ -84,6 +84,12 @@ tenant_admin:
     review_subtitle: 'Choisissez les différences à appliquer à {tenant}.'
     search: 'Rechercher des rôles'
     no_role_found: 'Aucun rôle de ce nom'
+    no_changed_role_found: 'Aucun rôle modifié de ce nom'
+    no_changes: 'Aucun changement'
+    views:
+      label: 'Règles affichées'
+      changes: 'Changements uniquement'
+      all: 'Tout'
     tenant_rules: 'Règles du locataire'
     role: 'Rôle'
     new: 'Nouveau'
@@ -118,12 +124,13 @@ tenant_admin:
       not_in_file: 'Pas dans le fichier'
     actions:
       add: 'Ajouter'
+      add_all: 'Tout ajouter'
       remove: 'Supprimer'
       skip: 'Ignorer'
+      skip_all: 'Tout ignorer'
     hints:
       tenant_rules: 'Les rôles ne peuvent pas donner plus d''accès que ces règles.'
       tenant_not_in_file: 'Le fichier ne contient pas de règles du locataire, elles ne changent donc pas.'
-      role_same: 'Le rôle est identique dans les deux locataires.'
       role_not_in_file: 'Seul {tenant} a ce rôle, l''importation ne le modifie donc pas.'
   title: Administration système
   exit: Quitter

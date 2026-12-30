@@ -44,7 +44,7 @@ const { AccessRulesImportDraft } = draftModule
 const { pickKey } = AccessRulesImportDraft
 const draftOf = (picks = {}, records = RECORDS) => new AccessRulesImportDraft(records, picks)
 
-function compile(t, name, props, globals) {
+function compile(t, name, props, globals, emit = () => {}) {
   const filename = new URL(`../components/TenantAdmin/${name}.vue`, import.meta.url)
   const { descriptor, errors } = parse(readFileSync(filename, 'utf8'))
   assert.deepEqual(errors, [])
@@ -55,7 +55,7 @@ function compile(t, name, props, globals) {
   const component = evaluate(script.content, all, { 'vue': vue, '~/utils/accessRulesImportDraft': draftModule })
   const scope = vue.effectScope()
   t.after(() => scope.stop())
-  return scope.run(() => component.default.setup(vue.reactive(props), { expose() {}, emit() {} }))
+  return scope.run(() => component.default.setup(vue.reactive(props), { expose() {}, emit }))
 }
 
 function transfer(t, { previewFails = false, reloadFails = false, importFails = false, records = RECORDS, sourceName = 'Pilot Basel' } = {}) {
@@ -109,11 +109,24 @@ test('each rule has its own choice, and a record without a picked rule is not se
   assert.deepEqual(Object.keys(draft.request.roles), ['Readers', 'Finance'])
 })
 
-test('a new role can be skipped with its rules, or created without any', () => {
-  const skipped = draftOf({ [pickKey(READERS)]: false })
-  assert.equal('Readers' in skipped.request.roles, false)
-  const withoutRules = draftOf({ [pickKey(READERS, 'aihub.user.model.large')]: false })
-  assert.deepEqual(withoutRules.request.roles.Readers, { add: [], remove: [] })
+const EDITORS = { name: 'Editors', status: 'new', rules_to_add: ['aihub.user.agent.>', 'aihub.user.process.>'] }
+const EMPTY = { name: 'Empty', status: 'new', rules_to_add: [] }
+
+test('the choice on a new role follows its rules, and skipping all of them skips the role', () => {
+  const [agents, processes] = EDITORS.rules_to_add.map(rule => pickKey(EDITORS, rule))
+  const choiceWith = picks => draftOf(picks, [EDITORS]).roleChoice(EDITORS)
+  assert.equal(choiceWith({}), true)
+  assert.equal(choiceWith({ [agents]: false }), null)
+  assert.equal(choiceWith({ [agents]: false, [processes]: false }), false)
+  assert.deepEqual(draftOf({ [agents]: false }, [EDITORS]).request.roles.Editors, { add: ['aihub.user.process.>'], remove: [] })
+  const skipped = draftOf({ [agents]: false, [processes]: false }, [EDITORS])
+  assert.deepEqual(skipped.request.roles, {})
+  assert.equal(skipped.changesAnything, false)
+})
+
+test('a new role without rules has its own choice', () => {
+  assert.deepEqual(draftOf({}, [EMPTY]).request.roles.Empty, { add: [], remove: [] })
+  assert.deepEqual(draftOf({ [pickKey(EMPTY)]: false }, [EMPTY]).request.roles, {})
 })
 
 test('a file that only matches or misses the tenant changes nothing', () => {
@@ -123,7 +136,7 @@ test('a file that only matches or misses the tenant changes nothing', () => {
 test('an added role rule is flagged while no tenant rule allows it', () => {
   assert.equal(draftOf().limitOf(READERS, 'aihub.user.model.large'), 'no_effect')
   assert.equal(draftOf().limitOf(FINANCE, 'aihub.user.agent.controlling.*'), undefined)
-  assert.equal(draftOf({ [pickKey(READERS)]: false }).limitOf(READERS, 'aihub.user.model.large'), undefined)
+  assert.equal(draftOf({ [pickKey(READERS, 'aihub.user.model.large')]: false }).limitOf(READERS, 'aihub.user.model.large'), undefined)
 })
 
 test('an added admin rule is flagged when the tenant rules allow only user access', () => {
@@ -221,7 +234,7 @@ test('importing sends the picks with the fingerprint, closes the dialog and conf
 test('a failed import shows its reason on a refreshed preview and keeps the picks', async (t) => {
   const { instance, calls } = transfer(t, { importFails: true })
   await pickFile(instance)
-  instance.picks.value[pickKey(READERS)] = false
+  instance.picks.value[pickKey(READERS, 'aihub.user.model.large')] = false
   await instance.applyImport()
   assert.equal(calls.previews.length, 2)
   assert.equal(instance.errorMessage.value, 'Role \'Finance\' was deleted while importing, and the import stopped.')
@@ -260,16 +273,16 @@ test('a rejected or empty file asks for another one', async (t) => {
   assert.match(empty.notice.value.title, /empty_file/)
 })
 
-const group = (t, record, picks = {}) => compile(t, 'AccessRulesRecordGroup', {
-  record, draft: draftOf(picks), labels: {}, destinationName: 'Zurich Operations', initiallyOpen: true,
-}, {})
+const group = (t, record, picks = {}, emit = undefined) => compile(t, 'AccessRulesRecordGroup', {
+  record, draft: draftOf(picks), labels: {}, destinationName: 'Zurich Operations', initiallyOpen: true, changesOnly: false,
+}, {}, emit)
 
-test('each kind of record explains itself in one hint', (t) => {
+test('only the records that need it explain themselves in a hint', (t) => {
   const hintOf = record => group(t, record).hint.value
   assert.match(hintOf(TENANT), /hints\.tenant_rules$/)
   assert.match(hintOf({ ...TENANT, status: 'not_in_file' }), /tenant_not_in_file$/)
-  assert.match(hintOf(SUPPORT), /role_same$/)
   assert.match(hintOf(LEGAL), /role_not_in_file.*Zurich Operations/)
+  assert.equal(hintOf(SUPPORT), undefined)
   assert.equal(hintOf(READERS), undefined)
   assert.equal(hintOf(FINANCE), undefined)
 })
@@ -286,11 +299,35 @@ test('a closed record counts its warnings, and an open one shows them on its rul
   assert.equal(draftOf({ [pickKey(bare, 'aihub.user.agent.>')]: true }, [bare]).warningCountOf(bare), 1)
 })
 
-test('a skipped role still opens, so its rules can be read before adding it', (t) => {
-  const skipped = group(t, READERS, { [pickKey(READERS)]: false })
-  assert.equal(skipped.canOpen.value, true)
-  assert.equal(skipped.isOpen.value, true)
-  assert.equal(skipped.isSkipped.value, true)
+test('choosing for a whole role picks each of its rules', (t) => {
+  const picksOf = (record, picked) => {
+    const events = []
+    group(t, record, {}, (...event) => events.push(event)).pickRole(picked)
+    return events
+  }
+  assert.deepEqual(picksOf(EDITORS, false), EDITORS.rules_to_add.map(rule => ['pick', rule, false]))
+  assert.deepEqual(picksOf(EMPTY, false), [['pick', '', false]])
+})
+
+const review = (t, records) => compile(t, 'AccessRulesReview', {
+  records, draft: draftOf({}, records), sourceName: 'Pilot Basel', destinationName: 'Zurich Operations',
+}, { useAccessPresets: () => ({ presets: vue.ref([]) }) })
+const shownBy = instance => instance.visibleRecords.value.map(record => record.name)
+
+test('the review starts with the changes only and can show everything', (t) => {
+  const instance = review(t, RECORDS)
+  assert.deepEqual(shownBy(instance), [null, 'Readers', 'Finance'])
+  instance.search.value = 'support'
+  assert.deepEqual(shownBy(instance), [])
+  assert.match(instance.emptyText.value, /no_changed_role_found$/)
+  instance.changesOnly.value = false
+  assert.deepEqual(shownBy(instance), ['Support'])
+  instance.search.value = ''
+  assert.deepEqual(shownBy(instance), RECORDS.map(record => record.name))
+})
+
+test('a file without differences starts with everything', (t) => {
+  assert.deepEqual(shownBy(review(t, [SUPPORT, LEGAL])), ['Support', 'Legal'])
 })
 
 test('the default assistant\'s own rules are never listed', (t) => {
