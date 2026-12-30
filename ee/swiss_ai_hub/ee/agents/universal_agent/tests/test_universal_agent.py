@@ -182,10 +182,34 @@ async def test_every_profile_gets_the_partial_search_result_line(locale: str):
 @pytest.mark.parametrize(
     ("locale", "definition", "none_fits", "same_kind", "reason"),
     [
-        ("en", "passages that define its terms", "stays unclassified", "both before or both after discount", "the reason is not known"),
-        ("de", "die ihre Begriffe definieren", "bleibt nicht zugeordnet", "beide vor oder beide nach Rabatt", "der Grund nicht bekannt ist"),
-        ("fr", "qui définissent ses termes", "reste non classée", "tous deux avant ou tous deux après remise", "la raison n'est pas connue"),
-        ("it", "che ne definiscono i termini", "resta non classificata", "entrambi prima o entrambi dopo lo sconto", "il motivo non è noto"),
+        (
+            "en",
+            "passages that define its terms",
+            "stays unclassified",
+            "both before or both after discount",
+            "the reason is not known",
+        ),
+        (
+            "de",
+            "die ihre Begriffe definieren",
+            "bleibt nicht zugeordnet",
+            "beide vor oder beide nach Rabatt",
+            "der Grund nicht bekannt ist",
+        ),
+        (
+            "fr",
+            "qui définissent ses termes",
+            "reste non classée",
+            "tous deux avant ou tous deux après remise",
+            "la raison n'est pas connue",
+        ),
+        (
+            "it",
+            "che ne definiscono i termini",
+            "resta non classificata",
+            "entrambi prima o entrambi dopo lo sconto",
+            "il motivo non è noto",
+        ),
     ],
 )
 async def test_every_profile_is_told_to_compare_only_amounts_of_the_same_kind(
