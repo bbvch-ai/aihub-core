@@ -21,6 +21,7 @@ from swiss_ai_hub.core.generative_ai.structured_extraction.text_windows import (
     WINDOW_OVERLAP_RATIO,
     TextWindows,
 )
+from swiss_ai_hub.core.generative_ai.structured_extraction.vat_rate_check import VatRateCheck
 from swiss_ai_hub.core.generative_ai.structured_extraction.window_selection import WindowSelection
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
@@ -90,6 +91,8 @@ class RecordExtractor:
         # Also for a single window: should its answer be cut off, the halves after the first need the header too.
         opening = RecordExtractor._opening(document.text, window_tokens, llm_config) if windows else ""
         positions = WindowSelection.choose(windows, max_windows or len(windows), row_terms)
+        # In a thread, because it reads the whole document and other extractions share the event loop.
+        vat_rate_check = await asyncio.to_thread(VatRateCheck.for_document, schema, document.text)
         call = ExtractionWindowCall(
             llm,
             schema.to_records_model(),
@@ -99,14 +102,18 @@ class RecordExtractor:
             opening,
             limiter or asyncio.Semaphore(1),
             llm_config.token_counter,
+            vat_rate_check,
             schema.printed_only_names,
         )
         if document_condition and positions:
-            return await RecordExtractor._judged_first(
+            result = await RecordExtractor._judged_first(
                 call, schema.to_records_model(judged=True), positions, provenance
             )
-        outcomes = await RecordExtractor._side_by_side(call, positions)
-        return RecordExtractor._result(provenance, positions, outcomes, len(windows))
+        else:
+            outcomes = await RecordExtractor._side_by_side(call, positions)
+            result = RecordExtractor._result(provenance, positions, outcomes, len(windows))
+        RecordExtractor._record_emptied_rates(provenance, vat_rate_check.emptied)
+        return result
 
     @staticmethod
     async def _side_by_side(
@@ -164,6 +171,16 @@ class RecordExtractor:
         span.set_attribute("extraction.document_condition.verdict", match.verdict)
         span.set_attribute("extraction.document_condition.reason", match.reason[:MAX_TRACED_REASON_CHARACTERS])
         logger.info("[extract] %s: document condition %s: %s", provenance.path, match.verdict, match.reason)
+
+    @staticmethod
+    def _record_emptied_rates(provenance: RecordProvenance, emptied: int) -> None:
+        """Counted per answer, so a line read in two windows counts twice."""
+        if not emptied:
+            return
+        span = trace.get_current_span()
+        span.set_attribute("extraction.document.path", provenance.path)
+        span.set_attribute("extraction.vat_rate.emptied", emptied)
+        logger.info("[extract] %s: emptied %d VAT rates the document does not label", provenance.path, emptied)
 
     @staticmethod
     def _prompt_args(

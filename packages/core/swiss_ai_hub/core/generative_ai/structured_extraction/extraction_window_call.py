@@ -18,6 +18,7 @@ from swiss_ai_hub.core.generative_ai.structured_extraction.text_windows import (
     WINDOW_OVERLAP_RATIO,
     TextWindows,
 )
+from swiss_ai_hub.core.generative_ai.structured_extraction.vat_rate_check import VatRateCheck
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,7 @@ class ExtractionWindowCall:
         opening: str,
         limiter: asyncio.Semaphore | None,
         token_counter: Callable[[str], list[int]],
+        vat_rate_check: VatRateCheck,
         printed_only_names: frozenset[str] = frozenset(),
     ) -> None:
         self.llm = llm
@@ -57,6 +59,7 @@ class ExtractionWindowCall:
         self.opening = opening
         self.limiter = limiter
         self.token_counter = token_counter
+        self.vat_rate_check = vat_rate_check
         self.printed_only_names = printed_only_names
         self.printed_text = PrintedText("\n".join(windows) if printed_only_names else "")
         self.cut_off_tokens: int | None = None
@@ -177,12 +180,13 @@ class ExtractionWindowCall:
     def _kept(self, records: list[BaseModel]) -> Records:
         """Rows are dropped on the model's own answer: one left with nothing but an emptied guess is still a row."""
         dumped = [record.model_dump() for record in records]
-        return [
+        kept = [
             self._without_guesses(record)
             for record in dumped
             if not self._ruled_out(record)
             and any(value is not None for name, value in record.items() if name != RecordSchema.MATCH_FIELD)
         ]
+        return self.vat_rate_check.checked(kept)
 
     @staticmethod
     def _ruled_out(record: dict[str, RecordValue]) -> bool:

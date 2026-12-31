@@ -674,6 +674,10 @@ must be loaded explicitly when constructing settings instances.
 
 OpenTelemetry: `SmartTracer` for span creation, `@trace_fn` decorator for automatic function tracing.
 
+`TelemetryRedactor` masks credentials in every log record and exported span: values of secret settings,
+known shapes (`sk-…`, `Bearer …`, JWT, `enc:v1:…`) and values under a secret name (`client_secret=…`, `"password": "…"`).
+It is a safety net. Keep secrets in `SecretStr`, because an unknown shape under a harmless name is not recognised.
+
 ## Displayers
 
 Real-time event emission for streaming LLM output to the UI:
@@ -881,6 +885,14 @@ read no agent configuration:
   `document_match`. Each verdict is set on the current span (`extraction.document.path`,
   `extraction.document_condition.verdict`, `.reason`) and logged, so false skips can be sampled later. ADR
   `2026_11_18_document_condition_judged_in_the_first_extraction_window`.
+- **VAT rates:** `VatRateCheck` recognises a VAT rate column by its name (`vat_rate`) and empties a rate in it that the
+  document does not label as tax (MWST, USt, VAT, TVA, IVA) in its line, cell, column or the cell beside it. It runs on
+  every model answer before overlapping windows are merged, because a wrong rate in one window would keep the line
+  twice. The number of emptied rates is set on the current span (`extraction.vat_rate.emptied`) and logged. Do not add a
+  flag for it to `RecordField`: one more property there makes gemma-4-31B-it stall in strict structured output. Without
+  the check models read a discount as VAT. The whole document counts, because the rate of a line often stands only in
+  the totals. The prompt forbids calculating a tax rate or amount. "Price excl. VAT" or "incl. VAT" is a note on a price
+  and labels no rate. Excel stores 8.1 % as 0.081, so a fraction in a table also counts as its percentage.
 - **Failure:** malformed output fails that document as a whole with a `failure_reason`, never with a partial list.
   Infrastructure errors still raise.
 

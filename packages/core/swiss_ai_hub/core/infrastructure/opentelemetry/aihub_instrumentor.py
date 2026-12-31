@@ -78,7 +78,8 @@ def response_hook(span: Span, request: PreparedRequest, response: Response):
     span.set_status(StatusCode.ERROR if response.status_code >= 400 else StatusCode.OK)
 
 
-def redis_request_hook(span: Span, instance: Redis, *args, **kwargs):
+def redis_request_hook(span: Span, instance: Redis, args: tuple, kwargs: dict):
+    """Command and key only: the values are run state, such as chat content and the user's forwarded token."""
     try:
         connection_kwargs: dict = instance.connection_pool.connection_kwargs
         host = connection_kwargs.get("host")
@@ -91,7 +92,7 @@ def redis_request_hook(span: Span, instance: Redis, *args, **kwargs):
                 CustomSpanAttributes.DB_TYPE: "redis",
                 CustomSpanAttributes.DB_PORT: port,
                 CustomSpanAttributes.DB_IP: host,
-                CustomSpanAttributes.DB_STATEMENT: " ".join([str(i) for i in args]),
+                CustomSpanAttributes.DB_STATEMENT: " ".join(str(part) for part in args[:2]),
                 CustomSpanAttributes.DB_OPERATION: str(args[0]),
             }
         )
