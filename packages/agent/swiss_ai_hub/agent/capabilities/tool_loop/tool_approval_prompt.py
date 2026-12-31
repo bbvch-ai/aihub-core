@@ -25,8 +25,8 @@ class ToolApprovalPrompt:
     """The question a tool call puts to the user, and the ways they may answer it.
 
     The call is shown as it will run; the model's own description of it only beside it, labelled. When the tool's
-    policy lets an approval carry over, the user picks whether it does, and the choice names every other tool it
-    lets through as well.
+    policy lets an approval carry over, the user picks whether it does, and a line of its own names every other tool
+    that lets through as well: a closed select cuts a long choice off, and the user would allow tools they never read.
     """
 
     @staticmethod
@@ -44,6 +44,9 @@ class ToolApprovalPrompt:
         name = call.name or ""
         arguments = call.parameters or {}
         summary = options.summary_in(arguments, t.locale)
+        scope = SCOPES.get(ToolApprovals.policy(name, options, config, family))
+        covered = await ToolApprovalCoverage.covered(agent_type, tool_set, name, options, config, run_context)
+        tools = ", ".join(other_options.label_in(other, t.locale) for other, other_options in covered)
         return ToolApprovalRequestEvent(
             question=t(
                 "agent.tool_loop.approval.question" if summary else "agent.tool_loop.approval.question_plain",
@@ -60,34 +63,16 @@ class ToolApprovalPrompt:
             kind=tool_set.kind(name),
             cite_sources=cite_sources,
             purpose=ToolCallPurpose.for_prompt(arguments, options, t),
-            choices=await ToolApprovalPrompt._choices(
-                agent_type, tool_set, name, options, config, run_context, t, family
-            ),
+            choices=ToolApprovalPrompt._choices(scope, t),
+            covers=t(f"agent.tool_loop.approval.covers.{scope}", tools=tools) if tools else None,
         )
 
     @staticmethod
-    async def _choices(
-        agent_type: type[Agent],
-        tool_set: ToolSet,
-        name: str,
-        options: ToolOptions,
-        config: ToolLoopConfig,
-        run_context: RunContext,
-        t: LocaleHandler,
-        family: str,
-    ) -> list[ToolApprovalChoice]:
+    def _choices(scope: str | None, t: LocaleHandler) -> list[ToolApprovalChoice]:
         """None for a tool asked on every call, which stays a plain yes/no: there is nothing to carry over."""
-        scope = SCOPES.get(ToolApprovals.policy(name, options, config, family))
         if scope is None:
             return []
-        covered = await ToolApprovalCoverage.covered(agent_type, tool_set, name, options, config, run_context)
-        tools = ", ".join(other_options.label_in(other, t.locale) for other, other_options in covered)
-        remembering = (
-            t(f"agent.tool_loop.approval.choices.{scope}_covering", tools=tools)
-            if tools
-            else t(f"agent.tool_loop.approval.choices.{scope}")
-        )
         return [
             ToolApprovalChoice(label=t("agent.tool_loop.approval.choices.once"), remember=False),
-            ToolApprovalChoice(label=remembering, remember=True),
+            ToolApprovalChoice(label=t(f"agent.tool_loop.approval.choices.{scope}"), remember=True),
         ]

@@ -1459,7 +1459,7 @@ class HumanInTheLoopHandler(EventHandler):
                     "type": "input",
                     "data": {
                         "title": "Agent Question",
-                        "message": self._tool_approval_message(question, event.get("purpose")),
+                        "message": self._tool_approval_message(question, event.get("purpose"), event.get("covers")),
                         "value": "",
                         "input": {"type": "select", "options": options},
                     },
@@ -1490,22 +1490,28 @@ class HumanInTheLoopHandler(EventHandler):
     def _tool_approval_message(
         question: Annotated[str, "Tool approval question"],
         purpose: Annotated[Optional[str], "The agent's labelled description of the call"] = None,
+        covers: Annotated[Optional[str], "The agent's line on what else a lasting approval lets through"] = None,
     ) -> Annotated[str, "Dialog HTML"]:
         """OpenWebUI's confirm dialog cannot scroll, so a long tool input would push its buttons off-screen; the input
         goes into a capped, scrollable box and is escaped because it is model-written code, not markdown. The agent's
         description of the call is model-written too: one escaped line in an HTML paragraph, which markdown leaves
-        alone, so it cannot load an image or pass for the dialog's own text."""
+        alone, so it cannot load an image or pass for the dialog's own text. It scrolls after three lines, so that
+        everything at its longest still fits a 600 px high window. What a lasting approval also covers comes last,
+        right above the select, and is never cut."""
         lines = html.escape(question).split("\n")
         box_style = (
-            "max-height:50vh;overflow:auto;white-space:{wrap};font-family:ui-monospace,SFMono-Regular,Menlo,monospace;"
+            "max-height:40vh;overflow:auto;white-space:{wrap};font-family:ui-monospace,SFMono-Regular,Menlo,monospace;"
             "font-size:12px;margin:.5rem 0;padding:.5rem;border-radius:.5rem;"
             "background:rgba(127,127,127,.1);border:1px solid rgba(127,127,127,.25)"
         )
-        one_line = html.escape(" ".join((purpose or "").split()))
-        said = [f'<p style="font-style:italic;opacity:.8;overflow-wrap:anywhere">{one_line}</p>'] if one_line else []
+        said_line, covers_line = (html.escape(" ".join((text or "").split())) for text in (purpose, covers))
+        said_style = "font-style:italic;opacity:.8;overflow-wrap:anywhere;max-height:3.75rem;overflow-y:auto"
+        said = [f'<p style="{said_style}">{said_line}</p>'] if said_line else []
+        covered = [f'<p style="overflow-wrap:anywhere">{covers_line}</p>'] if covers_line else []
         if len(lines) < 3:
             everything = "\n".join(lines)
-            return "\n\n".join([*said, f'<pre style="{box_style.format(wrap="pre-wrap")}">{everything}</pre>'])
+            box = f'<pre style="{box_style.format(wrap="pre-wrap")}">{everything}</pre>'
+            return "\n\n".join([*said, box, *covered])
         middle = "\n".join(lines[1:-1])
         return "\n\n".join(
             [
@@ -1513,6 +1519,7 @@ class HumanInTheLoopHandler(EventHandler):
                 *said,
                 f'<pre style="{box_style.format(wrap="pre")}">{middle}</pre>',
                 f"<p>{lines[-1]}</p>",
+                *covered,
             ]
         )
 

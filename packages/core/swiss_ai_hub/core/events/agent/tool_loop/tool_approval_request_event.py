@@ -35,3 +35,12 @@ class ToolApprovalRequestEvent(HumanInTheLoopConfirmationRequestEvent):
             )
         ),
     ] = []
+    covers: Annotated[
+        str | None,
+        Field(
+            description=(
+                "The other tools the remembering choice also lets through, as a sentence in the run's locale for the "
+                "client to show beside the choices; none when it covers no other tool."
+            )
+        ),
+    ] = None

@@ -1332,6 +1332,14 @@ class TestApproval:
         ]
         assert every_call.choices == []
         assert approved_per_call.choices == []
+        assert {request.covers for request in (per_thread, per_run, every_call, approved_per_call)} == {None}
+
+    @pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+    @pytest.mark.parametrize("scope", ["thread", "run"])
+    def test_the_line_on_covered_tools_names_them_in_every_language(self, locale: str, scope: str):
+        covers = LocaleHandler(locale)(f"agent.tool_loop.approval.covers.{scope}", tools="Write, Edit")
+
+        assert covers.endswith(": Write, Edit")
 
     async def _allow(
         self,
@@ -1380,7 +1388,11 @@ class TestApproval:
         request, result = await self._allow("command", run_context, thread_context)
 
         assert isinstance(result, ToolCallApprovedEvent)
-        assert request.choices[1].label == "Allow for the rest of this conversation, also for Type into, Write, Edit"
+        assert request.covers == "Allowing the rest of this conversation also allows: Type into, Write, Edit"
+        assert [choice.label for choice in request.choices] == [
+            "Allow only this call",
+            "Allow for the rest of this conversation",
+        ]
         for name in ("command", "type_in", "write", "edit"):
             later = await self._work(name, _Context(), thread_context)
             assert isinstance(later, ToolCallApprovedEvent), name
@@ -1392,7 +1404,7 @@ class TestApproval:
 
         request, _ = await self._allow("write", run_context, thread_context)
 
-        assert request.choices[1].label == "Allow for the rest of this conversation, also for Edit"
+        assert request.covers == "Allowing the rest of this conversation also allows: Edit"
         assert isinstance(await self._work("edit", run_context, thread_context), ToolCallApprovedEvent)
         assert isinstance(await self._work("command", _Context(), thread_context), ToolApprovalRequestEvent)
         assert isinstance(await self._work("type_in", _Context(), thread_context), ToolApprovalRequestEvent)
@@ -1414,7 +1426,7 @@ class TestApproval:
 
         request, _ = await self._allow("command", run_context, thread_context, approvals=per_answer)
 
-        assert request.choices[1].label == "Allow for the rest of this answer, also for Type into, Write, Edit"
+        assert request.covers == "Allowing the rest of this answer also allows: Type into, Write, Edit"
         assert thread_context.values == {}
         assert {key for key, value in run_context.values.items() if value is True} == {
             "tool_loop:approved:command",
@@ -1432,7 +1444,7 @@ class TestApproval:
 
         request, _ = await self._allow("command", run_context, thread_context, approvals=write_per_answer)
 
-        assert request.choices[1].label == "Allow for the rest of this conversation, also for Type into, Edit"
+        assert request.covers == "Allowing the rest of this conversation also allows: Type into, Edit"
         assert set(thread_context.values) == {
             f"tool_loop:approved:{name}:{ALICE.id}" for name in ("command", "type_in", "edit")
         }
@@ -1448,7 +1460,7 @@ class TestApproval:
 
         request, _ = await self._allow("command", run_context, thread_context, approvals=strict_write)
 
-        assert request.choices[1].label == "Allow for the rest of this conversation, also for Type into, Edit"
+        assert request.covers == "Allowing the rest of this conversation also allows: Type into, Edit"
         assert isinstance(
             await self._work("write", run_context, thread_context, approvals=strict_write), ToolApprovalRequestEvent
         )
@@ -1461,7 +1473,7 @@ class TestApproval:
 
         request, _ = await self._allow("command", run_context, thread_context, **without_edit)
 
-        assert request.choices[1].label == "Allow for the rest of this conversation, also for Type into, Write"
+        assert request.covers == "Allowing the rest of this conversation also allows: Type into, Write"
         assert f"tool_loop:approved:edit:{ALICE.id}" not in thread_context.values
 
     @pytest.mark.asyncio

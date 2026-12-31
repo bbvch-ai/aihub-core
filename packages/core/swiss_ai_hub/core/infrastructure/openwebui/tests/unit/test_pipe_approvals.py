@@ -110,7 +110,7 @@ async def test_the_box_caps_its_height_and_keeps_the_indentation(pipe: Any) -> N
     message, _ = await _dialog_message(pipe, _approval(_run_command_question("for row in rows:\n    print(row)")))
 
     style = re.search(r'<pre style="([^"]*)"', message).group(1)
-    assert "max-height:50vh" in style
+    assert "max-height:40vh" in style
     assert "overflow:auto" in style
     assert "white-space:pre;" in style
     assert "monospace" in style
@@ -187,13 +187,17 @@ async def test_an_approved_dialog_is_sent_without_a_notice(pipe: Any) -> None:
 
 CHOICES = [
     {"label": "Allow only this call", "remember": False},
-    {"label": "Allow for the rest of this conversation, also for Type into Command", "remember": True},
+    {"label": "Allow for the rest of this conversation", "remember": True},
 ]
+COVERS = "Allowing the rest of this conversation also allows: Type into Command, Write File, Edit File"
 PURPOSE = "The assistant's own description (not checked): Sum the Q3 revenue"
 
 
-def _choosing(command: str = "ls", purpose: str | None = None) -> dict[str, Any]:
-    return {**_approval(_run_command_question(command)), "choices": CHOICES, "purpose": purpose}
+SAID_STYLE = "font-style:italic;opacity:.8;overflow-wrap:anywhere;max-height:3.75rem;overflow-y:auto"
+
+
+def _choosing(command: str = "ls", purpose: str | None = None, covers: str | None = None) -> dict[str, Any]:
+    return {**_approval(_run_command_question(command)), "choices": CHOICES, "purpose": purpose, "covers": covers}
 
 
 async def _choose(pipe: Any, answer: Any, event: dict[str, Any] | None = None) -> tuple[dict[str, Any], Any]:
@@ -215,7 +219,7 @@ async def test_a_request_with_choices_asks_in_an_input_dialog_with_a_select(pipe
         "type": "select",
         "options": [
             {"label": "Allow only this call", "value": "once"},
-            {"label": "Allow for the rest of this conversation, also for Type into Command", "value": "remember"},
+            {"label": "Allow for the rest of this conversation", "value": "remember"},
         ],
     }
     assert dialog["data"]["value"] == "", "nothing is preselected: Enter confirms the focused select"
@@ -343,8 +347,40 @@ async def test_the_purpose_shows_on_the_yes_no_path_too(pipe: Any) -> None:
     short_message, _ = await _dialog_message(pipe, short)
     long_message, _ = await _dialog_message(pipe, long)
 
-    said = f'<p style="font-style:italic;opacity:.8;overflow-wrap:anywhere">{html.escape(PURPOSE)}</p>'
+    said = f'<p style="{SAID_STYLE}">{html.escape(PURPOSE)}</p>'
     assert short_message.startswith(f"{said}\n\n<pre")
     assert long_message.startswith(
         f"<p>The assistant wants to use &quot;Run Command&quot;: Run in the code sandbox:</p>\n\n{said}\n\n<pre"
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "question",
+    [_run_command_question("\n".join(TRICKY_LINES * 10)), 'Allow "Write File" to write report.md?'],
+    ids=["long", "one-line"],
+)
+async def test_the_covered_tools_come_last_and_outside_the_scrolling_parts(pipe: Any, question: str) -> None:
+    event = {**_approval(question), "choices": CHOICES, "purpose": PURPOSE, "covers": COVERS}
+
+    message, _ = await _dialog_message(pipe, event, answer="once")
+
+    assert message.endswith(f'\n\n<p style="overflow-wrap:anywhere">{COVERS}</p>')
+    assert message.index("</pre>") < message.index(COVERS)
+
+
+@pytest.mark.asyncio
+async def test_the_covered_tools_are_one_escaped_line(pipe: Any) -> None:
+    covers = "Also allows: <img src=x onerror=alert(1)>,\n\n![x](https://example.com/p)</p>"
+
+    message, _ = await _dialog_message(pipe, _choosing(covers=covers), answer="once")
+
+    assert message.endswith(f'<p style="overflow-wrap:anywhere">{html.escape(" ".join(covers.split()))}</p>')
+    assert "<img" not in message
+
+
+@pytest.mark.asyncio
+async def test_a_request_covering_nothing_has_no_line_on_covered_tools(pipe: Any) -> None:
+    message, _ = await _dialog_message(pipe, _choosing(), answer="once")
+
+    assert message.endswith("<p>Allow it?</p>")

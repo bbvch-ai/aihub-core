@@ -81,9 +81,10 @@ approval:
   choices:
     once: Consentire solo questa chiamata
     thread: Consentire per il resto di questa conversazione
-    thread_covering: Consentire per il resto di questa conversazione, anche per %{tools}
     run: Consentire per il resto di questa risposta
-    run_covering: Consentire per il resto di questa risposta, anche per %{tools}
+  covers:
+    thread: '«Consentire per il resto di questa conversazione» vale anche per: %{tools}'
+    run: '«Consentire per il resto di questa risposta» vale anche per: %{tools}'
 config:
   approvals_help: Strumenti le cui chiamate l'utente deve approvare prima dell'esecuzione,
     al posto dell'impostazione predefinita di ciascuno strumento. Gli strumenti non

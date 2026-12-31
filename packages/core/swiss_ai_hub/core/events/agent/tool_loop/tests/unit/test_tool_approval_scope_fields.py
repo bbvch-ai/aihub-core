@@ -25,6 +25,7 @@ def test_a_request_offers_no_choices_and_no_purpose_by_default() -> None:
     request = _request()
 
     assert request.choices == []
+    assert request.covers is None
     assert request.purpose is None
 
 
@@ -41,12 +42,14 @@ def test_choices_survive_the_round_trip_through_json() -> None:
         ToolApprovalChoice(label="Allow only this call", remember=False),
         ToolApprovalChoice(label="Allow for the rest of this conversation", remember=True),
     ]
-    request = _request(choices=choices, purpose="The assistant's own description (not checked): Sum Q3")
+    covers = "Allowing the rest of this conversation also allows: Write File"
+    request = _request(choices=choices, purpose="The assistant's own description (not checked): Sum Q3", covers=covers)
 
     restored = ToolApprovalRequestEvent.model_validate(request.model_dump(mode="json"))
 
     assert restored.choices == choices
     assert restored.purpose == request.purpose
+    assert restored.covers == covers
 
 
 def test_a_tool_event_carries_no_purpose_by_default() -> None:

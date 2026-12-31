@@ -82,10 +82,10 @@ approval:
   choices:
     once: Autoriser uniquement cet appel
     thread: Autoriser pour le reste de cette conversation
-    thread_covering: Autoriser pour le reste de cette conversation, ainsi que pour
-      %{tools}
     run: Autoriser pour le reste de cette réponse
-    run_covering: Autoriser pour le reste de cette réponse, ainsi que pour %{tools}
+  covers:
+    thread: '« Autoriser pour le reste de cette conversation » vaut aussi pour : %{tools}'
+    run: '« Autoriser pour le reste de cette réponse » vaut aussi pour : %{tools}'
 config:
   approvals_help: Outils dont l'utilisateur doit approuver les appels avant leur exécution,
     en remplaçant le réglage par défaut de chaque outil. Les outils non listés gardent

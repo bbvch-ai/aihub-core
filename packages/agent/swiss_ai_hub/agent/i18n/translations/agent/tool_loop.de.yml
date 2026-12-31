@@ -86,9 +86,10 @@ approval:
   choices:
     once: Nur diesen Aufruf erlauben
     thread: Für den Rest dieser Unterhaltung erlauben
-    thread_covering: Für den Rest dieser Unterhaltung erlauben, auch für %{tools}
     run: Für den Rest dieser Antwort erlauben
-    run_covering: Für den Rest dieser Antwort erlauben, auch für %{tools}
+  covers:
+    thread: '«Für den Rest dieser Unterhaltung erlauben» gilt auch für: %{tools}'
+    run: '«Für den Rest dieser Antwort erlauben» gilt auch für: %{tools}'
 config:
   approvals_help: Werkzeuge, deren Aufrufe der Benutzer vor der Ausführung freigeben
     muss; die Regel ersetzt die Voreinstellung des Werkzeugs. Nicht aufgeführte Werkzeuge
