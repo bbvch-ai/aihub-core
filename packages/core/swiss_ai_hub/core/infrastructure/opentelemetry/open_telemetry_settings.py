@@ -18,6 +18,9 @@ from opentelemetry.sdk.trace import SpanLimits, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from pydantic import Field
 
+from swiss_ai_hub.core.infrastructure.opentelemetry.redacting_log_exporter import RedactingLogExporter
+from swiss_ai_hub.core.infrastructure.opentelemetry.redacting_span_exporter import RedactingSpanExporter
+from swiss_ai_hub.core.secrets.telemetry_redactor import TelemetryRedactor
 from swiss_ai_hub.core.settings.environment_settings import EnvironmentSettings
 
 logger = logging.getLogger(__name__)
@@ -92,7 +95,7 @@ class OpenTelemetrySettings(EnvironmentSettings):
         else:
             otlp_exporter = HTTPSpanExporter(endpoint=self.EXPORTER_OTLP_ENDPOINT, timeout=self.EXPORTER_OTLP_TIMEOUT)
 
-        span_processor = BatchSpanProcessor(otlp_exporter)
+        span_processor = BatchSpanProcessor(RedactingSpanExporter(otlp_exporter, TelemetryRedactor.for_process()))
         tracer_provider.add_span_processor(span_processor)
 
         trace.set_tracer_provider(tracer_provider)
@@ -195,7 +198,7 @@ class OpenTelemetrySettings(EnvironmentSettings):
         # than a burst fills it. Field names match the OTel spec's OTEL_BLRP_* variables, so an
         # operator can still tune a single service without a code change.
         log_processor = BatchLogRecordProcessor(
-            otlp_log_exporter,
+            RedactingLogExporter(otlp_log_exporter, TelemetryRedactor.for_process()),
             max_queue_size=self.BLRP_MAX_QUEUE_SIZE,
             max_export_batch_size=self.BLRP_MAX_EXPORT_BATCH_SIZE,
         )
