@@ -22,6 +22,9 @@ class EventPersister:
     Every event of every agent passes through here, and the writes block, so they run on a thread of their own: on the
     event loop a burst of events held up all else the API does, and agents waiting for their configuration gave up.
     One thread, so events are stored in the order they arrived and a stored stop event has its run's events before it.
+
+    The queue has no limit: events wait in memory for a slow database. A limit would have to drop events, which are the
+    only record of a conversation. An event whose write fails is not written again.
     """
 
     def __init__(self) -> None:

@@ -21,6 +21,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from swiss_ai_hub.core.events.agent import ExceptionEvent
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.imap import DraftEmailSettings, ImapClientConfig
+from swiss_ai_hub.core.requester import RequestFailedError
 from swiss_ai_hub.core.secrets import SecretEncryptionService, SecretRedactor
 from swiss_ai_hub.core.testing import async_test
 
@@ -52,9 +53,11 @@ class _ServedConfigRunner(AgentTestRunner):
 
 
 class _SilentApiRunner(_ServedConfigRunner):
+    failure: Exception
+
     async def start(self) -> None:
         await super().start()
-        self.dispatcher._config_client.fetch_config = AsyncMock(side_effect=TimeoutError("Request to aihub.rpc.config"))
+        self.dispatcher._config_client.fetch_config = AsyncMock(side_effect=self.failure)
 
 
 def _imap_config() -> ImapAgentConfig:
@@ -209,9 +212,13 @@ def test_secret_field_paths_are_read_off_the_class_form(config_type: type, paths
     assert config_type.secret_field_paths() == paths
 
 
+@pytest.mark.parametrize(
+    "failure", [TimeoutError("Request to aihub.rpc.config"), RequestFailedError("Request to aihub.rpc.config")]
+)
 @async_test
-async def test_an_api_that_does_not_answer_is_not_called_an_invalid_configuration(no_key: None):
+async def test_an_api_without_an_answer_is_not_called_an_invalid_configuration(no_key: None, failure: Exception):
     runner = _SilentApiRunner(served={}, agent_type=ImapAgent, agent_config=_imap_config())
+    runner.failure = failure
 
     opened, _ = await _read_mail(runner)
 

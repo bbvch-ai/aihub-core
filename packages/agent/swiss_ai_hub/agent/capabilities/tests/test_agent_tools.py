@@ -31,6 +31,7 @@ from swiss_ai_hub.core.events.agent import (
 from swiss_ai_hub.core.generative_ai import ExtractedTableFile, ExtractedTableMarkup
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
+from swiss_ai_hub.core.requester import RequestFailedError
 from swiss_ai_hub.core.rpc import CallableAgent, CallableStartEvent
 from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
 from swiss_ai_hub.core.topics import AgentInstanceTopic
@@ -108,8 +109,11 @@ class _Agents:
 
 
 class _SilentAgents:
+    def __init__(self, failure: Exception | None = None) -> None:
+        self.failure = failure or TimeoutError("NATS request to the callable agents timed out after 5.0s")
+
     async def online_agents(self) -> list[CallableAgent]:
-        raise TimeoutError("NATS request to the callable agents timed out after 5.0s")
+        raise self.failure
 
 
 class CallerConfig(AgentToolFields, AgentConfig):
@@ -359,9 +363,10 @@ class TestOffered:
         assert not law.list_arguments
 
     @pytest.mark.asyncio
-    async def test_an_api_that_does_not_list_the_agents_in_time_costs_the_turn_its_agent_tools_only(self):
+    @pytest.mark.parametrize("failure", [TimeoutError("no answer"), RequestFailedError("database is down")])
+    async def test_an_api_that_does_not_list_the_agents_costs_the_turn_its_agent_tools_only(self, failure: Exception):
         context = _tool_context(_config(), _Access(("RAGAgent", "law")), _Context(), LAW)
-        context.callable_agents = _SilentAgents()
+        context.callable_agents = _SilentAgents(failure)
 
         assert await AgentTools.tool_definitions(context) == []
         assert context.unreachable_tools == ["ask_agent"]

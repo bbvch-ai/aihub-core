@@ -3,6 +3,7 @@ from typing import Annotated, Any
 from nats.aio.client import Client as NATS
 
 from swiss_ai_hub.core.requester.nc_requester import NCRequester
+from swiss_ai_hub.core.requester.request_failed_error import RequestFailedError
 from swiss_ai_hub.core.rpc.models import FetchAgentConfigRequest, FetchAgentConfigResponse
 from swiss_ai_hub.core.topic_managers.agents.agent_topic_manager import AgentTopicManager
 
@@ -56,6 +57,6 @@ class AgentConfigClient:
         )
 
         if not response.found:
-            raise ValueError(f"Config not found for {agent_class}/{agent_id}: {response.error}")
+            raise RequestFailedError(f"Could not read the config of {agent_class}/{agent_id}: {response.error}")
 
         return response.config

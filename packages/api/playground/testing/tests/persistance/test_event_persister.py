@@ -3,11 +3,14 @@
 import asyncio
 import threading
 import time
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
+from nats.aio.msg import Msg
 from swiss_ai_hub.core.events.agent import ThoughtEvent
 from swiss_ai_hub.core.persistence.messaging.entities.persisted_agent_event_entity import PersistedAgentEventEntity
+from swiss_ai_hub.core.subscribers import AgentNCSubscriber
+from swiss_ai_hub.core.topic_managers import AgentTopicManager
 from swiss_ai_hub.core.topics import AgentInstanceTopic
 
 from swiss_ai_hub.api.persistance.events.event_persister import EventPersister
@@ -56,23 +59,41 @@ def _burst(persister: EventPersister) -> list[asyncio.Task[None]]:
 
 
 @pytest.mark.asyncio
-async def test_a_burst_of_events_leaves_the_event_loop_free(store: _SlowStore):
+async def test_the_event_loop_goes_on_while_the_database_hangs():
+    database_is_back = threading.Event()
     persister = EventPersister()
-    writes = _burst(persister)
 
-    started = time.perf_counter()
-    for _ in range(3):
-        await asyncio.sleep(0)
-    held_up = time.perf_counter() - started
+    with patch.object(PersistedAgentEventEntity, "persist_event", lambda *_: database_is_back.wait(1)):
+        writes = _burst(persister)
+        await asyncio.sleep(0.05)
+        still_waiting = [not write.done() for write in writes]
+        database_is_back.set()
+        await asyncio.gather(*writes)
 
-    assert held_up < SLOW_WRITE_SECONDS
-    await asyncio.gather(*writes)
-    assert threading.get_ident() not in store.threads
+    assert still_waiting == [True] * BURST
 
 
 @pytest.mark.asyncio
 async def test_events_are_stored_in_the_order_they_arrived(store: _SlowStore):
     await asyncio.gather(*_burst(EventPersister()))
+
+    assert store.stored == [str(number) for number in range(BURST)]
+
+
+@pytest.mark.asyncio
+async def test_events_from_the_subscriber_are_stored_in_the_order_nats_delivered_them(store: _SlowStore):
+    persister = EventPersister()
+    subscriber = AgentNCSubscriber.for_all_agent_events(
+        nc=MagicMock(), topic_manager=AgentTopicManager(), handler=persister.persist_agent_event, subscriber_name="test"
+    )
+
+    for number in range(BURST):
+        event = ThoughtEvent(reasoning_content=str(number))
+        await subscriber.message_handler(
+            Msg(_client=MagicMock(), subject=_topic().to_subject(), data=event.model_dump_json().encode())
+        )
+    await asyncio.sleep(0)
+    await persister.wait_until_stored()
 
     assert store.stored == [str(number) for number in range(BURST)]
 

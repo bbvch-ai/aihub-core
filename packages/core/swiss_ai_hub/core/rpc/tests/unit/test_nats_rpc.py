@@ -8,8 +8,10 @@ from nats.errors import TimeoutError as NatsTimeoutError
 from pydantic import BaseModel
 
 from swiss_ai_hub.core.requester.nc_requester import NCRequester
+from swiss_ai_hub.core.requester.request_failed_error import RequestFailedError
 from swiss_ai_hub.core.responder.nc_responder import NCResponder
 from swiss_ai_hub.core.rpc.agent_config_client import AgentConfigClient
+from swiss_ai_hub.core.rpc.callable_agents_client import CallableAgentsClient
 from swiss_ai_hub.core.rpc.models import (
     FetchAgentConfigRequest,
     FetchAgentConfigResponse,
@@ -155,6 +157,14 @@ class TestNCRequester:
             await requester.request(request, subject="test.subject")
 
         assert mock_nc.request.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_a_failed_handler_is_not_taken_for_an_empty_answer(self, mock_nc: MagicMock) -> None:
+        mock_nc.request.return_value = MagicMock(data=b'{"error": "database is down", "error_type": "AutoReconnect"}')
+        client = CallableAgentsClient(mock_nc)
+
+        with pytest.raises(RequestFailedError, match="database is down"):
+            await client.online_agents()
 
     @pytest.mark.asyncio
     async def test_request_custom_timeout(
@@ -322,14 +332,15 @@ class TestAgentConfigClient:
         assert call_args[0] == "aihub.rpc.config.agent.RAGAgent.default"
 
     @pytest.mark.asyncio
-    async def test_fetch_config_not_found(self, client: AgentConfigClient, mock_nc: MagicMock) -> None:
-        """Test that ValueError is raised when config not found."""
+    async def test_a_config_the_api_could_not_read_is_a_failed_request(
+        self, client: AgentConfigClient, mock_nc: MagicMock
+    ) -> None:
         response = FetchAgentConfigResponse(
             agent_class="RAGAgent",
-            agent_id="nonexistent",
+            agent_id="law",
             config={},
             found=False,
-            error="Agent not found",
+            error="database is down",
         )
         mock_msg = MagicMock()
         mock_msg.data = response.model_dump_json().encode()
@@ -341,8 +352,8 @@ class TestAgentConfigClient:
             mock_span.__exit__ = MagicMock(return_value=None)
             mock_tracer.return_value.start_as_current_span.return_value = mock_span
 
-            with pytest.raises(ValueError, match="Config not found"):
-                await client.fetch_config("RAGAgent", "nonexistent")
+            with pytest.raises(RequestFailedError, match="database is down"):
+                await client.fetch_config("RAGAgent", "law")
 
     def test_subject_pattern(self, client: AgentConfigClient) -> None:
         """Test that subject pattern is correct via topic manager."""
