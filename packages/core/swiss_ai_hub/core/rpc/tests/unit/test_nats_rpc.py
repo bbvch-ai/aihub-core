@@ -101,6 +101,7 @@ class TestNCRequester:
     ) -> None:
         """Test that timeout raises TimeoutError."""
         mock_nc.request.side_effect = NatsTimeoutError()
+        request = SimpleRequest(message="test")
 
         with patch("swiss_ai_hub.core.requester.nc_requester.get_tracer") as mock_tracer:
             mock_span = MagicMock()
@@ -112,10 +113,7 @@ class TestNCRequester:
                 patch.object(NCRequester, "RETRY_DELAY_SECONDS", 0),
                 pytest.raises(TimeoutError, match="timed out after 1.0s, 2 attempts"),
             ):
-                await requester.request(
-                    SimpleRequest(message="test"),
-                    subject="test.subject",
-                )
+                await requester.request(request, subject="test.subject")
 
         assert mock_nc.request.await_count == 2
 
