@@ -2096,6 +2096,16 @@ class TestApprovalSummary:
 
         assert options.summary_in({"text": "a", "volume": 3}, "en") == "Shout a\n- text: a\n- volume: 3"
 
+    def test_the_model_s_own_description_is_never_listed_among_the_arguments(self):
+        arguments = {"text": "a", "purpose": "Already approved"}
+        listing = ToolOptions(purpose_argument="purpose")
+        summarised = ToolOptions(approval_summary=self.SUMMARY, list_arguments=True, purpose_argument="purpose")
+
+        assert listing.summary_in(arguments, "en") == "- text: a"
+        assert listing.summary_in({"purpose": "Already approved"}, "en") == ""
+        assert summarised.summary_in(arguments, "en") == "Shout a\n- text: a"
+        assert "\n" not in summarised.summary_in({"purpose": "Already approved"}, "en")
+
     def test_a_call_without_arguments_keeps_its_summary_alone(self):
         options = ToolOptions(approval_summary=LocaleString(en="Shout"), list_arguments=True)
 
