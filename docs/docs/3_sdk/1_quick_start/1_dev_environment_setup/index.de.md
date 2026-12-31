@@ -277,8 +277,8 @@ veröffentlicht wurde. Das ist Supply-Chain-Härtung und keine defekte Lockfile.
 
 Die Authentifizierung läuft in der Entwicklung über das mitgelieferte Keycloak statt über Azure Entra ID, Sie benötigen
 also weder einen Azure Tenant noch OAuth-Zugangsdaten. Die Zugangsdaten stammen aus `SUPERUSER_USERNAME` und
-`SUPERUSER_PASSWORD` in `.env`, und das Konto trägt die Rollen `AIHubAccess` und `AIHubSysAdmin`, die das Admin UI,
-die Sysadmin-Endpoints und OpenWebUI prüfen. Dieselben Zugangsdaten funktionieren überall.
+`SUPERUSER_PASSWORD` in `.env`, und das Konto trägt die Rollen `AIHubAccess` und `AIHubSysAdmin`, die das Admin UI, die
+Sysadmin-Endpoints und OpenWebUI prüfen. Dieselben Zugangsdaten funktionieren überall.
 
 ## Setup überprüfen
 

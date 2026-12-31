@@ -267,8 +267,8 @@ Open `http://localhost:3333` (or `http://localhost:3334` for the sysadmin UI). Y
 - Password: the generated `SUPERUSER_PASSWORD`
 
 Authentication in development goes through the bundled Keycloak rather than Azure Entra ID, so you need neither an Azure
-tenant nor OAuth credentials. The credentials come from `SUPERUSER_USERNAME` and `SUPERUSER_PASSWORD` in `.env`, and
-the account carries the `AIHubAccess` and `AIHubSysAdmin` roles, which is what the admin UI, the sysadmin endpoints and
+tenant nor OAuth credentials. The credentials come from `SUPERUSER_USERNAME` and `SUPERUSER_PASSWORD` in `.env`, and the
+account carries the `AIHubAccess` and `AIHubSysAdmin` roles, which is what the admin UI, the sysadmin endpoints and
 OpenWebUI check for. The same login works everywhere.
 
 ## Verify the setup

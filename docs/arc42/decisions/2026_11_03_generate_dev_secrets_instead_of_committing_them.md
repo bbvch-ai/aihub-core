@@ -9,18 +9,18 @@ config encryption key. Some read as dev values (`admin`, `openwebui-secret-dev`)
 that look like real secrets, and a secret scanner reported one of them as a leaked credential.
 
 The values are fine on a laptop. The risk is the path from a laptop to a server: `make up-local` and `make up-build`
-start a full Traefik stack from the same `.env`, and a developer who sets up staging or a customer VM that way, or copies
-a working `.env` there, deploys secrets that anyone can read on GitHub. Nothing stopped that. The release bundle was
-already safe, because it ships `.env.prod` as `.env.template` and `setup-env.sh` replaces its placeholders with random
-values.
+start a full Traefik stack from the same `.env`, and a developer who sets up staging or a customer VM that way, or
+copies a working `.env` there, deploys secrets that anyone can read on GitHub. Nothing stopped that. The release bundle
+was already safe, because it ships `.env.prod` as `.env.template` and `setup-env.sh` replaces its placeholders with
+random values.
 
 ## Decision Drivers
 
 - **No secret in the public repository**, so a copied file carries nothing an attacker knows.
-- **One mechanism for dev and production.** `setup-env.sh` and its placeholders already exist; a second generator
-  would drift from it.
-- **Catch what is already out there.** The values stay in git history, so deployments made from them must be found,
-  not only future ones prevented.
+- **One mechanism for dev and production.** `setup-env.sh` and its placeholders already exist; a second generator would
+  drift from it.
+- **Catch what is already out there.** The values stay in git history, so deployments made from them must be found, not
+  only future ones prevented.
 - **Keep regressions out**, without relying on reviewers to spot a literal secret.
 
 ## Decision

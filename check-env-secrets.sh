@@ -55,6 +55,7 @@ PUBLISHED_SHA256="
 73163eebc1af99f129eed79d2d91746d8250b0df2a71b4a6a40ea6c8d8a8da83
 7e6a3668b5bf23c32507d39466cb47dd8672a95466838f02b950a6c58c7741d0
 87cb6b2f5cf8a1e65eeeeca78e0c1e9c12e3d6834d8d4edc9eb9235049c8c7af
+8b0e6275189c530f542269bf037a51331617fabf4896998ce156d941ee5be8bf
 92e37d32d8839354f4abdba8b6fa890f58fdea04aea2f7050d71e5df56a84f1b
 947c94868b5ba20d4da6725bc06b06b2cb9931c70c327a2549208a130c43828d
 94d817877d0570a6fa4f06fcc5d55db93c750b2c375a59c523c12e06e8fe7050
@@ -75,6 +76,7 @@ d04eba6117681c4b3a8ce8d4e582bcc4c6da094faf458b8ec1d240069c7156b8
 d477c72820583dcef17cfb9af5dfb96eec4defb8bbc852b6f4d22dacca746ec4
 d877c47ff46ec75cd15753a9bc07f9cc79648dae6473fbb2b768db8c568b2a9d
 db3f2794645519be99648fd65de1e6d34a840aa4c46645e4cbb45619bd159916
+e46553b8d1b1914f84a1f68cf9ced2d4c913c9c434e250561f670c6bb1e0a47f
 e9b688fa539c51d7b68f4ed4d98ca1fdbfb075ed35223f057bedd6aedd60663f
 f523c838e619bdb94d09f06de3a6f34a02d24f8e0b0b08819c8f23cbacd05f9c
 f58a7eb77ccc758893cc452ee9faf304b44243f5b2fe597e513bb206a0b55546
@@ -84,16 +86,27 @@ fd72a9f1c4ddd9e5c6c77ff5879d2e4c006d8d1fee23d675445d5f09d5fc03dd
 
 GENERATED_PLACEHOLDER='REPLACE_WITH_(RANDOM_STRING|64_HEX_CHARS|RANDOM_UUID|FERNET_KEY|LANGFUSE_)'
 
+# Docker Compose also reads `export NAME=value`, `NAME: value`, spaces around either side and a trailing
+# comment, so a hand-edited line in any of these forms is the same published secret.
+ASSIGNMENT='^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*[=:][[:space:]]*(.*)$'
+QUOTED="^'([^']*)'|^\"([^\"]*)\""
+
+# The value Compose would use: the quoted text, or the unquoted text without comment and trailing spaces.
+read_value() {
+    local raw="$1"
+    if [[ "$raw" =~ $QUOTED ]]; then
+        printf '%s' "${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+        return
+    fi
+    raw="${raw%%[[:space:]]#*}"
+    printf '%s' "${raw%"${raw##*[![:space:]]}"}"
+}
+
 failures=0
 while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
-    name="${line%%=*}"
-    value="${line#*=}"
-    value="${value%$'\r'}"
-    value="${value#\'}"
-    value="${value%\'}"
-    value="${value#\"}"
-    value="${value%\"}"
+    [[ "${line%$'\r'}" =~ $ASSIGNMENT ]] || continue
+    name="${BASH_REMATCH[2]}"
+    value=$(read_value "${BASH_REMATCH[3]}")
     [[ -n "$value" ]] || continue
 
     if [[ "$value" =~ $GENERATED_PLACEHOLDER ]]; then

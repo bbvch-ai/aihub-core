@@ -117,7 +117,7 @@ branch.
 | Problem                                     | Solution                                                                        |
 | ------------------------------------------- | ------------------------------------------------------------------------------- |
 | Import error during the export              | `uv sync --all-packages --dev` from the workspace root                          |
-| `ValidationError` at import time            | `.env.dev` was not sourced — import-time `BaseSettings` read the environment    |
+| `ValidationError` at import time            | `.env` was not sourced — import-time `BaseSettings` read the environment        |
 | Diff full of `…ToRAGAgent…` endpoints       | A real API server answered instead of the static file; confirm `:8000` is yours |
 | `baseURL` differs from the committed client | The `schema["servers"]` line was dropped from the export script                 |
 | CI still fails after a clean local run      | Check you regenerated the plane CI names, and pushed the commit CI tested       |

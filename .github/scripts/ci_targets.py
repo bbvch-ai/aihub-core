@@ -23,6 +23,7 @@ TEST_SHARED_PATHS = (
     *PYTHON_SHARED_PATHS,
     "Makefile",
     ".env.dev",
+    "setup-env.sh",
     "infra/",
     ".github/actions/test_backend/",
     ".github/scripts/",
