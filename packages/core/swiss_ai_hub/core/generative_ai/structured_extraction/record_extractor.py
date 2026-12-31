@@ -13,6 +13,7 @@ from swiss_ai_hub.core.generative_ai.structured_extraction.document_extraction_r
 from swiss_ai_hub.core.generative_ai.structured_extraction.document_match import DocumentMatch
 from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record import RecordValue
 from swiss_ai_hub.core.generative_ai.structured_extraction.extraction_window_call import ExtractionWindowCall
+from swiss_ai_hub.core.generative_ai.structured_extraction.receipt_kind import ReceiptKind
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_merger import RecordMerger
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_provenance import RecordProvenance
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema import RecordSchema
@@ -190,6 +191,7 @@ class RecordExtractor:
             "fields": schema.fields,
             "field_names": ", ".join(schema.field_names),
             "record_kind": schema.record_kind or "",
+            "whole_receipt": ReceiptKind.matches(schema.record_kind),
             "instructions": instructions or "",
             "document_condition": document_condition or "",
             "title": document.summary.title,
