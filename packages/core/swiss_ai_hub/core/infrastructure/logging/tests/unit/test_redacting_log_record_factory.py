@@ -13,6 +13,13 @@ pytestmark = pytest.mark.unit
 _SECRET = "sk-Zx81-made-up_token-value-for-tests"
 
 
+class _AccessLogAtoms(dict):
+    """Like gunicorn's: a key it lacks reads as `-`."""
+
+    def __missing__(self, key: str) -> str:
+        return "-"
+
+
 @pytest.fixture
 def output() -> io.StringIO:
     return io.StringIO()
@@ -43,6 +50,9 @@ def logger(handler: logging.StreamHandler) -> Generator[logging.Logger]:
         ("failed: %s", (ValueError(f"bad {_SECRET}"),), "failed: bad ••••••••"),
         ("%d of %d done", (1, 2), "1 of 2 done"),
         ("100% of nothing", (), "100% of nothing"),
+        ("shape %s", ((1, "a"),), "shape (1, 'a')"),
+        ("%(status)s %(missing)s", (_AccessLogAtoms(status="200"),), "200 -"),
+        ("%(token)s %(missing)s", (_AccessLogAtoms(token="hunter2"),), "•••••••• -"),
     ],
 )
 def test_a_logged_credential_is_masked(
