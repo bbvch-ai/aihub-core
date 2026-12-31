@@ -52,7 +52,10 @@ class ModelGatewayErrorHandler:
     OVERLOADED_STATUSES: ClassVar[frozenset[int]] = frozenset({429, 529})
 
     # A spending limit an administrator set in LiteLLM also answers 429, but waiting does not lift it.
-    SPENDING_LIMIT: ClassVar[re.Pattern[str]] = re.compile(r"budget", re.IGNORECASE)
+    # Matched by LiteLLM's own phrases, because the message also names the model, and that name may contain "budget".
+    SPENDING_LIMIT: ClassVar[re.Pattern[str]] = re.compile(
+        r"budget (has been )?exceeded|exceeded ?budget|budget_exceeded", re.IGNORECASE
+    )
 
     # The provider reports a transcription that yielded nothing as a bare segment count, so its own
     # wording names no cause at all. Matched in two places: to rewrite the response, and to let a
