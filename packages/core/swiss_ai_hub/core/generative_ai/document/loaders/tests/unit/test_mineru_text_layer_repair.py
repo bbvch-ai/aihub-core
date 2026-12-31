@@ -39,6 +39,12 @@ def test_a_quantity_that_reads_like_the_description_going_on_is_a_value() -> Non
     )
 
 
+def test_a_number_ending_the_description_is_not_taken_for_an_amount_the_pdf_leaves_empty() -> None:
+    markdown = table(["Pos.", "Description", "Amount"], ["2", "Microsoft Licence 365 included in the package", ""])
+
+    assert repaired(markdown, "2   Microsoft   Licence   365", "included   in   the   package") == markdown
+
+
 def test_a_surplus_column_without_a_name_stays_empty() -> None:
     result = repaired(
         table([*HEADER, ""], ["15", "4711", HOSTING, "", "", "", "", "", ""]),

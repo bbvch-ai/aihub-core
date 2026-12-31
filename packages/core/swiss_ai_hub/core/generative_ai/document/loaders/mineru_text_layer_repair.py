@@ -80,11 +80,12 @@ class MineruTextLayerRepair:
         The row's text is followed as far as it goes, so a word of a widely spaced description is never taken for a
         value: then the values are too many or too few for the empty cells, and the row stays as it is. A quantity can
         read like the description going on ("Hosting", quantity 1, over "1 x 4.00 CHF"), so when exactly one value is
-        missing, a number at that point is the value.
+        missing, a number at that point is the value. Other values must follow it: a number that ends the line can as
+        well end the description ("Licence 365") of a position the PDF prints no amount for.
         """
         matched = MineruTextLayerRepair._matched_columns("".join(known), line)
         if (
-            len(line) - matched == expected - 1
+            0 < len(line) - matched == expected - 1
             and matched
             and MineruTextLayerRepair.NUMBER.fullmatch(line[matched - 1])
         ):
