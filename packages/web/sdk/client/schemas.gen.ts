@@ -33316,6 +33316,19 @@ export const ToolApprovalRequestEventSchema = {
         "The ways the user may approve the call when an approval can carry over to later calls; empty for a plain yes/no.",
       default: [],
     },
+    covers: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Covers",
+      description:
+        "The other tools the remembering choice also lets through, as a sentence in the run's locale for the client to show beside the choices; none when it covers no other tool.",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -56904,6 +56917,19 @@ export const ToolApprovalRequestEventWritableSchema = {
       description:
         "The ways the user may approve the call when an approval can carry over to later calls; empty for a plain yes/no.",
       default: [],
+    },
+    covers: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Covers",
+      description:
+        "The other tools the remembering choice also lets through, as a sentence in the run's locale for the client to show beside the choices; none when it covers no other tool.",
     },
   },
   additionalProperties: true,

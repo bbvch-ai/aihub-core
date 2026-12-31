@@ -22239,6 +22239,12 @@ export type ToolApprovalRequestEvent = {
    */
   choices?: Array<ToolApprovalChoice>;
   /**
+   * Covers
+   *
+   * The other tools the remembering choice also lets through, as a sentence in the run's locale for the client to show beside the choices; none when it covers no other tool.
+   */
+  covers?: string | null;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -37190,6 +37196,12 @@ export type ToolApprovalRequestEventWritable = {
    * The ways the user may approve the call when an approval can carry over to later calls; empty for a plain yes/no.
    */
   choices?: Array<ToolApprovalChoice>;
+  /**
+   * Covers
+   *
+   * The other tools the remembering choice also lets through, as a sentence in the run's locale for the client to show beside the choices; none when it covers no other tool.
+   */
+  covers?: string | null;
   [key: string]: unknown;
 };
 
