@@ -863,3 +863,53 @@ async def test_emptied_vat_rates_are_counted_on_the_current_span(monkeypatch: py
         call("extraction.document.path", "invoices/2025/acme.pdf"),
         call("extraction.vat_rate.emptied", 1),
     ]
+
+
+def _receipt_schema() -> RecordSchema:
+    return RecordSchema(
+        fields=[*_SCHEMA.fields, RecordField(name="currency", type="string", description="Currency code of the amount")]
+    )
+
+
+def _us_dollar_llm() -> Mock:
+    """A model that takes every `$` for a US dollar."""
+
+    def answer(records_model: type[BaseModel], _prompt: Any, **window_args: Any) -> BaseModel:
+        return records_model.model_validate(
+            {"records": [{**row, "currency": "USD"} for row in _rows(window_args["text"])]}
+        )
+
+    llm = Mock()
+    llm.astructured_predict = AsyncMock(side_effect=answer)
+    return llm
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("footer", "expected"), [("TVQ 9.975 % $3.54", "CAD"), ("Thank you", "$")])
+async def test_should_name_the_dollar_by_the_whole_document_when_it_is_read_in_windows(
+    footer: str, expected: str
+) -> None:
+    text = f"{_invoice(400)}\n\nTotal $40.82\n\n{footer}"
+
+    result = await RecordExtractor.extract(
+        _receipt_schema(), _document(text), _us_dollar_llm(), _llm_config(max_output_tokens=600), LocaleHandler("en")
+    )
+
+    assert result.window_count > 1
+    assert len(result.records) == 400
+    assert {record.values["currency"] for record in result.records} == {expected}
+
+
+@pytest.mark.asyncio
+async def test_should_record_changed_currencies_on_the_current_span(monkeypatch: pytest.MonkeyPatch) -> None:
+    span = MagicMock()
+    monkeypatch.setattr(record_extractor, "trace", SimpleNamespace(get_current_span=lambda: span))
+
+    await RecordExtractor.extract(
+        _receipt_schema(), _document(f"{_invoice(3)} $"), _us_dollar_llm(), _llm_config(), LocaleHandler("en")
+    )
+
+    assert span.set_attribute.call_args_list == [
+        call("extraction.document.path", "invoices/2025/acme.pdf"),
+        call("extraction.dollar_currency.changed", 3),
+    ]
