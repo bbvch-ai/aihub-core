@@ -25,6 +25,12 @@ tools:
   read_knowledge_document:
     label: Read Knowledge Document
     approval: Read the knowledge document {document_id}
+  copy_knowledge_documents:
+    label: Copy Knowledge Documents
+    approval: Copy knowledge documents into the code sandbox
+notice:
+  copied: "These knowledge documents were copied into My Files:"
+  copied_hint: "You find them in My Files, in this chat's folder under %{folder}. Copies are not backed up."
 document_types:
   invoice: 'Invoice'
   credit_note: 'Credit note'

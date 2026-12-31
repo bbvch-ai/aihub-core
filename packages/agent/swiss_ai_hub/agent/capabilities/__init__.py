@@ -23,6 +23,10 @@ if TYPE_CHECKING:
         KnowledgeDocumentCollection,
     )
     from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_config import KnowledgeDocumentConfig
+    from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_copy_tools import (
+        COPY_KNOWLEDGE_DOCUMENTS_TOOL,
+        KnowledgeDocumentCopyTools,
+    )
     from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
         KnowledgeDocumentRunScope,
     )
@@ -83,6 +87,7 @@ __all__ = [
     "AgentToolsConfig",
     "AgentToolChoice",
     "EXTRACT_RECORDS_TOOL",
+    "COPY_KNOWLEDGE_DOCUMENTS_TOOL",
     "LIST_KNOWLEDGE_DOCUMENTS_TOOL",
     "READ_ATTACHED_FILES_TOOL",
     "READ_KNOWLEDGE_DOCUMENT_TOOL",
@@ -107,6 +112,7 @@ __all__ = [
     "KnowledgeDocumentConfig",
     "KnowledgeDocumentRunScope",
     "KnowledgeDocumentScope",
+    "KnowledgeDocumentCopyTools",
     "KnowledgeDocumentTools",
     "KnowledgeFields",
     "KnowledgeToolConfig",
@@ -142,6 +148,9 @@ __all__ = [
 
 _ATTACHED_FILES_MODULE = "swiss_ai_hub.agent.capabilities.attached_files.attached_files"
 _KNOWLEDGE_MODULE = "swiss_ai_hub.agent.capabilities.knowledge.knowledge"
+_KNOWLEDGE_DOCUMENT_COPY_TOOLS_MODULE = (
+    "swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_copy_tools"
+)
 _KNOWLEDGE_DOCUMENT_TOOLS_MODULE = "swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_tools"
 _MEMORY_MODULE = "swiss_ai_hub.agent.capabilities.memory.memory"
 _RECORD_EXTRACTION_MODULE = "swiss_ai_hub.agent.capabilities.record_extraction.record_extraction"
@@ -156,6 +165,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "AgentToolsConfig": "swiss_ai_hub.agent.capabilities.agent_tools.agent_tools_config",
     "AgentToolChoice": "swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_choice",
     "EXTRACT_RECORDS_TOOL": _RECORD_EXTRACTION_MODULE,
+    "COPY_KNOWLEDGE_DOCUMENTS_TOOL": _KNOWLEDGE_DOCUMENT_COPY_TOOLS_MODULE,
     "LIST_KNOWLEDGE_DOCUMENTS_TOOL": _KNOWLEDGE_DOCUMENT_TOOLS_MODULE,
     "READ_ATTACHED_FILES_TOOL": _ATTACHED_FILES_MODULE,
     "READ_KNOWLEDGE_DOCUMENT_TOOL": _KNOWLEDGE_DOCUMENT_TOOLS_MODULE,
@@ -184,6 +194,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "KnowledgeDocumentConfig": "swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_config",
     "KnowledgeDocumentRunScope": "swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope",
     "KnowledgeDocumentScope": "swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_scope",
+    "KnowledgeDocumentCopyTools": _KNOWLEDGE_DOCUMENT_COPY_TOOLS_MODULE,
     "KnowledgeDocumentTools": _KNOWLEDGE_DOCUMENT_TOOLS_MODULE,
     "KnowledgeFields": "swiss_ai_hub.agent.capabilities.knowledge.knowledge_fields",
     "KnowledgeToolConfig": "swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_config",

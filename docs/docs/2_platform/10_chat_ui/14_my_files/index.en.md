@@ -20,7 +20,8 @@ The files live in your home in the code sandbox, the same place the
 ## How it is organised
 
 - **`conversations/`** holds a folder per agent chat, shown with the chat's title. Every file you attach in that chat
-  lands there, and so do files an agent made in it.
+  lands there, and so do files an agent made in it. Knowledge documents an agent copied to work on them with code are in
+  its `copies/` folder.
 - Everything else is yours to organise: create folders and move files into them.
 
 Files whose names start with a dot are hidden; they belong to the sandbox and its tools.
@@ -50,6 +51,7 @@ create files, it uses [Code Interpreter](../6_coding/).
 
 - **Your file space is set up with your chat account.** If My Files says it is not set up yet, open the chat once.
 - **Files are kept.** They are copied to the platform's storage every few minutes; a file you delete is kept there for a
-  week before it is gone.
+  week before it is gone. The `copies/` folder of a chat is the exception: its files are copies of documents stored
+  elsewhere, so they are not copied again. Save your own work outside it.
 - **One shared sandbox.** Each user's home is separate, but all users share one sandbox container; see
   [Coding](../6_coding/) for what that means.

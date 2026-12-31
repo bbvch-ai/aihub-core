@@ -26,6 +26,12 @@ tools:
   read_knowledge_document:
     label: Lire un document de connaissances
     approval: Lire le document de connaissances {document_id}
+  copy_knowledge_documents:
+    label: Copier des documents de connaissances
+    approval: Copier des documents de connaissances dans le bac à sable de code
+notice:
+  copied: "Ces documents de connaissances ont été copiés dans Mes fichiers :"
+  copied_hint: "Vous les trouvez dans Mes fichiers, dans le dossier de ce chat, sous %{folder}. Les copies ne sont pas sauvegardées."
 document_types:
   invoice: 'Facture'
   credit_note: 'Note de crédit'

@@ -190,7 +190,9 @@ class KnowledgeDocumentToolOutput:
         if not result.matches:
             return (
                 f"No document contains this. {scope.describe()} "
-                "Try fewer or other words, another spelling, or is_regex with alternatives such as 'Acme|ACME AG'."
+                "Try fewer or other words, another spelling, or is_regex with alternatives such as 'Acme|ACME AG'. "
+                "File names are not searched: look for a document by its name with list_knowledge_documents, "
+                "such as path_glob '**/*name*', before you say it is not there."
             )
         end = offset + len(result.matches)
         more = f"; more with offset={result.next_offset}" if result.next_offset is not None else ""

@@ -17,6 +17,9 @@ from swiss_ai_hub.agent.capabilities.knowledge.knowledge import Knowledge
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_fields import KnowledgeFields
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_fields import KnowledgeToolFields
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_config import KnowledgeDocumentConfig
+from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_copy_tools import (
+    KnowledgeDocumentCopyTools,
+)
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_tools import KnowledgeDocumentTools
 from swiss_ai_hub.agent.capabilities.memory.memory import Memory
 from swiss_ai_hub.agent.capabilities.memory.memory_fields import MemoryFields
@@ -56,6 +59,7 @@ class EveryToolAgent(Agent):
         SandboxTools,
         UserFilesTools,
         KnowledgeDocumentTools,
+        KnowledgeDocumentCopyTools,
         RecordSelectionTools,
         RecordExtraction,
     )

@@ -1,6 +1,6 @@
 ---
 title: Sicherung und Wiederherstellung
-source_sha: 491aa9f5e5fea1e2e100cc760353a413d1366d041b0306fe4f4407ee07c19b9b
+source_sha: db803f8595ef4d08c720c877fdf178b500d6f1b0e3142413c55161c0b312b307
 ---
 
 # Sicherung und Wiederherstellung
@@ -168,8 +168,10 @@ SeaweedFS selbst; siehe [Was NICHT gesichert wird](#was-von-der-plattform-nicht-
 Der Mirror kopiert von jedem Home höchstens `SANDBOX_MIRROR_MAX_HOME_MB` (`200` in `.env.prod`; 1 MB sind 1'048'576
 Bytes) und begrenzt so die Kopie jedes Homes im Bucket. Es zählt, was der Mirror kopieren würde: Caches (`.cache`,
 `.local`, `.npm`), die Ordner `.venv`, `node_modules` und `__pycache__`, Links und Dateien über 200 MiB bleiben aussen
-vor. Von einem grösseren Home kopiert der Mirror die neuesten Dateien, die unter die Grenze passen, überspringt jene,
-die nicht mehr passen würden, und protokolliert bei jedem Lauf
+vor. Ebenso der Ordner `copies/` jeder Unterhaltung, der Kopien von anderswo gespeicherten Dokumenten enthält, etwa von
+Wissensdokumenten; nach einer Wiederherstellung kopieren Agents sie erneut, wenn sie sie brauchen. Von einem grösseren
+Home kopiert der Mirror die neuesten Dateien, die unter die Grenze passen, überspringt jene, die nicht mehr passen
+würden, und protokolliert bei jedem Lauf
 `NOTICE: sandbox-mirror: capped user=<home> home_mb=<Grösse des Homes> cap_mb=<Grenze> copied_mb=<kopierte Grösse>`, mit
 Grössen in MB auf eine Dezimalstelle und dem Namen des Home-Ordners als `<home>`. Die übrigen Dateien des Homes bleiben
 in der Sandbox, aber nicht im Bucket: Kopien, die der Mirror früher angelegt hat, werden nach `.deleted/` verschoben und

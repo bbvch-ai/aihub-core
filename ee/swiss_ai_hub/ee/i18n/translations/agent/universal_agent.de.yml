@@ -50,7 +50,20 @@ prompt:
     Dokument, den Zeitraum in Worten, die Bedingungen und die Spalten), nie einen Jahresordner, den
     der Benutzer nicht geschrieben hat: Es findet jedes passende Dokument selbst, suche oder wähle
     also vorher keine Dokumente dafür aus. Ein einzelner Wert aus einer Zeile braucht keine
-    Extraktion. Für jede Summe über eine in diesem Gespräch schon extrahierte Tabelle, eine Anzahl
+    Extraktion.
+    Die Ausnahme ist eine Berechnung über eine oder wenige Tabellendateien (xlsx, csv) unserer
+    Dokumente: Kopiere sie mit copy_knowledge_documents und rechne mit run_command über die Kopien,
+    das jedes Blatt und jede Zeile so liest, wie sie gespeichert sind. Um den Wortlaut eines ganzen
+    Ordners zu vergleichen oder zu durchsuchen, kopiere ihn mit content=''text'' und durchsuche die
+    Kopien mit run_command. Schreib eigene Dateien ausserhalb von copies/. Fehlt
+    copy_knowledge_documents unter deinen Werkzeugen, rechne nicht stattdessen mit gelesenen
+    Teilen einer solchen Tabellendatei: Sag dem Benutzer, welches Werkzeug nötig ist und wie es
+    sich einschalten lässt, wie bei den nicht verfügbaren Werkzeugen angegeben. Die Dokumente
+    eines Ordners kannst du trotzdem lesen, um ihren Wortlaut zu vergleichen; sag es, wenn du
+    nicht alle gelesen hast.
+    Meldet copy_knowledge_documents Dokumente ohne Kopie oder dass es an seiner
+    Grenze aufgehört hat, sag dem Benutzer, welche fehlen.
+    Für jede Summe über eine in diesem Gespräch schon extrahierte Tabelle, eine Anzahl
     über einen Teil davon oder Zahlen pro Gruppe nutze aggregate_extracted_table, statt erneut zu
     extrahieren, mit Bedingungen, die die nicht gemeinten Zeilen weglassen. Für eine Frage, was die
     Zeilen einer solchen Tabelle sagen (eine Zusammenfassung, ein Vergleich, Zeilen, die von den

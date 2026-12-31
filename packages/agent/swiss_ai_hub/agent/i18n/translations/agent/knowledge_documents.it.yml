@@ -25,6 +25,12 @@ tools:
   read_knowledge_document:
     label: Leggi documento di conoscenza
     approval: Leggere il documento di conoscenza {document_id}
+  copy_knowledge_documents:
+    label: Copia documenti di conoscenza
+    approval: Copiare documenti di conoscenza nella sandbox del codice
+notice:
+  copied: "Questi documenti di conoscenza sono stati copiati in I miei file:"
+  copied_hint: "Li trovi in I miei file, nella cartella di questa chat, in %{folder}. Le copie non vengono salvate nel backup."
 document_types:
   invoice: 'Fattura'
   credit_note: 'Nota di credito'

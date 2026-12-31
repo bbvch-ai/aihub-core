@@ -1,6 +1,6 @@
 ---
 title: My Files
-source_sha: 59248e30105d7673cc011dcb3a5f1e073c905402052198f4823491ff4af4dbbb
+source_sha: 8ac94f7d369b6bc6722557af188044a17e6ce81cbcc1882cf4c317bfbb467b00
 ---
 
 # My Files
@@ -22,7 +22,8 @@ sonst sieht sie.
 ## Wie es organisiert ist
 
 - **`conversations/`** enthält einen Ordner pro Agent-Chat, angezeigt mit dem Titel des Chats. Jede Datei, die Sie in
-  diesem Chat anhängen, landet dort, ebenso Dateien, die ein Agent darin erstellt hat.
+  diesem Chat anhängen, landet dort, ebenso Dateien, die ein Agent darin erstellt hat. Wissensdokumente, die ein Agent
+  kopiert hat, um mit Code daran zu arbeiten, liegen in seinem Ordner `copies/`.
 - Alles andere organisieren Sie selbst: Erstellen Sie Ordner und verschieben Sie Dateien hinein.
 
 Dateien, deren Name mit einem Punkt beginnt, sind ausgeblendet; sie gehören zur Sandbox und ihren Tools.
@@ -53,6 +54,8 @@ verändert oder löscht sie nie; zum Erstellen von Dateien nutzt er den [Code In
 - **Ihr Dateibereich wird zusammen mit Ihrem Chat-Konto eingerichtet.** Wenn My Files meldet, dass er noch nicht
   eingerichtet ist, öffnen Sie einmal den Chat.
 - **Dateien bleiben erhalten.** Sie werden alle paar Minuten in den Speicher der Plattform kopiert; eine Datei, die Sie
-  löschen, wird dort noch eine Woche aufbewahrt, bevor sie endgültig verschwindet.
+  löschen, wird dort noch eine Woche aufbewahrt, bevor sie endgültig verschwindet. Die Ausnahme ist der Ordner `copies/`
+  eines Chats: Seine Dateien sind Kopien von Dokumenten, die anderswo gespeichert sind, und werden deshalb nicht noch
+  einmal kopiert. Speichern Sie Ihre eigene Arbeit ausserhalb davon.
 - **Eine gemeinsame Sandbox.** Das Home jedes Benutzers ist getrennt, aber alle Benutzer teilen sich einen
   Sandbox-Container; siehe [Programmierung / Softwareentwicklung](../6_coding/), was das bedeutet.

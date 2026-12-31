@@ -167,8 +167,8 @@ Route OpenWebUI's code-execution path to a new **`open-terminal`** service:
 > read it with shell commands until that other user's first request, and homes restored from `sandbox-files` stayed
 > owned by `root`. Our image now starts through `provision_existing_homes.sh`, which creates the account of every home
 > on the volume before the server starts, keeping the uid the home is owned by where that uid is free, owns each home by
-> its account and sets it to `2770`. The server is then started through `sudo -u`, because only a new login picks up
-> the groups it reads the homes through.
+> its account and sets it to `2770`. The server is then started through `sudo -u`, because only a new login picks up the
+> groups it reads the homes through.
 
 > **Amendment 2026-12-15 — each home is mirrored up to a size cap.** The mirror copies at most
 > `SANDBOX_MIRROR_MAX_HOME_MB` of each home (#2040), newest files first, which bounds each home's copy in
@@ -176,3 +176,12 @@ Route OpenWebUI's code-execution path to a new **`open-terminal`** service:
 > `.deleted/` is outside the cap: it keeps a week of deleted and overwritten versions and so grows with how often files
 > change (retention is #1533). To pick the files, each home is synced on its own, and homes that were removed are moved
 > to `.deleted/` by a separate pass. Empty or 0 copies every home in full.
+
+> **Amendment 2026-12-29 — agents copy knowledge documents into the sandbox.** An agent can copy knowledge documents, as
+> the stored original or as their parsed text, into `~/conversations/<thread>/copies/`, so code can work on a workbook
+> as it was uploaded. The agent fetches the files itself, within the collections the asking user may read, and writes
+> them through the sandbox's API, so the sandbox still holds no storage credentials and reaches no other network.
+> Mounting the knowledge databases was not chosen, as the sandbox would then need storage access that is checked per
+> user. The mirror leaves `copies/` out, because the files are stored elsewhere already; the record of what was copied
+> lies in the same folder, so a restored home never claims files that are gone. A copy stays in the user's home after
+> they lose access to the document.

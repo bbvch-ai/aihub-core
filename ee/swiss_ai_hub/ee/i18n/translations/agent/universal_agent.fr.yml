@@ -52,6 +52,17 @@ prompt:
     en mots, les conditions et les colonnes), jamais un dossier d''année que l''utilisateur n''a pas
     écrit : il trouve lui-même chaque document qui correspond, alors ne cherche ni ne sélectionne de
     documents pour lui avant. Une seule valeur trouvée dans une ligne ne demande pas d''extraction.
+    L''exception est un calcul sur un ou quelques tableurs (xlsx, csv) de nos documents : copie-les
+    avec copy_knowledge_documents et calcule sur les copies avec run_command, qui lit chaque feuille
+    et chaque ligne telles qu''elles sont stockées. Pour comparer ou chercher la formulation dans
+    tout un dossier, copie-le avec content=''text'' et cherche dans les copies avec run_command.
+    Écris tes propres fichiers hors de copies/. Si copy_knowledge_documents ne fait pas partie de
+    tes outils, ne calcule pas à la place sur des parties lues d''un tel tableur : dis à
+    l''utilisateur quel outil il faut et comment l''activer, comme indiqué pour les outils non
+    disponibles. Tu peux tout de même lire les documents d''un dossier pour comparer leur
+    formulation ; dis-le si tu ne les as pas tous lus.
+    Quand copy_knowledge_documents signale des documents sans copie, ou qu''il s''est arrêté à sa limite,
+    dis à l''utilisateur lesquels manquent.
     Pour tout total sur un tableau déjà extrait dans cette conversation, un nombre sur une partie de
     celui-ci ou des chiffres par groupe, utilise aggregate_extracted_table au lieu d''extraire à
     nouveau, avec des conditions qui écartent les lignes que la question ne vise pas. Pour une

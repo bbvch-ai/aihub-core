@@ -87,6 +87,7 @@ def test_the_blueprint_offers_knowledge_files_memory_web_pages_web_search_the_sa
         "search_knowledge_content",
         "read_knowledge_document",
         "rank_knowledge_documents",
+        "copy_knowledge_documents",
         "select_knowledge_documents",
         "aggregate_extracted_table",
         "read_extracted_table_rows",
@@ -330,6 +331,7 @@ DOCUMENT_TOOLS = {
     "search_knowledge_content",
     "read_knowledge_document",
     "select_knowledge_documents",
+    "copy_knowledge_documents",
 }
 
 
@@ -395,6 +397,16 @@ async def test_with_the_document_tools_on_a_period_is_passed_as_days_and_never_a
     if locale == "en":
         assert "(a supplier, a number, a folder)" in section
         assert "never a year folder the user did not write" in section
+
+
+@pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+def test_a_calculation_over_a_spreadsheet_is_sent_to_the_sandbox_and_not_to_the_extraction(locale: str):
+    """Told only that totals need the extraction, the model never worked on the stored workbook itself."""
+    section = EnterpriseLocaleHandler(locale)("agent.universal_agent.prompt.document_search")
+
+    assert "copy_knowledge_documents" in section
+    assert "content='text'" in section
+    assert section.index("extract_records") < section.index("copy_knowledge_documents")
 
 
 @pytest.mark.asyncio

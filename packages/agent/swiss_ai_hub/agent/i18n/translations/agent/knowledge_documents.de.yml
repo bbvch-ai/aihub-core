@@ -25,6 +25,12 @@ tools:
   read_knowledge_document:
     label: Wissensdokument lesen
     approval: Das Wissensdokument {document_id} lesen
+  copy_knowledge_documents:
+    label: Wissensdokumente kopieren
+    approval: Wissensdokumente in die Code-Sandbox kopieren
+notice:
+  copied: "Diese Wissensdokumente wurden nach Meine Dateien kopiert:"
+  copied_hint: "Sie finden sie unter Meine Dateien im Ordner dieses Chats unter %{folder}. Kopien werden nicht gesichert."
 document_types:
   invoice: 'Rechnung'
   credit_note: 'Gutschrift'

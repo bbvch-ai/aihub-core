@@ -53,5 +53,8 @@ class KnowledgeCollectionResolver:
             raise KnowledgeCollectionNotFoundError(collection, "is being deleted")
         MongoConnectionRegistry.ensure_alias(bucket.db_name)
         return ResolvedKnowledgeCollection(
-            collection=collection, db_name=bucket.db_name, folder_name=namespace.folder_name
+            collection=collection,
+            db_name=bucket.db_name,
+            folder_name=namespace.folder_name,
+            source_pipeline=bucket.source,
         )

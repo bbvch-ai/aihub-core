@@ -16,6 +16,9 @@ class ResolvedKnowledgeCollection(BaseModel):
     collection: Annotated[BucketNamespacePair, Field(description="The collection as the caller named it")]
     db_name: Annotated[str, Field(description="Mongo database holding the knowledge database's document store")]
     folder_name: Annotated[str, Field(description="Top-level data lake folder the collection's files live under")]
+    source_pipeline: Annotated[
+        str | None, Field(description="Source pipeline that fills the knowledge database; None for manual uploads")
+    ] = None
 
     @property
     def source_prefix(self) -> str:
@@ -23,6 +26,10 @@ class ResolvedKnowledgeCollection(BaseModel):
 
     def source_for(self, path: str) -> str:
         return f"{self.source_prefix}{path}"
+
+    def key_for(self, path: str) -> str:
+        """The object key of a file in the collection's bucket."""
+        return f"{self.folder_name}/{path}"
 
     def relative_path(self, source: str) -> str:
         return source.removeprefix(self.source_prefix)

@@ -77,11 +77,13 @@ read_settings() {
 }
 
 # The same files the single sync of /home copied before the cap: an unanchored pattern matches at every depth of a
-# home, its top level included, which "**/node_modules/**" would not.
+# home, its top level included, which "**/node_modules/**" would not. The anchored one leaves out the copies agents make
+# of files stored elsewhere, such as knowledge documents, but not a folder of that name a user made anywhere else.
 filtered() {
   rclone "$@" --skip-links --max-size "$max_file_size" \
     --exclude ".cache/**" --exclude ".local/**" --exclude ".npm/**" \
-    --exclude ".venv/**" --exclude "node_modules/**" --exclude "__pycache__/**"
+    --exclude ".venv/**" --exclude "node_modules/**" --exclude "__pycache__/**" \
+    --exclude "/conversations/*/copies/**"
 }
 
 sync_home() {

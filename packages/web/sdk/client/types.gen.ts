@@ -15943,6 +15943,7 @@ export const NoticeKind = {
   ANONYMISED: "anonymised",
   ANSWER_CUT_SHORT: "answer_cut_short",
   FIELDS_NOT_READ: "fields_not_read",
+  KNOWLEDGE_COPIED: "knowledge_copied",
   NO_ACCESSIBLE_KNOWLEDGE: "no_accessible_knowledge",
   PARTLY_READ_DOCUMENTS: "partly_read_documents",
   QUERY_READING: "query_reading",

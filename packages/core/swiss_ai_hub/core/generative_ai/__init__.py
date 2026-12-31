@@ -116,6 +116,12 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_not_found_error import (
         KnowledgeDocumentNotFoundError,
     )
+    from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_original import (
+        KnowledgeDocumentOriginal,
+    )
+    from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_originals import (
+        KnowledgeDocumentOriginals,
+    )
     from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_pending_error import (
         KnowledgeDocumentPendingError,
     )
@@ -234,6 +240,8 @@ __all__ = [
     "KnowledgeDocument",
     "KnowledgeDocumentListing",
     "KnowledgeDocumentNotFoundError",
+    "KnowledgeDocumentOriginal",
+    "KnowledgeDocumentOriginals",
     "KnowledgeDocumentPendingError",
     "KnowledgeDocumentReader",
     "KnowledgeDocumentCriteria",
@@ -414,6 +422,8 @@ _LAZY_IMPORTS = {
     "KnowledgeDocument": "swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document",
     "KnowledgeDocumentListing": "swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_listing",
     "KnowledgeDocumentNotFoundError": "swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_not_found_error",
+    "KnowledgeDocumentOriginal": "swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_original",
+    "KnowledgeDocumentOriginals": "swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_originals",
     "KnowledgeDocumentPendingError": "swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_pending_error",
     "KnowledgeDocumentReader": "swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_reader",
     "KnowledgeDocumentCriteria": "swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_criteria",

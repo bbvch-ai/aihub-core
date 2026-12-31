@@ -1,3 +1,6 @@
+import re
+import uuid
+from collections.abc import AsyncIterator
 from http import HTTPStatus
 from typing import Annotated, Any
 
@@ -5,6 +8,10 @@ import httpx
 
 from swiss_ai_hub.core.infrastructure.open_terminal.open_terminal_error import OpenTerminalError
 from swiss_ai_hub.core.infrastructure.open_terminal.open_terminal_settings import OpenTerminalSettings
+from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_disk_space import SandboxDiskSpace
+
+_DISK_SPACE_COMMAND = "/usr/bin/df --block-size=1 --output=size,avail ~"
+_DISK_SPACE_WAIT_SECONDS = 10
 
 
 class OpenTerminalClient:
@@ -20,6 +27,7 @@ class OpenTerminalClient:
         settings: OpenTerminalSettings | None = None,
     ) -> None:
         self._settings = settings or OpenTerminalSettings()
+        self.openwebui_user_id = openwebui_user_id
         self._headers = {
             "Authorization": f"Bearer {self._settings.API_KEY.get_secret_value()}",
             "X-User-Id": openwebui_user_id,
@@ -45,6 +53,16 @@ class OpenTerminalClient:
 
     async def list_processes(self) -> list[dict[str, Any]]:
         return await self._json("GET", "/execute")
+
+    async def disk_space(self) -> SandboxDiskSpace:
+        """Asked with a command, since the sandbox has no endpoint for it. It keeps a command's output on the same
+        volume before answering, so a full one answers without any."""
+        result = await self.execute(_DISK_SPACE_COMMAND, wait=_DISK_SPACE_WAIT_SECONDS)
+        output = "".join(entry["data"] for entry in result["output"])
+        figures = re.search(r"^\s*(\d+)\s+(\d+)\s*$", output, re.MULTILINE)
+        if figures is None:
+            raise OpenTerminalError("The code sandbox did not say how much space is free, as happens when it is full.")
+        return SandboxDiskSpace(total=int(figures[1]), free=int(figures[2]))
 
     async def list_files(self, directory: str) -> dict[str, Any]:
         return await self._json("GET", "/files/list", params={"directory": directory})
@@ -85,8 +103,26 @@ class OpenTerminalClient:
         return await self._json("GET", "/files/glob", params=params)
 
     async def upload(self, directory: str, filename: str, content: bytes) -> dict[str, Any]:
-        files = {"file": (filename, content)}
-        return await self._json("POST", "/files/upload", params={"directory": directory}, files=files)
+        """Saves a file under this name. The form is written here because httpx sends a quote in a name as `%22`, which
+        the sandbox does not undo, so the file would get another name. Control characters cannot be sent and are saved
+        that way: refusing them would keep every other file of the conversation out as well."""
+        boundary = uuid.uuid4().hex
+        sendable = "".join(f"%{ord(character):02X}" if character < " " else character for character in filename)
+        quoted = sendable.replace("\\", "\\\\").replace('"', '\\"')
+        head = f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{quoted}"\r\n\r\n'.encode()
+        tail = f"\r\n--{boundary}--\r\n".encode()
+
+        async def form() -> AsyncIterator[bytes]:
+            for part in (head, content, tail):
+                yield part
+
+        headers = {
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "Content-Length": str(len(head) + len(content) + len(tail)),
+        }
+        return await self._json(
+            "POST", "/files/upload", params={"directory": directory}, content=form(), headers=headers
+        )
 
     async def mkdir(self, path: str) -> dict[str, Any]:
         return await self._json("POST", "/files/mkdir", json={"path": path})

@@ -484,3 +484,23 @@ def test_one_failing_home_does_not_stop_the_others(workspace: Path, script: Path
     assert "alice/a.txt" in run.files
     assert set(_live(run.files, "bob")) == {"bob/#n1", "bob/n3 |x", "bob/ n4", "bob/new\nline"}
     assert "ERROR: sandbox-mirror: run finished homes=3 capped=1 failed=1" in run.logs
+
+
+@pytest.mark.parametrize("cap", ["", "1"])
+def test_copies_agents_made_of_stored_files_are_not_mirrored(workspace: Path, script: Path, cap: str) -> None:
+    """Nor do they count towards the cap, or a few large knowledge documents would push out the user's own files."""
+    home = workspace / "homes/alice"
+    _write(home / "conversations/t1/report.xlsx")
+    _write(home / "conversations/t1/copies/.copies.json")
+    _write(home / "conversations/t1/copies/knowledge/finance/reports/sales.xlsx", 2 * MIB)
+    _write(home / "copies/mine.txt")
+    _write(home / "conversations/t1/out/copies/mine.txt")
+
+    run = run_mirror(workspace / "homes", workspace / "dest", script, cap)
+
+    assert set(run.files) == {
+        "alice/conversations/t1/report.xlsx",
+        "alice/copies/mine.txt",
+        "alice/conversations/t1/out/copies/mine.txt",
+    }
+    assert "capped user=" not in run.logs

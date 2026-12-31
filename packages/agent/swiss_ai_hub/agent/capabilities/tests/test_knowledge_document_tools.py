@@ -350,6 +350,7 @@ async def test_a_search_without_matches_suggests_other_queries():
         text = await _tools().search_knowledge_content(query="Umbrella Corp")
 
     assert text.startswith("No document contains this.")
+    assert "File names are not searched" in text
 
 
 def test_ranking_by_meaning_comes_with_the_document_tools_and_no_setting():

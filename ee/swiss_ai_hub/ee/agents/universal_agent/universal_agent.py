@@ -10,6 +10,7 @@ from swiss_ai_hub.agent.capabilities import (
     ExtractionHistory,
     HereAndNow,
     Knowledge,
+    KnowledgeDocumentCopyTools,
     KnowledgeDocumentTools,
     Memory,
     RecordExtraction,
@@ -36,7 +37,7 @@ class UniversalAgent(Agent):
     attached files, recall memory, read the web pages the user links, search the web (with Web Search on), work on
     whole knowledge documents and extract tables from them (when the profile switches the document tools on), ask
     the other agents the user may use (when the profile lets it) or, with Code Interpreter on, work in the user's
-    code sandbox, and keeps going until it can answer.
+    code sandbox, on copies of knowledge documents too, and keeps going until it can answer.
 
     Three steps of its own: hand the instructed history to the conversation, let the model work through its tools,
     and complete with the reply. Nothing is loaded into the prompt up front; every tool call shows in the chat as the
@@ -59,6 +60,7 @@ class UniversalAgent(Agent):
         SandboxTools,
         UserFilesTools,
         KnowledgeDocumentTools,
+        KnowledgeDocumentCopyTools,
         RecordSelectionTools,
         RecordExtraction,
         ExtractedTableTools,

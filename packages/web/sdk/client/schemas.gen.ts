@@ -23960,6 +23960,7 @@ export const NoticeKindSchema = {
     "anonymised",
     "answer_cut_short",
     "fields_not_read",
+    "knowledge_copied",
     "no_accessible_knowledge",
     "partly_read_documents",
     "query_reading",
