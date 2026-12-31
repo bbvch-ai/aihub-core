@@ -22,6 +22,11 @@ as several rows, and a sum over the table counted it more than once.
   one.
 - Both prompts are told it. For a whole document they ask for one record holding the value of the whole; for a part, for
   every single part. Without it, the prompts are the same as before.
+- A question about one product or service ("what did hosting cost on the 2025 invoices") is about its line items: a row
+  is the line item, never the invoice, whose total would look like a plausible but wrong answer. Lines that only work
+  out an item's price belong to that item.
+- Where instructions decide which rows to keep, the model may also mark a row "no", and code drops it. Some models copy
+  a whole table instead of leaving rows out, and without that mark they could only call the others "unsure".
 - The answer names it under the request as understood, so a wrong reading is visible.
 
 Alternatives considered:

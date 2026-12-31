@@ -131,6 +131,23 @@ async def test_parts_the_user_asks_for_give_one_row_each(model: str, message: st
     assert all(re.search(PART, kind) for kind in kinds), kinds
 
 
+@pytest.mark.parametrize(
+    ("message", "locale"),
+    [
+        ("How much did Managed Backup cost on all Hooli invoices of 2025?", "en"),
+        ("Was hat Managed Backup auf den Rechnungen von Hooli 2025 gekostet?", "de"),
+        ("Betrag für Object Storage pro Rechnung von Hooli im Jahr 2025", "de"),
+        ("Combien a coûté Managed Backup sur les factures de Hooli en 2025 ?", "fr"),
+        ("Quanto è costato Managed Backup sulle fatture di Hooli nel 2025?", "it"),
+    ],
+)
+async def test_the_cost_of_one_product_is_that_of_its_lines(model: str, message: str, locale: str) -> None:
+    readings = await _read(model, message, locale=locale)
+
+    assert all(re.search(PART, kind) for kind in _kinds(readings)), _kinds(readings)
+    assert all(re.search("backup|storage", (reading.instructions or "").casefold()) for reading in readings)
+
+
 async def test_a_follow_up_for_the_parts_changes_what_a_row_stands_for(model: str) -> None:
     kinds = _kinds(
         await _read(
