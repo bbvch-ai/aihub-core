@@ -39,6 +39,7 @@ from swiss_ai_hub.agent.capabilities.conversation.structured_answer import Struc
 from swiss_ai_hub.agent.capabilities.requested_features import RequestedFeatures
 from swiss_ai_hub.agent.capabilities.requested_response_schema import RequestedResponseSchema
 from swiss_ai_hub.agent.capabilities.tool_loop.earlier_tool_turns import EarlierToolTurns
+from swiss_ai_hub.agent.capabilities.tool_loop.empty_answer_error import EmptyAnswerError
 from swiss_ai_hub.agent.capabilities.tool_loop.pending_tool_approvals import PendingToolApprovals
 from swiss_ai_hub.agent.capabilities.tool_loop.request_changes import RequestChanges
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approvals import ToolApprovals
@@ -221,13 +222,13 @@ class ToolLoop(Capability):
             tool for tool in state.tools if not await run_context.get(DECLINED_KEY.format(tool=tool.name), False)
         ]
         tools = [tool.to_openai() for tool in available] if available and not exhausted else None
-        history = ToolLoop._tool_turns_as_text(state.messages) if tools is None else state.messages
+        gathers = state.mode == ToolLoopMode.GATHER
+        seen, unseen = (state.messages, "") if gathers else ToolLoop._without_unseen_text(state.messages)
+        history = ToolLoop._tool_turns_as_text(seen) if tools is None else seen
         messages = [message.to_llama_index() for message in history]
-        if tools is None:
-            # A user turn: chat templates such as Qwen's reject any system message after the first. Without it, a
-            # model told by its instructions to use tools calls one anyway, and the gateway strips the call to nothing.
-            note = "limit_reached" if exhausted else "no_tools"
-            messages.append(ChatMessage(role=MessageRole.USER, content=t(f"agent.tool_loop.prompt.{note}")))
+        if notes := ToolLoop._notes(tools is not None, exhausted, unseen, t):
+            # A user turn: chat templates such as Qwen's reject any system message after the first.
+            messages.append(ChatMessage(role=MessageRole.USER, content="\n\n".join(notes)))
         requested = (
             await RequestedResponseSchema.of(run_context, type(agent)) if state.mode == ToolLoopMode.ANSWER else None
         )
@@ -248,7 +249,11 @@ class ToolLoop(Capability):
             await ToolLoop._keep_answer_prompt(run_context, turn, tools, state.messages, requested)
             earlier = await ToolLoop._earlier_turns(state.loop, run_context, thread_context)
             await earlier.keep(state.question, state.messages)
-            return await ToolLoop._finish(state, turn, exhausted, displayer, t)
+            # The notes are ours: kept as a user turn, the follow-up questions would be asked about them. The text
+            # beside the calls stays, since an empty answer is asked for again from this prompt.
+            asked = ToolLoop._tool_turns_as_text(state.messages) if tools is None else state.messages
+            answer = turn.model_copy(update={"input_messages": asked})
+            return await ToolLoop._finish(state, answer, exhausted, displayer, t)
 
         remaining = loop.tool_loop.max_tool_calls - state.tool_calls_made
         assistant = assistant.model_copy(update={"tool_calls": assistant.tool_calls[:remaining]})
@@ -682,6 +687,62 @@ class ToolLoop(Capability):
         )
 
     @staticmethod
+    def _notes(offers_tools: bool, exhausted: bool, unseen: str, t: LocaleHandler) -> list[str]:
+        """What the model has to know for this turn only, so it never joins the loop's conversation. Without the first,
+        a model told by its instructions to use tools calls one anyway, and the gateway strips the call to nothing."""
+        notes: list[str] = []
+        if not offers_tools:
+            note = "limit_reached" if exhausted else "no_tools"
+            notes.append(t(f"agent.tool_loop.prompt.{note}"))
+        if unseen:
+            notes.append(t("agent.tool_loop.prompt.unseen_text", text=unseen))
+        return notes
+
+    @staticmethod
+    def _without_unseen_text(messages: list[Message]) -> tuple[list[Message], str]:
+        """The messages without what the model wrote beside its tool calls since the user's question, and that text.
+
+        Clients fold such text into a thought, and the run's answer does not hold it. A model that finds its answer in
+        its own turn takes it as said, even when told otherwise, and ends with a closing line or with nothing at all.
+        """
+        question = max((index for index, message in enumerate(messages) if message.role == "user"), default=-1)
+        kept = list(messages[: question + 1])
+        unseen: list[str] = []
+        for message in messages[question + 1 :]:
+            beside_a_call = message.tool_calls and message.content.strip()
+            unseen.extend([message.content.strip()] if beside_a_call else [])
+            kept.append(message.model_copy(update={"contents": []}) if beside_a_call else message)
+        return kept, "\n\n".join(unseen)
+
+    @staticmethod
+    async def written_answer(
+        blueprint: type[Agent],
+        finished: ToolLoopFinishedEvent,
+        run_context: RunContext,
+        conversation: ConversationFields,
+        displayer: EventDisplayer,
+        t: LocaleHandler,
+        user: UserIdentity | None = None,
+    ) -> LLMEvent:
+        """The loop's answer, asked for once more when it has no text.
+
+        Kimi K2.6 now and then ends its turn with nothing right after attaching its result files, and the user got
+        the files without a word about them. JSON has its own correction (`StructuredAnswer`). An answer
+        that reached the output limit without text spent it on thinking, which is off the second time. The answer goes
+        on with the prompt it was first asked with, since the second one words the reminder as the user's."""
+        answer = finished.answer
+        if ToolLoop._has_text(answer) or await RequestedResponseSchema.of(run_context, blueprint):
+            return answer
+        answer = await ToolLoop.ask_again(answer, conversation, displayer, t, user)
+        if not ToolLoop._has_text(answer):
+            raise EmptyAnswerError(f"{answer.chat_model_name} stopped ({answer.finish_reason}) twice without text.")
+        return answer.model_copy(update={"input_messages": finished.answer.input_messages})
+
+    @staticmethod
+    def _has_text(answer: LLMEvent) -> bool:
+        return bool(answer.output_messages and (answer.output_messages[-1].content or "").strip())
+
+    @staticmethod
     async def ask_again(
         answer: LLMEvent,
         conversation: ConversationFields,
@@ -695,8 +756,10 @@ class ToolLoop(Capability):
         Thinking is off, since Kimi K2.6 now and then leaves its whole answer in the thinking, and with the reminder
         alone it did so even more often."""
         logger.warning("%s answered without text and is asked once more.", answer.chat_model_name)
-        history = ToolLoop._tool_turns_as_text(answer.input_messages)
-        reminder = Message.from_string(role="user", content=t("agent.tool_loop.prompt.empty_answer"))
+        seen, unseen = ToolLoop._without_unseen_text(answer.input_messages or [])
+        history = ToolLoop._tool_turns_as_text(seen)
+        notes = [*ToolLoop._notes(True, False, unseen, t), t("agent.tool_loop.prompt.empty_answer")]
+        reminder = Message.from_string(role="user", content="\n\n".join(notes))
         messages = [message.to_llama_index() for message in [*history, reminder]]
         async with conversation.llm.cost_reporting_llm(displayer, user=user) as llm:
             ReasoningFreeChat.switch_off(llm)

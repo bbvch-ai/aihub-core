@@ -169,7 +169,7 @@ const errorMessage = ref<string | null>(null)
 
 const draft = computed(() => new AccessRulesImportDraft(records.value, picks.value))
 const sourceName = computed(() => sourceTenantName.value ?? fileName.value)
-const hasDifferences = computed(() => records.value.some(record => record.status === 'new' || record.status === 'differs'))
+const hasDifferences = computed(() => records.value.some(AccessRulesImportDraft.differs))
 const fileIsEmpty = computed(() => records.value.length > 0 && records.value.every(record => record.status === 'not_in_file'))
 const needsAnotherFile = computed(() => !isPreviewing.value && (fileIsEmpty.value || !records.value.length))
 

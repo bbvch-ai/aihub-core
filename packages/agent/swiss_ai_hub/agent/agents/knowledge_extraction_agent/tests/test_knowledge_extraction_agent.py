@@ -4,6 +4,7 @@ to a sample extracts the whole selection, and it answers with the table; whateve
 ends in a clear answer."""
 
 import json
+import re
 from datetime import UTC, date, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -1878,6 +1879,30 @@ class TestRequestReading:
         prompt = AgentLocaleHandler(locale)("agent.record_extraction.prompt.read_request")
 
         assert example in prompt
+
+    @pytest.mark.parametrize("locale", LOCALES)
+    def test_a_word_from_file_names_is_matched_anywhere_in_them(self, locale: str):
+        """Asked for "the Overview xlsx files", it looked for names that start with Overview, and none did."""
+        prompt = AgentLocaleHandler(locale)("agent.record_extraction.prompt.read_request")
+
+        assert "**/*Overview*.xlsx" in next(line for line in prompt.splitlines() if line.startswith("- locations"))
+
+    @pytest.mark.parametrize(
+        ("locale", "amount", "nothing_added"),
+        [
+            ("en", "before or after discount", "add no meaning the message does not give"),
+            ("de", "vor oder nach Rabatt", "ergänze keine Bedeutung, die die Nachricht nicht nennt"),
+            ("fr", "avant ou après remise", "n'ajoute aucun sens que le message ne donne pas"),
+            ("it", "prima o dopo lo sconto", "non aggiungere un significato che il messaggio non dà"),
+        ],
+    )
+    def test_a_column_keeps_what_the_message_says_about_its_meaning(self, locale: str, amount: str, nothing_added: str):
+        """The columns are all the schema is made from, so a definition left out here never reaches a document."""
+        prompt = AgentLocaleHandler(locale)("agent.record_extraction.prompt.read_request")
+        fields = next(line for line in prompt.splitlines() if re.match(r"- fields ?:", line))
+
+        assert amount in fields
+        assert nothing_added in fields
 
     @pytest.mark.parametrize("locale", LOCALES)
     def test_a_period_is_read_into_period_start_and_period_end(self, locale: str):

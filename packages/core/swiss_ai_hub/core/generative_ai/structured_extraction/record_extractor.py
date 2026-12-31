@@ -103,6 +103,7 @@ class RecordExtractor:
             limiter or asyncio.Semaphore(1),
             llm_config.token_counter,
             vat_rate_check,
+            schema.printed_only_names,
         )
         if document_condition and positions:
             result = await RecordExtractor._judged_first(

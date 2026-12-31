@@ -81,6 +81,12 @@ tenant_admin:
     review_subtitle: 'Choose which differences to apply to {tenant}.'
     search: 'Search roles'
     no_role_found: 'No role with this name'
+    no_changed_role_found: 'No changed role with this name'
+    no_changes: 'No changes'
+    views:
+      label: 'Rules to show'
+      changes: 'Changes only'
+      all: 'All'
     tenant_rules: 'Tenant rules'
     role: 'Role'
     new: 'New'
@@ -111,16 +117,17 @@ tenant_admin:
       action: 'Import action'
     presence:
       present: 'Present'
-      missing: 'Missing'
+      missing: 'Not present'
       not_in_file: 'Not in file'
     actions:
       add: 'Add'
+      add_all: 'Add all'
       remove: 'Remove'
       skip: 'Skip'
+      skip_all: 'Skip all'
     hints:
       tenant_rules: 'Roles can''t give more access than these rules allow.'
       tenant_not_in_file: 'The file has no tenant rules, so these won''t change.'
-      role_same: 'Role is identical across both tenants.'
       role_not_in_file: 'Only {tenant} has this role, so the import won''t change it.'
   title: System Administration
   exit: Exit

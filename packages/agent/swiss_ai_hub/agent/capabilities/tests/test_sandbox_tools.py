@@ -87,6 +87,20 @@ def _client(present: list[str] | None = None, staged: dict[str, str] | None = No
     return client
 
 
+class _RunValues:
+    """The run context's values, kept in memory. The tools reach the thread's store through its `redis`."""
+
+    def __init__(self) -> None:
+        self.values: dict[str, Any] = {}
+        self.redis = MagicMock()
+
+    async def get(self, key: str, default: Any = None) -> Any:
+        return self.values.get(key, default)
+
+    async def set(self, key: str, value: Any) -> None:
+        self.values[key] = value
+
+
 def _context(files: list[UserUploadedFile] | None = None) -> ToolContext:
     displayer = MagicMock(spec=EventDisplayer)
     displayer.display_event = AsyncMock()
@@ -107,6 +121,13 @@ def s3() -> Any:
     with patch.object(sandbox_workspace, "create_s3_client") as create:
         create.return_value.get_object.return_value = {"Body": MagicMock(read=MagicMock(return_value=b"a,b\n1,2"))}
         yield create.return_value
+
+
+@pytest.fixture
+def context() -> Any:
+    """A run whose context keeps what the tools store, in a conversation without extracted tables."""
+    with patch.object(ExtractedTables, "load", AsyncMock(return_value=[])):
+        yield _context().model_copy(update={"run_context": _RunValues()})
 
 
 @pytest.fixture
@@ -522,8 +543,31 @@ class TestTools:
         assert (shown.filename, shown.content_type, shown.size, shown.key) == ("chart.png", "image/png", 4, put["Key"])
         assert result == (
             "Attached chart.png (4 bytes) to your answer; the user gets it with a download link, "
-            "so do not attach it again."
+            "so do not attach it again. The user sees only what you write after your last tool call as your answer: "
+            "write the whole answer then, also what you already wrote before this call."
         )
+
+    @pytest.mark.asyncio
+    async def test_an_unchanged_file_is_attached_once_per_answer(
+        self, sandbox: Any, s3: Any, context: ToolContext
+    ) -> None:
+        await SandboxTools(context).display_file("chart.png")
+
+        result = await SandboxTools(context).display_file(f"~/conversations/{THREAD}/chart.png")
+
+        context.displayer.display_event.assert_awaited_once()
+        s3.put_object.assert_called_once()
+        assert result == "chart.png is already attached to your answer, unchanged; do not attach it again."
+
+    @pytest.mark.asyncio
+    async def test_a_file_changed_since_is_attached_again(self, sandbox: Any, s3: Any, context: ToolContext) -> None:
+        await SandboxTools(context).display_file("chart.png")
+        sandbox.view = AsyncMock(return_value=(b"\x89PNG2", "image/png"))
+
+        result = await SandboxTools(context).display_file("chart.png")
+
+        assert context.displayer.display_event.await_count == 2
+        assert result.startswith("Attached chart.png (5 bytes)")
 
     @pytest.mark.asyncio
     async def test_a_user_without_a_chat_account_has_no_sandbox(self) -> None:

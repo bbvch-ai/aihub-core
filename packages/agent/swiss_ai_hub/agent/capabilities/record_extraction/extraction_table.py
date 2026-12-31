@@ -14,6 +14,7 @@ from swiss_ai_hub.core.generative_ai import (
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
 
+from swiss_ai_hub.agent.capabilities.record_extraction.discounted_amounts import DiscountedAmounts
 from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extracted_event import DocumentExtractedEvent
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_column_sums import ExtractionColumnSums
@@ -39,6 +40,7 @@ SUMMARY_BYTES = 30_000
 FAILED_FILES_LISTED = 30
 FAILED_LIST_BYTES = 8_000
 SKIPPED_LIST_BYTES = 5_000
+MISREAD_LIST_BYTES = 2_000
 LISTED_BYTES = 3_000
 # Equal to `PathDateCounts.EXCLUDED_EXAMPLE_BYTES`, which already bounds the examples when they are collected.
 PATH_DATE_LIST_BYTES = 2_000
@@ -48,6 +50,7 @@ CONDITION_CHARACTERS = 500
 # a thousand connections.
 ROW_FILES_AT_ONCE = 16
 SUMMARY_KEY = "agent.record_extraction.summary"
+PATH_KEY = "agent.record_extraction.table.path"
 
 
 class ExtractionTable:
@@ -77,6 +80,10 @@ class ExtractionTable:
             for result, document_rows in zip(ordered, rows, strict=True)
             for row in document_rows
         ]
+        misread = ExtractionTable._without_contradictions(run, columns, found, t)
+        unread = ExtractionTable._without_amount(run, columns, found, t)
+        amounts = DiscountedAmounts.among(columns)
+        incomplete = columns[amounts.before] if amounts is not None and misread else None
         empty = ExtractionTable._empty_columns(found)
         found = ExtractionTable._sorted(run, found, empty, t)
         table, shown = ExtractionTable.preview(*ExtractionTable._without(columns, found, empty))
@@ -91,6 +98,7 @@ class ExtractionTable:
         )
         # For the model only: a sample's sums cover five documents, and none answers for the selection.
         sums, units = ([], []) if run.sample else ExtractionColumnSums.of(columns, found)
+        sums = [(column, total) for column, total in sums if column != incomplete]
         return RecordsExtractedEvent(
             extraction_id=run.extraction_id,
             columns=columns,
@@ -103,7 +111,9 @@ class ExtractionTable:
                 len(found),
                 shown,
                 unsure,
-                [columns[index] for index in sorted(empty)],
+                [columns[index] for index in sorted(empty) if columns[index] != incomplete],
+                misread,
+                unread,
                 t,
             ),
             sums=ExtractionTable._sums_line(sums, units, len(found), unsure, t),
@@ -130,6 +140,38 @@ class ExtractionTable:
                 return await ExtractionFileStore.rows(result.rows_key)
 
         return list(await asyncio.gather(*(load(result) for result in results)))
+
+    @staticmethod
+    def _without_contradictions(
+        run: ExtractionRun, columns: list[str], rows: list[list[RecordValue]], t: LocaleHandler
+    ) -> list[str]:
+        """Empties each amount before discount that its own discount contradicts, and names it with the figures read:
+        the model may have misread it, but the document may also be wrong, which only a look at it can tell."""
+        amounts = DiscountedAmounts.among(columns)
+        if amounts is None:
+            return []
+        path = ExtractionTable._source_columns(run, t).index(t(PATH_KEY))
+        named: list[str] = []
+        for row in rows:
+            contradiction = amounts.contradiction(row)
+            if contradiction is not None:
+                named.append(f"{row[path]} ({contradiction})")
+                row[amounts.before] = None
+        return named
+
+    @staticmethod
+    def _without_amount(
+        run: ExtractionRun, columns: list[str], rows: list[list[RecordValue]], t: LocaleHandler
+    ) -> list[str]:
+        """The file of each row without an amount after discount: a page read without its largest amount left an
+        invoice with a tenth of its total, and its discount was then reported as wrong for a turnover that small. None
+        when no row has one, since the summary names such a column itself."""
+        amounts = DiscountedAmounts.among(columns)
+        if amounts is None:
+            return []
+        path = ExtractionTable._source_columns(run, t).index(t(PATH_KEY))
+        unread = [str(row[path]) for row in rows if row[amounts.after] in (None, "")]
+        return unread if len(unread) < len(rows) else []
 
     @staticmethod
     def _empty_columns(rows: list[list[RecordValue]]) -> set[int]:
@@ -205,7 +247,7 @@ class ExtractionTable:
     @staticmethod
     def _source_columns(run: ExtractionRun, t: LocaleHandler) -> list[str]:
         """The columns naming each row's document, before the fields; `_values` fills them in the same order."""
-        source = [t("agent.record_extraction.table.path"), t("agent.record_extraction.table.filename")]
+        source = [t(PATH_KEY), t("agent.record_extraction.table.filename")]
         if run.show_collection:
             source.insert(0, t("agent.record_extraction.table.collection"))
         return source
@@ -277,6 +319,8 @@ class ExtractionTable:
         shown: int,
         unsure: int,
         empty: list[str],
+        misread: list[str],
+        unread: list[str],
         t: LocaleHandler,
     ) -> str:
         """Counts first and notices last, the failed files before the notices: `capped` cuts from the end, and only
@@ -297,6 +341,12 @@ class ExtractionTable:
         lines.extend(ExtractionTable._document_lines(run, results, t))
         if unsure:
             lines.append(t(f"{key}.unsure", count=unsure))
+        if misread:
+            listed = ExtractionTable._listed(misread, t, limit_bytes=MISREAD_LIST_BYTES)
+            lines.append(t(f"{key}.contradictory_discounts", count=len(misread), rows=listed))
+        if unread:
+            listed = ExtractionTable._listed(list(dict.fromkeys(unread)), t, limit_bytes=MISREAD_LIST_BYTES)
+            lines.append(t(f"{key}.unread_amounts", count=len(unread), files=listed))
         partly_read = [result.document.path for result in results if result.partly_read]
         if partly_read:
             lines.append(t(f"{key}.partly_read", files=ExtractionTable._listed(partly_read, t)))

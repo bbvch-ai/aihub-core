@@ -84,6 +84,12 @@ tenant_admin:
     review_subtitle: 'Scegli quali differenze applicare a {tenant}.'
     search: 'Cerca ruoli'
     no_role_found: 'Nessun ruolo con questo nome'
+    no_changed_role_found: 'Nessun ruolo modificato con questo nome'
+    no_changes: 'Nessuna modifica'
+    views:
+      label: 'Regole mostrate'
+      changes: 'Solo modifiche'
+      all: 'Tutto'
     tenant_rules: 'Regole del tenant'
     role: 'Ruolo'
     new: 'Nuovo'
@@ -114,16 +120,17 @@ tenant_admin:
       action: 'Azione di importazione'
     presence:
       present: 'Presente'
-      missing: 'Mancante'
+      missing: 'Assente'
       not_in_file: 'Non nel file'
     actions:
       add: 'Aggiungi'
+      add_all: 'Aggiungi tutto'
       remove: 'Rimuovi'
       skip: 'Salta'
+      skip_all: 'Salta tutto'
     hints:
       tenant_rules: 'I ruoli non possono dare più accesso di quanto consentano queste regole.'
       tenant_not_in_file: 'Il file non contiene regole del tenant, quindi queste non cambiano.'
-      role_same: 'Il ruolo è identico in entrambi i tenant.'
       role_not_in_file: 'Solo {tenant} ha questo ruolo, quindi l''importazione non lo modifica.'
   title: Amministrazione di sistema
   exit: Esci

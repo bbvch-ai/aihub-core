@@ -700,3 +700,29 @@ async def test_a_discount_is_never_a_vat_rate_and_no_vat_amount_is_computed(
     assert {record.values[rate] for record in result.records} <= {8.1, None}
     assert {4.87, 4.70, 11.57} <= numbers
     assert not numbers & {0.63, 0.61, 1.50, 0.39, 0.38, 0.94}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("locale", "kinds", "meaning"),
+    [
+        (
+            "de",
+            "Art (Abonnement oder Auftrag, erkennbar am Positionstext oder an separater Kennzeichnung)",
+            "undefined",
+        ),
+        ("en", "type (covered or chargeable, identifiable from the item text)", "undefined"),
+        ("fr", "type (abonnement ou commande, reconnaissable au texte de la ligne)", "undefined"),
+        ("it", "tipo (abbonamento o ordine, riconoscibile dal testo della voce)", "undefined"),
+        ("de", "Art (Abonnement: pro Monat verrechnet, Auftrag: nach Stunden verrechnet)", "defined"),
+        ("en", "type (hardware or software)", "evident"),
+    ],
+)
+async def test_where_a_kind_can_be_recognised_explains_no_kind(locale: str, kinds: str, meaning: str) -> None:
+    """Told the kinds were recognisable from the item text, the model took them for self-evident and sorted the lines
+    of one subscription into orders."""
+    llm, _ = LLMConfig(model_name="text-generation/Kimi-K2.6").to_llama_index()
+
+    schema = await RecordSchemaBuilder.build(f"number, {kinds}, amount", llm, LocaleHandler(locale))
+
+    assert [field.meaning for field in schema.fields if field.meaning != "plain"] == [meaning]

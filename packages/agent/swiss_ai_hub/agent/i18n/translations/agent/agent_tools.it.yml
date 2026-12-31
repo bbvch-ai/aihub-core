@@ -3,8 +3,15 @@ tool:
   label: Chiedere a un agente
   approval_summary: 'Chiedere a {agent}: {message}'
   approval_summary_structured: Avviare {agent} con {event}
-  message: 'La richiesta all''agente, completa e autonoma: l''agente non vede questa conversazione,
-    quindi fornisci ogni dettaglio necessario.'
+  message: 'La richiesta all''agente, completa e autonoma: l''agente non vede questa
+    conversazione, quindi fornisci ogni dettaglio necessario. Per raccogliere valori da documenti,
+    indica ogni valore in una colonna propria con il suo significato esatto. Non chiedere mai
+    soltanto «l''importo» di una riga: chiedi l''importo prima dello sconto, lo sconto in
+    percentuale e l''importo dopo lo sconto in tre colonne. Una categoria definita da una regola è
+    riportata di rado, e l''agente la indovinerebbe per ogni documento separatamente: chiedi i fatti
+    riportati che la determinano, come l''unità, il periodo e il tipo di lavoro, e classifica tu le
+    righe secondo la definizione della regola. Se chiedi comunque la categoria, inserisci nella
+    richiesta la definizione di ciascuno dei suoi valori.'
   description: Chiedi all'agente %{agent}. %{purpose}
   structured: 'Lo avvia con i suoi input, compilati esattamente come li descrivono i parametri:
     %{purpose}'

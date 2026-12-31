@@ -8,30 +8,41 @@
         {{ t('tenant_admin.access_rules_transfer.review_subtitle', { tenant: destinationName }) }}
       </p>
     </div>
-    <InputText
-      v-if="hasManyRecords"
-      v-model="search"
-      class="w-full shrink-0 md:w-64"
-      :placeholder="t('tenant_admin.access_rules_transfer.search')"
-      :aria-label="t('tenant_admin.access_rules_transfer.search')"
-    />
+    <div class="flex shrink-0 flex-wrap items-center gap-2">
+      <InputText
+        v-if="hasManyRecords"
+        v-model="search"
+        class="w-full md:w-64"
+        :placeholder="t('tenant_admin.access_rules_transfer.search')"
+        :aria-label="t('tenant_admin.access_rules_transfer.search')"
+      />
+      <SelectButton
+        v-model="changesOnly"
+        :options="views"
+        option-label="label"
+        option-value="changesOnly"
+        :allow-empty="false"
+        class="ml-auto"
+        :aria-label="t('tenant_admin.access_rules_transfer.views.label')"
+        data-testid="access-rules-view"
+      />
+    </div>
     <div class="access-rules-table overflow-hidden rounded-lg border border-surface-200 lg:min-h-64 lg:overflow-y-auto dark:border-surface-700">
       <div class="access-rules-grid sticky top-0 z-10 !hidden border-b border-surface-200 bg-surface-0 px-4 py-2 lg:!grid dark:border-surface-700 dark:bg-surface-900">
         <span class="text-xs text-surface-500 dark:text-surface-400">{{ t('tenant_admin.access_rules_transfer.columns.name') }}</span>
         <div
           v-for="column in columns"
           :key="column.caption"
-          class="min-w-0"
+          class="min-w-0 last:col-span-2"
         >
           <p class="text-xs text-surface-500 dark:text-surface-400">
             {{ column.caption }}
           </p>
-          <p
-            class="truncate text-sm font-semibold"
-            :title="column.title"
-          >
-            {{ column.title }}
-          </p>
+          <DashboardTruncatedText
+            tag="p"
+            :text="column.title"
+            class="text-sm font-semibold"
+          />
         </div>
       </div>
       <TenantAdminAccessRulesRecordGroup
@@ -41,15 +52,16 @@
         :draft="draft"
         :labels="labels"
         :destination-name="destinationName"
-        :initially-open="toggled[AccessRulesImportDraft.keyOf(record)] ?? opensAtStart(record)"
+        :initially-open="toggled[AccessRulesImportDraft.keyOf(record)] ?? AccessRulesImportDraft.differs(record)"
+        :changes-only="changesOnly"
         @toggle="isOpen => toggled[AccessRulesImportDraft.keyOf(record)] = isOpen"
         @pick="(rule, picked) => emit('pick', AccessRulesImportDraft.pickKey(record, rule), picked)"
       />
       <p
         v-if="!visibleRecords.length"
-        class="p-4 text-sm text-surface-500 dark:text-surface-400"
+        class="col-span-full p-4 text-sm text-surface-500 dark:text-surface-400"
       >
-        {{ t('tenant_admin.access_rules_transfer.no_role_found') }}
+        {{ emptyText }}
       </p>
     </div>
   </section>
@@ -60,7 +72,7 @@ import type { AccessRulesRecord } from '~/sdk/client'
 
 import { AccessRulesImportDraft } from '~/utils/accessRulesImportDraft'
 
-// Beyond this many records, opening every difference would bury the list, so only the first one starts open.
+// Up to this many records, the list is short enough to find a role without a search.
 const MANY_RECORDS = 10
 
 const props = defineProps<{
@@ -85,19 +97,29 @@ const columns = computed(() => [
 ])
 
 const hasManyRecords = computed(() => props.records.length > MANY_RECORDS)
-const differs = (record: AccessRulesRecord): boolean => record.status === 'new' || record.status === 'differs'
-const opensAtStart = (record: AccessRulesRecord): boolean =>
-  hasManyRecords.value ? record === props.records.find(differs) : differs(record)
+const changesOnly = ref(props.records.some(AccessRulesImportDraft.differs))
+const views = computed(() => [
+  { label: t('tenant_admin.access_rules_transfer.views.changes'), changesOnly: true },
+  { label: t('tenant_admin.access_rules_transfer.views.all'), changesOnly: false },
+])
 
 const visibleRecords = computed(() => {
   const term = search.value.trim().toLowerCase()
-  return props.records.filter(record =>
+  const shown = changesOnly.value ? props.records.filter(AccessRulesImportDraft.differs) : props.records
+  return shown.filter(record =>
     !term || (record.name ?? t('tenant_admin.access_rules_transfer.tenant_rules')).toLowerCase().includes(term))
+})
+
+const emptyText = computed(() => {
+  if (!search.value.trim()) return t('tenant_admin.access_rules_transfer.no_changes')
+  return changesOnly.value
+    ? t('tenant_admin.access_rules_transfer.no_changed_role_found')
+    : t('tenant_admin.access_rules_transfer.no_role_found')
 })
 </script>
 
 <style>
-/* Not scoped: the record and rule rows share this grid, which keeps their columns under the header's. */
+/* Not scoped: the record and rule rows share the table's columns, which keeps them under the header's. */
 .access-rules-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -106,13 +128,32 @@ const visibleRecords = computed(() => {
   min-height: calc(3.5rem + 1px);
 }
 
+.access-rules-action {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
 .access-rules-table > section:last-child > :last-child {
   border-bottom-width: 0;
 }
 
 @media (min-width: 1024px) {
+  /* The columns after the first fit their content, and the 40% kept for the first caps them at 60% together. */
+  .access-rules-table {
+    display: grid;
+    grid-template-columns: minmax(40%, 1fr) repeat(4, auto);
+    column-gap: 1.5rem;
+    align-content: start;
+  }
+
   .access-rules-grid {
-    grid-template-columns: minmax(0, 1fr) 9rem 10rem 13rem;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    gap: 0.5rem 1.5rem;
+  }
+
+  .access-rules-table > section > :not(.access-rules-grid) {
+    grid-column: 1 / -1;
   }
 }
 </style>

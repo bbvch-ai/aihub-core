@@ -1,7 +1,7 @@
 <template>
   <span
-    class="flex items-center gap-2 text-sm font-medium"
-    :class="look.color"
+    class="flex items-center gap-2 text-sm font-medium lg:whitespace-nowrap"
+    :class="muted ? 'text-surface-500 dark:text-surface-400' : look.color"
   >
     <i
       :class="look.icon"
@@ -20,7 +20,7 @@ const LOOKS: Record<AccessRulesPresenceState, { icon: string, color: string }> =
   not_in_file: { icon: 'pi pi-minus-circle', color: 'text-surface-500 dark:text-surface-400' },
 }
 
-const props = defineProps<{ state: AccessRulesPresenceState }>()
+const props = defineProps<{ state: AccessRulesPresenceState, muted?: boolean }>()
 
 const { t } = useI18n()
 const look = computed(() => LOOKS[props.state])

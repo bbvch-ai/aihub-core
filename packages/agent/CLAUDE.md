@@ -449,8 +449,8 @@ the model:
   the conversation's attached files and its extracted tables as CSV. `UserFilesTools.read_my_file` (My Files) reads by
   line through the sandbox, or by page with `first_page`/`last_page`, which extracts the file's bytes with core's
   `DocumentExtractor` (`UserFilePages`) because the sandbox's text has no pages. `display_file` copies the file to
-  `agent-files` and emits `SandboxFileDisplayedEvent`, which the pipe registers as an OpenWebUI file on the answer.
-  `SandboxWorkspace.for_user` serves steps that run code without a loop
+  `agent-files` and emits `SandboxFileDisplayedEvent`, which the pipe registers as an OpenWebUI file on the answer; an
+  unchanged file is attached once per run. `SandboxWorkspace.for_user` serves steps that run code without a loop
   (`playground/minimal_workflow/code_execution_workflow`). Every write goes through the sandbox API (issue #2031 mirrors
   the homes one way).
 
@@ -594,11 +594,12 @@ the model:
     and `RecordsExtractedEvent.skipped_count`; a skip is never a failure. An "unsure" document is read whole, every row
     is marked `record_match="unsure"` (`document_unsure`), so the Match column shows. The summary reads counts → sums →
     preview → empty columns → criteria → document condition with its period → period by path → left-out paths → skipped
-    block → no rows → unsure documents → unsure rows → partly read → failed block → notices; `capped()` cuts from the
-    end, and the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep
-    the worst case without notices well under `SUMMARY_BYTES`. Failure and skip reasons pass through
-    `DocumentRecordExtraction._one_line`, so model output cannot break the summary's list. The Universal Agent's
-    `extract_records` gets its document condition from the request's words, through the same reading step.
+    block → no rows → unsure documents → unsure rows → contradictory discounts → unread amounts → partly read → failed
+    block → notices; `capped()` cuts from the end, and the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`,
+    `MISREAD_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep the worst case without notices well under
+    `SUMMARY_BYTES`. Failure and skip reasons pass through `DocumentRecordExtraction._one_line`, so model output cannot
+    break the summary's list. The Universal Agent's `extract_records` gets its document condition from the request's
+    words, through the same reading step.
   - **Period by path** (#2349, ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`). The selection's
     `path_date_range` is applied by core's `KnowledgeDocumentSelector` and never written into `document_condition`.
     `ExtractionRun` carries it as `period` with the selector's `PathDateCounts` as `path_dates`. `ExtractionPlanner`
@@ -671,10 +672,13 @@ the model:
     over all contracts, expired ones included, as the total of the current ones. A model that can compute is told that
     no total has been computed yet, and `aggregate_extracted_table` says when its figures cover the whole table because
     no conditions were given. Where the rows hold several currencies or units it is told so, by the event's
-    `unit_columns`: the first rows can all be in CHF, and a model then added the EUR rows to them. No figure comes from
-    the first rows: those are all the model sees of the table. The sums are the model's alone, never part of the summary
-    a person reads, since a sum of a year or an id column reads as a figure there. Where the rows hold several
-    currencies or units (`TableUnitColumns`, by column name or values), the sums and every figure of
+    `unit_columns`: the first rows can all be in CHF, and a model then added the EUR rows to them. Where the table holds
+    an amount before and after discount (`DiscountedAmounts`, found by the column headers), `ExtractionTable` empties
+    the amount before that its own discount contradicts and names the row in the summary, and the model is told to
+    compare figures from elsewhere with both columns: a usage overview was compared with the amount after discount. No
+    figure comes from the first rows: those are all the model sees of the table. The sums are the model's alone, never
+    part of the summary a person reads, since a sum of a year or an id column reads as a figure there. Where the rows
+    hold several currencies or units (`TableUnitColumns`, by column name or values), the sums and every figure of
     `aggregate_extracted_table` are given per currency or unit, never added up, each amount by its own unit column (net,
     VAT and gross with a currency each come in a table each), a price also by the currency when its own column holds
     units, and one whose name states its currency ("Betrag CHF") by none; the spellings of one (CHF, Fr., Franken; Stk.,
@@ -762,19 +766,26 @@ not disabled, toggle on), as `gate_step` does. A tool the profile disables is ne
 (`ToolSet.function_tools(context, config)`). `run_command`, `send_process_input`, `write_file` and
 `replace_file_content` default to `EVERY_CALL`; the approval picker labels tools by their non-`never` default. At the
 limits the model answers without tools and a fixed notice says it stopped early. The answering turn streams
-(`EventDisplayer.display_llm_stream(..., tools=...)`); text streamed before a tool call moves into a collapsed thought.
-Results are capped only by `max_result_tokens`. When the conversation and the tool schemas outgrow
-`ConversationFields.input_budget`, `start_step`/`join_step` set `ToolLoopState.needs_condensing`, and `condense_step`
-(precondition `outgrew_the_prompt`; `decide_step` waits on `fits_the_prompt`) runs `ToolLoopCondenser` with the task
-model: the thinking before the latest round dropped (no summary follows when that is enough), then earlier results
-summarised in place (every tool call keeps its answer), then the turns before the request as one summary, the oldest
-results dropped only as a last resort; the request is never touched, the latest round only when it alone is too long
-(its thinking goes before its results are cut), and `ToolLoopCondensedEvent` shows it. The loop also condenses when its
-serialized state passes `STATE_BYTES` (600,000; `ToolLoopCondenser.oversized`), because every iteration's event carries
-the whole state and NATS refuses an event above its payload limit silently; then the oldest results are dropped until it
-fits. Results that together pass `EVENT_BYTES` (900,000) are cut before that event, the longest first, with a note the
-model reads (`ToolLoopCondenser.within_an_event`). A gathering loop whose blueprint reads the calls themselves passes
-`hands_back_results=False`, so `gathered` stays empty (the Knowledge Extraction Agent). Examples:
+(`EventDisplayer.display_llm_stream(..., tools=...)`); text streamed before a tool call moves into a collapsed thought
+and is not in the run's answer, so `decide_step` takes the text written since the question out of the calling turns and
+gives it back in a closing user turn as text the user has not seen (`prompt.unseen_text`; the loop's own messages keep
+the turns as written, and `ask_again` does the same). Without it models that wrote the answer beside `display_file`
+ended with "the file is ready", or with nothing. Results are capped only by `max_result_tokens`. When the conversation
+and the tool schemas outgrow `ConversationFields.input_budget`, `start_step`/`join_step` set
+`ToolLoopState.needs_condensing`, and `condense_step` (precondition `outgrew_the_prompt`; `decide_step` waits on
+`fits_the_prompt`) runs `ToolLoopCondenser` with the task model: the thinking before the latest round dropped (no
+summary follows when that is enough), then earlier results summarised in place (every tool call keeps its answer), then
+the turns before the request as one summary, the oldest results dropped only as a last resort; the request is never
+touched, the latest round only when it alone is too long (its thinking goes before its results are cut), and
+`ToolLoopCondensedEvent` shows it. The loop also condenses when its serialized state passes `STATE_BYTES` (600,000;
+`ToolLoopCondenser.oversized`), because every iteration's event carries the whole state and NATS refuses an event above
+its payload limit silently; then the oldest results are dropped until it fits. Results that together pass `EVENT_BYTES`
+(900,000) are cut before that event, the longest first, with a note the model reads
+(`ToolLoopCondenser.within_an_event`). A model now and then ends its turn without text, Kimi K2.6 most often right after
+attaching its result files: a blueprint completing with the loop's reply takes it from `ToolLoop.written_answer(...)`,
+which asks once more (`ask_again`: no tools, thinking off) and raises `EmptyAnswerError` when that is empty too, so the
+run shows as failed; the Jira Assistant has a rule of its own. A gathering loop whose blueprint reads the calls
+themselves passes `hands_back_results=False`, so `gathered` stays empty (the Knowledge Extraction Agent). Examples:
 `playground/minimal_workflow/tool_loop_workflow/`, `playground/minimal_workflow/agent_tools_workflow/` and
 `UniversalAgent`. ADR `2026_09_28_capabilities_and_the_conversational_spine`, amendment 2026-09-30.
 
@@ -1088,6 +1099,8 @@ unterminated JSON. `ResilientOpenAILike` then retries the identical request, whi
 - **Name every field in the prompt.** This is the binding instruction. Rewording `description=` strings changes nothing
   — models do not act on them. A generic "include every field" is not enough either: name them individually, because the
   field a model drops is the one the prompt never mentions.
+- **Say so when a field is one text but reads like a list** ("the table's columns as one text, never a list"). A model
+  that wants to open a `[` the schema forbids can only emit blanks: gemma padded to the token limit in 5 of 24 readings.
 - **Never write "only set if …" in a field description.** It tells the model to do exactly what strict mode forbids.
 - **Cap `max_tokens` for small structured calls.** The model's full output budget is the cost of any deadlock — a
   four-field decision measures ~133 tokens against an 8192-token ceiling. Set it on the LLM instance or a `model_copy`;
