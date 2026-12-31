@@ -132,3 +132,27 @@ and the caller limits against the queue is #2440.
 
 **GPU driver.** `mineru-vlm` builds on `vllm/vllm-openai:v0.21.0-cu129`, the CUDA 12.9 base the `vllm` services already
 use, so the host needs an NVIDIA driver of R575 or newer. vLLM's default 0.21 image needs CUDA 13.0 (R580).
+
+## Amendment 2026-12-29: repairs from the PDF's text layer
+
+`MinerU2.5-2509-1.2B` leaves cells empty in table rows whose description runs over many lines, the same cells on every
+parse and with MinerU 2.7.5 and 3.4.5 alike, so an invoice position loses its price and amount and a total comes out too
+low. It also reads capital I as small l ("Al on Demand"). MinerU's VLM backend has no option to use the text a PDF
+already holds.
+
+`MineruLoader` therefore compares MinerU's markdown with the PDF's text layer (`PdfTextLayer`, read with pypdf, which is
+already a dependency) before it is cached. `MineruTextLayerRepair` fills the empty cells at the end of a row only when a
+line on the row's own page starts with the row's own text, a letter included, and holds exactly as many values as cells
+are empty. A matching line without values counts as well: the row then stays as it is, because the PDF may leave the
+cells empty itself. It takes capital I and small l from that same line. Everything else stays as MinerU wrote it.
+
+- *Not chosen*: another OCR model, because Swiss LLM Cloud serves only this one; asking a language model to fill the
+  cells, because it can invent an amount.
+- *Not chosen*: correcting I and l in all text by the PDF's words. In a file with scanned and native pages, a correct
+  "Il contratto" became "II contratto" because another page held "II". The mix-up therefore stays in text outside
+  tables.
+- *Not chosen*: looking a row up in the whole PDF. A position without an amount took the one from a summary on another
+  page, so its table added up to twice the total. Rows MinerU puts on another page than the PDF therefore stay empty.
+- A table MinerU continues on the next page without its header is not filled, nor is a row whose cells span columns.
+- Scans gain nothing: they have no text layer, and text drawn invisibly over a scan is ignored, as it is OCR too.
+- The parse cache starts fresh, and documents already ingested keep their old text until they are ingested again.
