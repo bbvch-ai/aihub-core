@@ -3,7 +3,9 @@ import logging
 import colorlog
 
 from swiss_ai_hub.core.infrastructure.logging.log_settings import LogSettings
+from swiss_ai_hub.core.infrastructure.logging.redacting_log_record_factory import RedactingLogRecordFactory
 from swiss_ai_hub.core.infrastructure.logging.trace_context_log_filter import TraceContextLogFilter
+from swiss_ai_hub.core.secrets.telemetry_redactor import TelemetryRedactor
 
 _logging_configured = False
 
@@ -13,6 +15,7 @@ def enable_logging(level: int | None = None) -> logging.Logger:
     Configure logging with colored output.
 
     Lines written inside a span carry `[trace_id=… span_id=…]`, which the log store links to the trace.
+    Credentials are masked in every record, whichever logger and handler it goes through.
 
     The log level will be set from the LOG_LEVEL environment variable if not explicitly provided.
     Idempotent — calling multiple times only adds the handler once.
@@ -46,6 +49,8 @@ def enable_logging(level: int | None = None) -> logging.Logger:
 
     if _logging_configured:
         return root_logger
+
+    RedactingLogRecordFactory.install(TelemetryRedactor.for_process())
 
     handler = logging.StreamHandler()
     handler.addFilter(TraceContextLogFilter())
