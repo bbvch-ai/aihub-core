@@ -132,7 +132,9 @@ class DocumentRecordExtraction:
                     None if request.dated_by_path else request.run.period,
                     request.run.metadata_filter,
                     t,
+                    request.run.document_kinds,
                 ),
+                document_kinds=request.run.document_kinds,
             )
         if result.failed:
             return DocumentRecordExtraction._failed(request, result.failure_reason or ""), []

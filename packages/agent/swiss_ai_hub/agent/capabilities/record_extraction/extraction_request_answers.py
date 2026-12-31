@@ -6,6 +6,7 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import ExtractionForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
+from swiss_ai_hub.agent.capabilities.record_extraction.read_conditions import ReadConditions
 
 _KEYWORD_FIELDS = {"exact": "document_terms", "semantic": "document_kind"}
 _DROPPABLE = ("where", "documents", "rows")
@@ -20,7 +21,8 @@ class ExtractionRequestAnswers(BaseModel):
     parts and the keywords are applied again after that second reading: the model reads the whole conversation, and may
     bring back from the first message a part the user dropped. When the dialog kept the Location as shown, the second
     reading also loses the date folders that repeat the period (`keeps_location`), so a year folder the first reading
-    dropped cannot come back, while a file or a folder path written into another part still counts.
+    dropped cannot come back, while a file or a folder path written into another part still counts. A Document Condition
+    the user wrote replaces the kind of document understood before as well (`replaced_kind`), which the model kept.
     """
 
     reading: Annotated[ExtractionRequestAnswer, Field(description="The reading with the chosen options applied.")]
@@ -48,6 +50,10 @@ class ExtractionRequestAnswers(BaseModel):
     keywords: Annotated[
         dict[str, str | None], Field(description="The keyword answers by reading field, applied last.")
     ] = {}
+    replaced_kind: Annotated[
+        str | None,
+        Field(description="The kind of document understood before, when the Document Condition written now lacks it."),
+    ] = None
     period: Annotated[
         tuple[str | None, str | None],
         Field(description="The period understood before; a dropped period is cleared again only when it comes back."),
@@ -69,7 +75,16 @@ class ExtractionRequestAnswers(BaseModel):
                 {key for key in _DROPPABLE if named[key] and ExtractionForm.typed_dropped(response, key, t)}
             )
             reading = understood.model_copy(update=dropped)
-            return cls(reading=reading, correction=correction, typed=correction or "", dropped=dropped, period=period)
+            return cls(
+                reading=reading,
+                correction=correction,
+                typed=correction or "",
+                dropped=dropped,
+                replaced_kind=ExtractionRequestAnswers._replaced_kind(
+                    understood, ExtractionForm.typed_values(response, "documents", t)
+                ),
+                period=period,
+            )
         chosen = ExtractionRequestAnswers._keywords(understood, answers) if keywords else {}
         dropped = ExtractionRequestAnswers._dropped(answers)
         reading = understood.model_copy(update={**dropped, **chosen})
@@ -91,6 +106,9 @@ class ExtractionRequestAnswers(BaseModel):
             keeps_location=keeps_location,
             written_location=written.get("where"),
             keywords=chosen,
+            replaced_kind=ExtractionRequestAnswers._replaced_kind(
+                understood, [written["documents"]] if "documents" in written else []
+            ),
             period=period,
         )
 
@@ -100,7 +118,31 @@ class ExtractionRequestAnswers(BaseModel):
         update = {**self.dropped, **self.keywords}
         if (reading.period_start, reading.period_end) != self.period:
             update = {field: value for field, value in update.items() if field not in ("period_start", "period_end")}
-        return reading.model_copy(update=update)
+        return self._without_replaced_kind(reading.model_copy(update=update))
+
+    def _without_replaced_kind(self, reading: ExtractionRequestAnswer) -> ExtractionRequestAnswer:
+        """Without the kind the user wrote over, and without the conflict only that kind has with the profile."""
+        if not self.replaced_kind or not reading.kind_condition:
+            return reading
+        replaced = ReadConditions.narrowing_words(self.replaced_kind)
+        if not ReadConditions.narrowing_words(reading.kind_condition) <= replaced:
+            return reading
+        conflict = reading.profile_conflict
+        repeats_the_kind = conflict is not None and ReadConditions.narrowing_words(conflict) <= replaced
+        return reading.model_copy(
+            update={"kind_condition": None, "profile_conflict": None if repeats_the_kind else conflict}
+        )
+
+    @staticmethod
+    def _replaced_kind(
+        understood: ExtractionRequestAnswer,
+        written: Annotated[list[str], "What the user wrote as Document Condition; empty when nothing"],
+    ) -> str | None:
+        kind = understood.kind_condition
+        if not kind or not written:
+            return None
+        repeated = ReadConditions.narrowing_words(kind) & ReadConditions.narrowing_words(" ".join(written))
+        return None if repeated else kind
 
     @staticmethod
     def _keywords(understood: ExtractionRequestAnswer, answers: dict[str, dict[str, Any]]) -> dict[str, str | None]:
@@ -126,13 +168,19 @@ class ExtractionRequestAnswers(BaseModel):
 
     @staticmethod
     def _cleared(keys: set[str]) -> dict[str, Any]:
-        """The reading fields the dropped parts clear; every document drops the period and the types and values too."""
+        """The reading fields the dropped parts clear; every document drops the kind, the period and the
+        types and values too."""
         cleared: dict[str, Any] = {}
         if "where" in keys:
             cleared.update(locations=[], outside_collections=[], refused_collections=[])
         if "documents" in keys:
             cleared.update(
-                document_condition=None, period_start=None, period_end=None, document_types=[], attribute_conditions=[]
+                document_condition=None,
+                kind_condition=None,
+                period_start=None,
+                period_end=None,
+                document_types=[],
+                attribute_conditions=[],
             )
         if "rows" in keys:
             cleared["instructions"] = None

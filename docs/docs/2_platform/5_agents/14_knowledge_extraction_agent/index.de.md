@@ -48,7 +48,8 @@ flowchart LR
    ihrem Namen, mit oder ohne Endung, meint nur diese Datei, nicht ihren Ordner. Keine Suche entscheidet, welche
    Dokumente zählen, sodass ein Dokument nie übersehen wird, weil es Dinge anders formuliert als die Anfrage. Ein
    Lieferant, eine Vertragspartei oder ein Status ist kein Ort, sondern eine *Dokumentbedingung* (*«von Acme»*, *«nur
-   unterschriebene Fassungen»*), die am Anfang jedes Dokuments geprüft wird. Ein Wert, den die Zeilen selbst tragen,
+   unterschriebene Fassungen»*), die am Anfang jedes Dokuments geprüft wird. Das gilt auch für eine Art von Dokument,
+   die enger ist als ihr Typ, etwa *Transportverträge* unter allen Verträgen. Ein Wert, den die Zeilen selbst tragen,
    etwa der Lieferant auf jeder Zeile eines Kontoauszugs, bleibt eine Bedingung an die Zeilen, ebenso ein Zeitraum für
    Zeilen mit eigenem Datum, etwa *Auszugszeilen vom Februar 2025*: Er filtert die Zeilen und wird nicht mit den Pfaden
    abgeglichen, denn der Pfad eines Auszugs nennt den Tag, an dem er ausgestellt wurde, nicht die Tage seiner Buchungen.
@@ -70,13 +71,15 @@ flowchart LR
    prüfen kann, statt dass sie verworfen wird. Ein Dokument, dessen Anfang der Dokumentbedingung widerspricht, etwa weil
    er einen anderen Lieferanten nennt, wird nicht weiter gelesen: Es liefert keine Zeilen und wird mit seinem Grund
    unter «Übersprungen» aufgeführt. Ein Dokument, dessen Anfang es nicht entscheidet, wird ganz gelesen, und seine
-   Zeilen werden mit *unsicher, bitte prüfen* markiert. Der Zeitraum gehört nur dort zu dieser Prüfung, wo der Pfad ihn
-   offenlässt: Ein Dokument, dessen Pfad es ganz innerhalb des Zeitraums datiert, wird nicht daran geprüft. Ein Betrag,
-   den das Dokument nicht druckt, bleibt leer und wird nicht ausgerechnet. Enthält eine Tabelle einen Betrag vor und
-   nach Rabatt und passen die beiden nicht zum Rabatt in Prozent, wird der Betrag vor Rabatt weggelassen, und die
-   Zusammenfassung nennt das Dokument mit den gelesenen Zahlen: Sie wurden falsch gelesen, es gibt einen weiteren Abzug,
-   oder das Dokument ist falsch. Auch Dokumente mit einer Zeile ohne Betrag nach Rabatt werden genannt, weil eine Summe
-   über sie zu tief sein kann.
+   Zeilen werden mit *unsicher, bitte prüfen* markiert. Die Art des Dokuments wird zuerst geprüft, in einem eigenen
+   Schritt: Ein Dokument anderer Art wird mit seiner eigenen Art als Grund übersprungen, eines ähnlicher Art wird
+   gelesen und als *unsicher* markiert. Der Zeitraum gehört nur dort zu dieser Prüfung, wo der Pfad ihn offenlässt: Ein
+   Dokument, dessen Pfad es ganz innerhalb des Zeitraums datiert, wird nicht daran geprüft. Ein Betrag, den das Dokument
+   nicht druckt, bleibt leer und wird nicht ausgerechnet. Enthält eine Tabelle einen Betrag vor und nach Rabatt und
+   passen die beiden nicht zum Rabatt in Prozent, wird der Betrag vor Rabatt weggelassen, und die Zusammenfassung nennt
+   das Dokument mit den gelesenen Zahlen: Sie wurden falsch gelesen, es gibt einen weiteren Abzug, oder das Dokument ist
+   falsch. Auch Dokumente mit einer Zeile ohne Betrag nach Rabatt werden genannt, weil eine Summe über sie zu tief sein
+   kann.
 6. **Antworten.** Die Antwort zeigt die ersten Zeilen der Tabelle (bis zu 100), gefolgt von der Zusammenfassung, und die
    ganze Tabelle als CSV-Datei: im Chat an die Antwort angehängt, über die API als Download-Link. Ein Dokument, das
    nicht gelesen werden konnte, wird mit dem Grund unter der Tabelle aufgeführt; die Zeilen der anderen Dokumente sind
@@ -126,8 +129,9 @@ enthält drei Felder:
   Bedingung hier, etwa *nur die Verträge mit Hooli*, gilt für jede Anfrage des Profils, zusammen mit jeder Bedingung,
   die die Anfrage hinzufügt, und die Antwort nennt sie als *Bedingung aus dem Profil*. Sie wird getrennt von der Anfrage
   gelesen, sodass eine Anfrage sie einengen, aber nie ersetzen kann: Verlangt eine Anfrage etwas anderes (*«Verträge mit
-  Initech»*), wird nichts gelesen, und die Antwort nennt beides. Den Satz liest weiterhin ein Modell. Nutzen Sie daher
-  die Sammlungen, den Pfadfilter und den Dokumenttyp, die der Code durchsetzt, für alles, was ein Profil nie lesen darf.
+  Initech»*), wird nichts gelesen, und die Antwort nennt beides. Dasselbe gilt für eine Art von Dokument: Ein Profil für
+  *nur Hosting-Verträge* lehnt *«alle Transportverträge»* ab. Den Satz liest weiterhin ein Modell. Nutzen Sie daher die
+  Sammlungen, den Pfadfilter und den Dokumenttyp, die der Code durchsetzt, für alles, was ein Profil nie lesen darf.
 - **Dokumenttyp**: der eine Typ, den das Profil liest. Die Liste zeigt nur die Typen, die die Ingestion in den
   Sammlungen des Profils klassifiziert hat, mit der Anzahl Dokumente je Typ, und wie viele Dokumente keinen Typ haben.
   Wählen Sie genau einen.
@@ -401,7 +405,9 @@ solchen Dokuments, nennt ein Hinweis getrennt von seiner Antwort das Dokument. S
 
 Ein langes Dokument, das die Dokumentbedingung nicht erfüllt, wird nur in seinem ersten Teil gelesen: Sein Anfang
 entscheidet, und seine anderen Teile werden gar nicht gelesen. Siehe ADR
-`2026_11_18_document_condition_judged_in_the_first_extraction_window`.
+`2026_11_18_document_condition_judged_in_the_first_extraction_window`. Ein Dokument anderer Art als der verlangten wird
+nicht einmal so weit gelesen: Titel und Anfang entscheiden. Siehe ADR
+`2027_01_01_kind_of_document_judged_in_a_call_of_its_own`.
 
 ## Was er *nicht* tut
 

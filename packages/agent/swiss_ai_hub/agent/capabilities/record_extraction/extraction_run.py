@@ -33,6 +33,10 @@ class ExtractionRun(BaseModel):
         str | None,
         Field(description="Which documents count; a document that clearly fails it is skipped after its first part."),
     ] = None
+    document_kinds: Annotated[
+        list[str],
+        Field(description="Kinds the documents must be; one of another kind is skipped before anything is extracted."),
+    ] = []
     metadata_filter: Annotated[
         DocumentMetadataFilter | None,
         Field(

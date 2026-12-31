@@ -1,6 +1,6 @@
 from typing import Annotated, Self
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from swiss_ai_hub.core.generative_ai import (
     DocumentAttributeCondition,
     DocumentMetadataFilter,
@@ -24,6 +24,14 @@ class ProfileCondition(BaseModel):
         Field(
             description="Which documents count, in the instructions' own words, such as a supplier, a party, a number "
             "or a status, e.g. 'only the contracts with Hooli'; null when the instructions limit no documents."
+        ),
+    ] = None
+    kind_condition: Annotated[
+        str | None,
+        Field(
+            description="The kind of document the instructions limit the agent to when it is narrower than a general "
+            "type, in their own words, e.g. 'rental agreements'; null when they name only a type, such as contracts "
+            "or invoices, or limit no kind."
         ),
     ] = None
     document_types: Annotated[
@@ -55,9 +63,19 @@ class ProfileCondition(BaseModel):
     def known_attributes_only(cls, conditions: object) -> object:
         return ReadConditions.known_attributes(conditions)
 
+    @field_validator("kind_condition", mode="before")
+    @classmethod
+    def narrower_kind_only(cls, kind: object) -> object:
+        return ReadConditions.narrower_kind(kind)
+
+    @model_validator(mode="after")
+    def kind_stated_once(self) -> Self:
+        self.document_condition = ReadConditions.beyond_kind(self.document_condition, self.kind_condition)
+        return self
+
     @property
     def is_empty(self) -> bool:
-        return not (self.document_condition or self.metadata_filter or self.rows)
+        return not (self.document_condition or self.kind_condition or self.metadata_filter or self.rows)
 
     @property
     def metadata_filter(self) -> DocumentMetadataFilter | None:
@@ -85,7 +103,27 @@ class ProfileCondition(BaseModel):
         boundary = DocumentMetadataFilter(types=self.document_types)
         return [kind for kind in requested if boundary.allows_type(kind)]
 
+    def can_be_contradicted_by(
+        self,
+        conflict: Annotated[str, "What the reading model calls a conflict, in the user's words"],
+        kind: Annotated[str | None, "The kind of document the request names"],
+        is_another_kind: Annotated[
+            bool | None, "Whether that kind is another than the profile's; None when a side names none"
+        ],
+    ) -> bool:
+        """Whether these instructions set a condition of the sort the conflict names: a model also calls rental
+        agreements a conflict with "only contracts", and a party one with instructions that name none. A kind the
+        instructions leave out ("no NDAs") stands in their document condition."""
+        named, requested = (" ".join((text or "").casefold().split()) for text in (conflict, kind))
+        if is_another_kind and requested and (requested in named or named in requested):
+            return True
+        is_left_out = not self.kind_condition and named in (self.document_condition or "").casefold()
+        return (named != requested or is_left_out) and bool(
+            self.document_condition or self.attribute_conditions or self.rows
+        )
+
     def text(self, t: LocaleHandler) -> str:
         """The whole condition as the user reads it, the values code compares included, so a misreading shows."""
-        documents = DocumentConditionText.of(self.document_condition, None, t, self.metadata_filter)
+        kinds = [self.kind_condition] if self.kind_condition else []
+        documents = DocumentConditionText.of(self.document_condition, None, t, self.metadata_filter, kinds)
         return "; ".join(part for part in (documents, self.rows) if part)

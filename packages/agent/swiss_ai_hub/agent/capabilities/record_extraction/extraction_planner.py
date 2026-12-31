@@ -252,7 +252,7 @@ class ExtractionPlanner:
     def _condition(request: ExtractRecordsEvent, t: LocaleHandler) -> str | None:
         """The document condition with the selection's period in words, as the user reads it."""
         date_range = request.selection.path_date_range if request.selection else None
-        return DocumentConditionText.of(request.document_condition, date_range, t)
+        return DocumentConditionText.of(request.document_condition, date_range, t, kinds=request.document_kinds)
 
     @staticmethod
     def _sample_notices(
@@ -327,6 +327,7 @@ class ExtractionPlanner:
             tool_call_id=request.tool_call_id,
             collections=request.collections,
             document_condition=request.document_condition,
+            document_kinds=request.document_kinds,
             metadata_filter=request.selection.metadata_filter if request.selection else None,
             period=request.selection.path_date_range if request.selection else None,
             path_dates=path_dates,

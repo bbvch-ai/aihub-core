@@ -19,6 +19,7 @@ from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_summ
 from swiss_ai_hub.core.generative_ai.resources.costs.llm_cost_tracker import LLMCostTracker
 from swiss_ai_hub.core.generative_ai.resources.models.llm.llm_config import LLMConfig
 from swiss_ai_hub.core.generative_ai.retrievers.bucket_namespace_pair import BucketNamespacePair
+from swiss_ai_hub.core.generative_ai.structured_extraction.document_kind_check import DocumentKindCheck
 from swiss_ai_hub.core.generative_ai.structured_extraction.document_match import DocumentMatch
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_extractor import RecordExtractor
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_field import RecordField
@@ -386,6 +387,65 @@ async def test_a_long_contract_signed_on_its_last_page_is_unsure_not_skipped() -
     assert result.window_count > 1
     assert result.document_match.verdict == "unsure", result.document_match
     assert [record.values["position"] for record in result.records] == [1, 2, 3, 4, 5, 6]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("kind", "locale"),
+    [
+        ("transportation agreements", "en"),
+        ("Transportverträge", "de"),
+        ("contrats de transport", "fr"),
+        ("contratti di trasporto", "it"),
+    ],
+)
+async def test_only_contracts_of_the_requested_kind_are_read(kind: str, locale: str) -> None:
+    """Judged in the call that also extracts, a manufacturing or sponsorship agreement passed as "a type of
+    transportation agreement"."""
+    transport = ["Transportation Agreement", "Amendment No. 2 to Gas Transportation Agreement"]
+    others = ["Manufacturing Agreement", "Sponsorship Agreement", "Distributor Agreement", "Franchise Agreement"]
+    schema = RecordSchema(
+        fields=[RecordField(name="parties", type="string", description="The parties to the agreement")],
+        record_kind=kind,
+    )
+    config, llm, _ = _llm()
+
+    async def is_read(heading: str) -> bool:
+        text = f"# {heading}\n\nmade between Hooli Inc. and Initech AG. The goods are delivered by truck to Basel."
+        document = _document(text, title="scan-0042.pdf")
+        result = await RecordExtractor.extract(
+            schema, document, llm, config, LocaleHandler(locale), document_kinds=[kind]
+        )
+        return not result.skipped
+
+    assert await asyncio.gather(*(is_read(heading) for heading in transport)) == [True] * len(transport)
+    assert await asyncio.gather(*(is_read(heading) for heading in others)) == [False] * len(others)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("kind", "locale"),
+    [
+        ("service contracts", "en"),
+        ("Dienstleistungsverträge", "de"),
+        ("contrats de services", "fr"),
+        ("contratti di servizi", "it"),
+    ],
+)
+async def test_a_neighbouring_kind_is_left_open_rather_than_dropped(kind: str, locale: str) -> None:
+    """A document dropped by mistake is missing without a trace, one marked for checking is not."""
+    _, llm, _ = _llm()
+
+    async def verdict(heading: str) -> str:
+        text = f"# {heading}\n\nmade between Hooli Inc. and Initech AG. The provider performs the services."
+        match = await DocumentKindCheck.judge(
+            [kind], "scan-0042.pdf", text, llm, _windows_at_once(), LocaleHandler(locale)
+        )
+        return match.verdict
+
+    assert await verdict("Master Services Agreement") == "yes"
+    assert await verdict("Consulting Agreement") in ("yes", "unsure")
+    assert await verdict("Franchise Agreement") == "no"
 
 
 def _invoice(header: str) -> str:

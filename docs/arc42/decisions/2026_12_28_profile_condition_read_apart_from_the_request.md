@@ -26,7 +26,9 @@ Gemma-4-31B kept both. Since the "request as understood" shows that same reading
   of the schema the request's model fills, so that model cannot change it.
 - A request that contradicts it reads nothing, and the answer names both sides. The request's model names the other
   supplier, party, number or status, and code keeps that only when it stands in the user's own words: models also called
-  *all contracts* a contradiction.
+  *all contracts* a contradiction. *Amended 2027-01-01:* a kind of document (*only hosting agreements*) is such a
+  condition too, and code keeps a conflict only when the profile limits what it names. See ADR
+  `2027_01_01_kind_of_document_judged_in_a_call_of_its_own`.
 - The answer, the request form and the discovery loop state the condition on a line of its own. Dropping the document
   condition in the form drops the request's, not the profile's.
 - Instructions that cannot be read stop the request instead of reading documents without their condition.
