@@ -637,11 +637,20 @@ class TestOffer:
             assert "purpose" not in definitions[name].parameters.get("required", [])
         assert all(tool_set.options(name).purpose_argument is None for name in tool_set.names() if name not in asking)
 
-        await SandboxTools(_context()).run_command("python3 sum.py", purpose="Sum the Q3 revenue")
-        await SandboxTools(_context()).write_file("sum.py", "print(1)", purpose="Write the script")
+        sandbox.send_input = AsyncMock(return_value={})
+        sandbox.replace_file_content = AsyncMock(return_value={})
+        tools = SandboxTools(_context())
+        await tools.run_command("python3 sum.py", purpose="Sum the Q3 revenue")
+        await tools.send_process_input("p1", "yes\n", purpose="Confirm the prompt")
+        await tools.write_file("sum.py", "print(1)", purpose="Write the script")
+        await tools.replace_file_content("sum.py", "1", "2", purpose="Fix the script")
 
         sandbox.execute.assert_awaited_once_with("python3 sum.py", cwd=f"conversations/{THREAD}", wait=60)
+        sandbox.send_input.assert_awaited_once_with("p1", "yes\n")
         sandbox.write_file.assert_awaited_with(f"conversations/{THREAD}/sum.py", "print(1)")
+        sandbox.replace_file_content.assert_awaited_once_with(
+            f"conversations/{THREAD}/sum.py", [{"target": "1", "replacement": "2", "allow_multiple": False}]
+        )
 
 
 class TestUserFiles:
