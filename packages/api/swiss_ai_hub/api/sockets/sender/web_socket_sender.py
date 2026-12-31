@@ -79,7 +79,8 @@ class WebSocketSender:
 
     async def _speakers_of(self, thread_id: str) -> list[tuple[str, str]]:
         """Waits for the events received so far, because the result is cached and must not miss an agent that spoke. The
-        wait is part of the shared lookup, so all events of the thread wait for the same thing and stay in order."""
+        wait is part of the shared lookup, so all events of the thread wait for the same thing and stay in order. It has
+        no time limit: giving up would send a scoped token events of a thread it may not read."""
         await self.event_persister.wait_until_stored()
         speakers = await asyncio.to_thread(PersistedAgentEventEntity.agents_by_thread, [thread_id])
         return speakers.get(thread_id, [])

@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 from typing import Annotated, ClassVar
 
@@ -9,6 +10,7 @@ from nats.errors import TimeoutError as NatsTimeoutError
 
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.smart_tracer import get_tracer
 from swiss_ai_hub.core.requester.abstract_requester import AbstractRequester, TRequest, TResponse
+from swiss_ai_hub.core.requester.request_failed_error import RequestFailedError
 from swiss_ai_hub.core.tracing.nats_message_headers import NATSMessageHeaders
 
 logger = logging.getLogger(__name__)
@@ -86,6 +88,8 @@ class NCRequester(AbstractRequester[TRequest, TResponse]):
 
                 response_msg = await self._answer(subject, serialized.encode(), timeout, headers)
 
+                self._raise_reported_error(subject, response_msg.data)
+
                 # Deserialize response
                 response = self.response_cls.model_validate_json(response_msg.data)
 
@@ -105,6 +109,14 @@ class NCRequester(AbstractRequester[TRequest, TResponse]):
                 span.record_exception(e)
                 logger.exception(f"{self.name} request to {subject} failed: {e}")
                 raise
+
+    @staticmethod
+    def _raise_reported_error(subject: str, data: bytes) -> None:
+        """`NCResponder` reports a failed handler as an error reply. A response whose fields all have defaults would
+        accept that reply as an empty answer."""
+        reply = json.loads(data)
+        if isinstance(reply, dict) and reply.keys() == {"error", "error_type"}:
+            raise RequestFailedError(f"Request to {subject} failed: {reply['error_type']}: {reply['error']}")
 
     async def _answer(self, subject: str, payload: bytes, timeout: float, headers: dict[str, str]) -> Msg:
         """The first answer to the request, or a `TimeoutError` when no attempt gets one."""

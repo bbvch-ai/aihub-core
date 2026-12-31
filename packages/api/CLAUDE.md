@@ -372,7 +372,7 @@ agent NATS topics. Agents subscribe to thread-specific subjects.
 **Agents → API** (pub/sub): Agents publish `DisplayEvent`s. The API has two parallel NATS subscribers: `EventPersister`
 stores ALL events to MongoDB (audit trail) on a thread of its own, never on the event loop. A client can therefore see
 an event before it is stored, so `StoredEventsMiddleware` holds every request except the health probes back until the
-events received before it are stored; code that reads stored events outside a request awaits
+events received before it are stored, for at most 15 seconds; code that reads stored events outside a request awaits
 `EventPersister.wait_until_stored()` first. `WebSocketSender` broadcasts display events to connected WebSocket clients
 in real-time, wrapped in `ContextualizedAgentEvent` (adds agent_class, thread_id, locale context).
 

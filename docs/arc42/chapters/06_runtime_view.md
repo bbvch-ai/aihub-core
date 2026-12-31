@@ -128,7 +128,8 @@ that the Admin UI uses to render the complete event timeline for any thread. The
 in the order the events arrive, so a burst of events does not delay the other work of the API, such as answering agents
 that ask for their configuration. Clients receive an event before it is stored, so the API holds each request, except
 the health probes, back until the events it received before that request are stored. An answer to a question an agent
-just asked therefore always finds the question.
+just asked therefore finds the question. The wait ends after 15 seconds, so with a database that slow a request can
+still miss the latest events.
 
 ## Agent discovery and dynamic endpoint registration
 

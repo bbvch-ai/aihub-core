@@ -1,7 +1,7 @@
 """A client sees an event before it is stored, so its next request must not read the events without it."""
 
 import asyncio
-import time
+import threading
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -17,7 +17,6 @@ from swiss_ai_hub.api.persistance.events.event_persister import EventPersister
 from swiss_ai_hub.api.persistance.events.stored_events_middleware import StoredEventsMiddleware
 from swiss_ai_hub.api.runners.api_runner import ApiRunner
 
-SLOW_WRITE_SECONDS = 0.02
 BURST = 10
 
 
@@ -41,6 +40,7 @@ def _api(stored: list[str]) -> FastAPI:
 )
 async def test_a_request_waits_for_the_events_before_it_but_a_health_probe_does_not(path: str, waits: bool):
     stored: list[str] = []
+    database_is_back = threading.Event()
     api = _api(stored)
     api.state.event_persister = persister = EventPersister()
     topic = AgentInstanceTopic(
@@ -55,7 +55,7 @@ async def test_a_request_waits_for_the_events_before_it_but_a_health_probe_does_
     )
 
     def store(event: ThoughtEvent, _: AgentInstanceTopic) -> None:
-        time.sleep(SLOW_WRITE_SECONDS)
+        database_is_back.wait(10)
         stored.append(event.reasoning_content)
 
     with patch.object(PersistedAgentEventEntity, "persist_event", store):
@@ -65,10 +65,14 @@ async def test_a_request_waits_for_the_events_before_it_but_a_health_probe_does_
         ]
         await asyncio.sleep(0)
         async with _mounted(api) as client:
-            seen = (await client.get(path)).json()
+            request = asyncio.create_task(client.get(path))
+            await asyncio.wait([request], timeout=0.1 if waits else 5)
+            answered_before_storing = request.done()
+            database_is_back.set()
+            seen = (await request).json()
         await asyncio.gather(*writes)
 
-    assert (seen == BURST) is waits
+    assert (answered_before_storing, seen) == ((False, BURST) if waits else (True, 0))
 
 
 @pytest.mark.asyncio

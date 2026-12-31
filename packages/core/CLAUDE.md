@@ -419,7 +419,7 @@ Request-reply pattern for config fetching (decouples config from event payloads)
 - `AgentConfigClient.fetch_config(class, id)` → sends `FetchAgentConfigRequest` → receives config dict
 - `ProcessConfigClient.fetch_config(class, id)` → same pattern
 - Subject: `aihub.rpc.config.{entity_type}.{class}.{id}`
-- Unanswered requests are sent once more, then raise `TimeoutError`
+- Unanswered requests are sent once more, then raise `TimeoutError`; an error reply raises `RequestFailedError`
 
 ### Polling
 

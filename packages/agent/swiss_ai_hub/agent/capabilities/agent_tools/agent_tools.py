@@ -20,6 +20,7 @@ from swiss_ai_hub.core.events.agent import (
     ToolResultEvent,
 )
 from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
+from swiss_ai_hub.core.requester import RequestFailedError
 
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_arguments import AgentToolArguments
@@ -93,10 +94,10 @@ class AgentTools(Capability):
             return []
         try:
             online = await context.callable_agents.online_agents()
-        except TimeoutError:
-            # Asked on every message: a slow or restarting API costs this turn its agent tools, not the whole answer.
+        except (TimeoutError, RequestFailedError):
+            # Asked on every message: an API that is down costs this turn its agent tools, not the whole answer.
             context.unreachable_tools.append(ASK_AGENT_TOOL)
-            logger.warning("[agent-tools] The API did not list the callable agents in time; offering none")
+            logger.warning("[agent-tools] The API did not list the callable agents; offering none")
             return []
         chosen = OfferedAgents.choose(online, config, context.access, context.topic, ASK_AGENT_TOOL)
         await OfferedAgents.keep([offer.offered for offer in chosen], context.run_context)

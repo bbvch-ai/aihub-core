@@ -645,9 +645,9 @@ await responder.start()
 
 **Handler signature**: `async def handler(request: TRequest, subject: str) -> TResponse`
 
-**Error handling**: On exception, responds with `{"error": str, "error_type": str}`. Requester raises `TimeoutError` when no
-attempt gets a response, also when nothing listens on the subject. A request is sent twice by default, so only send
-requests that are safe to repeat.
+**Error handling**: On exception, responds with `{"error": str, "error_type": str}`, which the requester raises as
+`RequestFailedError`. It raises `TimeoutError` when no attempt gets a response, also when nothing listens on the
+subject. A request is sent twice by default, so only send requests that are safe to repeat.
 
 ### High-Level RPC Client (Preferred)
 

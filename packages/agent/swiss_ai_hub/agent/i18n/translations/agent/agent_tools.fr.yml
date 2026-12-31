@@ -22,7 +22,7 @@ result:
   no_answer: "%{agent} n'a pas répondu : aucun progrès pendant %{seconds} s. Ne le sollicitez plus dans cette réponse ; répondez sans lui. Dites à l'utilisateur que %{agent} n'a pas terminé, qu'une demande plus ciblée peut aboutir et qu'un administrateur peut vérifier cet agent et augmenter « Attendre une réponse (secondes) » dans le profil de cet assistant."
   still_working: "%{agent} travaillait encore après %{minutes} minutes, la durée maximale d'attente de cet assistant. Ne le sollicitez plus dans cette réponse ; répondez sans lui. Dites à l'utilisateur que %{agent} n'a pas terminé, qu'il est utile de diviser la demande en plus petites et qu'un administrateur peut augmenter « Attente maximale (minutes) » dans le profil de cet assistant."
   failed: L'agent a échoué sans répondre. Répondez sans lui et dites-le.
-  unavailable: "L'agent n'a pas pu démarrer, car la plateforme était surchargée à l'instant. Répondez sans lui, dites que l'agent est temporairement indisponible et que l'utilisateur peut reposer sa question dans un instant."
+  unavailable: "L'agent n'a pas pu démarrer, car la plateforme n'a pas pu le servir à l'instant. Répondez sans lui, dites que l'agent est temporairement indisponible et que l'utilisateur peut reposer sa question dans un instant."
   empty: L'agent a terminé sans répondre. Répondez sans lui et dites-le.
   notes: "Remarques sur la façon dont cette réponse a été obtenue, pas encore montrées à l'utilisateur :"
   table_expired: L'agent a créé un tableau, mais il n'est plus enregistré. Redemandez-en

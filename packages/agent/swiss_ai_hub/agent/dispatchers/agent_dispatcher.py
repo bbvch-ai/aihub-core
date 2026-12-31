@@ -42,6 +42,7 @@ from swiss_ai_hub.core.form.form import Form
 from swiss_ai_hub.core.form.normalization import transform_formkit_arrays
 from swiss_ai_hub.core.generative_ai import AgentMemory, GatewayGuardrails
 from swiss_ai_hub.core.i18n import LocaleHandler
+from swiss_ai_hub.core.requester import RequestFailedError
 from swiss_ai_hub.core.rpc import AgentConfigClient, CallableAgentsClient
 from swiss_ai_hub.core.secrets import SecretEncryptionService, SecretRedactor
 from swiss_ai_hub.core.streams import StreamManager
@@ -347,10 +348,10 @@ class AgentDispatcher(BaseDispatcher):
 
     @classmethod
     def _config_failure_event(cls, cause: Annotated[Exception, "Why there is no usable config."]) -> ExceptionEvent:
-        """An API that did not answer says nothing about the config, so it is reported as unavailable, not invalid."""
-        if isinstance(cause, TimeoutError):
+        """An API that could not hand out the config says nothing about it, so it is unavailable, not invalid."""
+        if isinstance(cause, TimeoutError | RequestFailedError):
             return ExceptionEvent(
-                message="The agent could not load its configuration because the API did not answer in time. This is "
+                message="The agent could not load its configuration because the API is unavailable just now. This is "
                 "temporary, please try again.",
                 http_status_code=HTTPStatus.SERVICE_UNAVAILABLE,
             )
