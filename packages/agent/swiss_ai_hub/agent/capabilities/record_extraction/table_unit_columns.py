@@ -72,7 +72,9 @@ _UNITS = frozenset(
 _SAME = {
     "chf": "fr|sfr|franken|schweizer franken|franc|francs|franc suisse|francs suisses|franco svizzero|franchi svizzeri",
     "eur": "€|euro|euros",
-    "usd": "$|us$|dollar|dollars|us dollar|us-dollar|us-dollars",
+    "usd": "us$|us dollar|us dollars|us-dollar|us-dollars",
+    # Not US dollars: the sign of more than twenty currencies, which an extracted table keeps where it cannot tell.
+    "$": "dollar|dollars",
     "gbp": "£|pound|pounds|pfund",
     "stk": "pcs|pc|pce|piece|pieces|st|stuck|stueck|pz|pezzo|pezzi",
     "h": "hr|hrs|hour|hours|std|stunde|stunden|heure|heures|ora|ore",
@@ -227,8 +229,12 @@ class TableUnitColumns:
             unit
             for unit in units
             if TableUnitColumns._named_for_a_currency(TableUnitColumns.folded(columns[unit]))
-            or len({code for code in TableUnitColumns._units(rows, unit) if code.upper() in _CURRENCY_CODES}) > 1
+            or len({code for code in TableUnitColumns._units(rows, unit) if TableUnitColumns._is_currency(code)}) > 1
         ]
+
+    @staticmethod
+    def _is_currency(canonical: str) -> bool:
+        return canonical.upper() in _CURRENCY_CODES or canonical in _CURRENCY_SIGNS
 
     @staticmethod
     def holds(columns: list[str], rows: list[list[str]], index: int) -> bool:

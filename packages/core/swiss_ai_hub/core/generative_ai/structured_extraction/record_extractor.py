@@ -11,6 +11,7 @@ from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document impo
 from swiss_ai_hub.core.generative_ai.resources.models.llm.llm_config import LLMConfig
 from swiss_ai_hub.core.generative_ai.structured_extraction.document_extraction_result import DocumentExtractionResult
 from swiss_ai_hub.core.generative_ai.structured_extraction.document_match import DocumentMatch
+from swiss_ai_hub.core.generative_ai.structured_extraction.dollar_currency_check import DollarCurrencyCheck
 from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record import RecordValue
 from swiss_ai_hub.core.generative_ai.structured_extraction.extraction_window_call import ExtractionWindowCall
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_merger import RecordMerger
@@ -91,8 +92,11 @@ class RecordExtractor:
         # Also for a single window: should its answer be cut off, the halves after the first need the header too.
         opening = RecordExtractor._opening(document.text, window_tokens, llm_config) if windows else ""
         positions = WindowSelection.choose(windows, max_windows or len(windows), row_terms)
-        # In a thread, because it reads the whole document and other extractions share the event loop.
+        # In threads, because they read the whole document and other extractions share the event loop.
         vat_rate_check = await asyncio.to_thread(VatRateCheck.for_document, schema, document.text)
+        dollar_currency_check = await asyncio.to_thread(
+            DollarCurrencyCheck.for_document, schema, document.text, document.summary.title
+        )
         call = ExtractionWindowCall(
             llm,
             schema.to_records_model(),
@@ -103,6 +107,7 @@ class RecordExtractor:
             limiter or asyncio.Semaphore(1),
             llm_config.token_counter,
             vat_rate_check,
+            dollar_currency_check,
             schema.printed_only_names,
         )
         if document_condition and positions:
@@ -113,6 +118,7 @@ class RecordExtractor:
             outcomes = await RecordExtractor._side_by_side(call, positions)
             result = RecordExtractor._result(provenance, positions, outcomes, len(windows))
         RecordExtractor._record_emptied_rates(provenance, vat_rate_check.emptied)
+        RecordExtractor._record_changed_currencies(provenance, dollar_currency_check)
         return result
 
     @staticmethod
@@ -181,6 +187,15 @@ class RecordExtractor:
         span.set_attribute("extraction.document.path", provenance.path)
         span.set_attribute("extraction.vat_rate.emptied", emptied)
         logger.info("[extract] %s: emptied %d VAT rates the document does not label", provenance.path, emptied)
+
+    @staticmethod
+    def _record_changed_currencies(provenance: RecordProvenance, check: DollarCurrencyCheck) -> None:
+        if not check.changed:
+            return
+        span = trace.get_current_span()
+        span.set_attribute("extraction.document.path", provenance.path)
+        span.set_attribute("extraction.dollar_currency.changed", check.changed)
+        logger.info("[extract] %s: changed %d dollar currencies", provenance.path, check.changed)
 
     @staticmethod
     def _prompt_args(

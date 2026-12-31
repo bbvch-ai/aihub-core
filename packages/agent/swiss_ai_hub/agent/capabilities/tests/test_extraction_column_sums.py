@@ -36,6 +36,15 @@ def test_amounts_in_several_currencies_are_summed_per_currency():
     )
 
 
+def test_a_dollar_of_unknown_currency_is_never_added_to_us_dollars():
+    rows = [["Five Guys", 23.19, "USD"], ["Five Guys", 23.76, "CAD"], ["Harbour Cafe", 14.5, "$"]]
+
+    assert ExtractionColumnSums.of(["Vendor", "Amount", "Currency"], rows) == (
+        [("Amount", "23.19 USD, 23.76 CAD, 14.5 $")],
+        ["Currency"],
+    )
+
+
 def test_amounts_in_one_currency_keep_one_sum():
     rows = [["Alpenlink AG", 100.0, "CHF"], ["Zephyr AG", 50.5, None]]
 
