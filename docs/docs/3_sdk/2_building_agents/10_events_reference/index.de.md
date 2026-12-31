@@ -1,6 +1,6 @@
 ---
 title: Ereignisreferenz
-source_sha: f8e2935655ebbd9d734a62d065d5ca20feec1d10c330eff3d47808dff59c1d97
+source_sha: d9d85d883e2a1b59ea8db0ffb56621442249d7fec18f32cd38d47fc74170366a
 ---
 
 # Ereignisreferenz
@@ -347,7 +347,7 @@ anders vermerkt. Der Zustand der Schleife reist auf diesen Ereignissen mit, soda
 | `ToolLoopFinishedEvent`     | `tool_loop`                  | Die Antwort (antwortend) oder der gesammelte Kontext (sammelnd)                       |
 | `ToolLoopStatusEvent`       | `tool_loop` (`DisplayEvent`) | Was die Schleife tut, während sie im Hintergrund sammelt                              |
 | `ToolLoopCondensedEvent`    | `tool_loop` (`DisplayEvent`) | Frühere Ergebnisse oder Züge, verdichtet, damit sie in den Kontext des Modells passen |
-| `ToolApprovalRequestEvent`  | `tool_loop`                  | Eine Ja/Nein-Bestätigung, bevor ein Tool läuft (eine HITL-Anfrage)                    |
+| `ToolApprovalRequestEvent`  | `tool_loop`                  | Bittet um die Freigabe eines Tool-Aufrufs: Ja/Nein oder für wie lange (HITL)          |
 | `ToolApprovalResponseEvent` | `tool_loop`                  | Die Antwort des Benutzers darauf                                                      |
 
 ### Dienstprogramme-Ereignisse

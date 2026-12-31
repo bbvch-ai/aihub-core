@@ -32,19 +32,24 @@ approval covered only that one tool, and the user could not tell from the dialog
    answer carries `remember`. The loop remembers only when `remember` is true **and** the stored request offered a
    remembering choice, so a plain yes from a client that shows no choices approves the call only. The OpenWebUI pipe
    shows the choices as a select in OpenWebUI's input dialog, which uses the same capped modal as the yes/no
-   confirmation; the remembering choice is preselected and Cancel declines. Requests asked on every call stay a plain
+   confirmation. Nothing is preselected: the select has the keyboard focus when the dialog opens and Enter confirms it,
+   so with a preselected choice a user typing their next message allowed commands for the whole conversation unread.
+   Confirming without a choice declines, like Cancel, and the chat says so. Requests asked on every call stay a plain
    yes/no.
 3. **One-way coverage.** `ToolOptions.approval_covers` lists the tools a remembered approval also lets through:
    `run_command` covers `send_process_input`, `write_file` and `replace_file_content`; `send_process_input` covers the
    two file tools; each file tool covers the other. Nothing covers `run_command`, since a command can do everything the
    others can, but not the other way round. A covered tool is remembered only when the run may use it and its own policy
-   lets an approval carry over, and no wider than the approval that covers it (`stricter` of the two scopes). The choice
-   names exactly those tools (`ToolApprovalCoverage` is the one source for both). Declines stay per tool.
+   lets an approval last as long as the one that covers it, and then for that long: with file writes set to once per
+   answer, a command allowed for the conversation does not cover them, since the next answer would ask again. The dialog
+   names exactly those tools (`ToolApprovalCoverage` is the one source for both) on a line of its own above the select
+   (`ToolApprovalRequestEvent.covers`), because a closed select cuts a long choice off. Declines stay per tool.
 4. **The assistant's own description, untrusted.** The four tools take an optional `purpose` argument
    (`ToolOptions.purpose_argument`). The dialog keeps showing the raw command, or for writes and edits the file path,
    and adds the purpose as one escaped line, at most 300 characters, labelled *The assistant's own description (not
-   checked)*; the status line shows it as "— the assistant says: …" (`ToolEvent.purpose`). It never reaches the policy,
-   the approval check or the choices. Without it, the dialog looks as before.
+   checked)*, which scrolls after three lines so that the dialog, which cannot scroll, keeps its buttons on a 600 px
+   high screen; the status line shows it as "— the assistant says: …" (`ToolEvent.purpose`). It never reaches the
+   policy, the approval check or the choices. Without it, the dialog looks as before.
 5. **OpenWebUI's question card is not used.** `request:user_input` renders its own card outside the capped modal, has a
    timeout of its own, and offers free text, which an approval must not accept.
 

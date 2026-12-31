@@ -42,7 +42,8 @@ class ToolOptions(BaseModel):
         list[str],
         Field(
             description=(
-                "Tools a remembered approval of this one also lets through, at the narrower scope; one-way on purpose."
+                "Tools a remembered approval of this one also lets through, unless they ask more often than it lasts; "
+                "one-way on purpose."
             )
         ),
     ] = []

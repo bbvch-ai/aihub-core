@@ -1,7 +1,7 @@
 ---
 title: Universal Agent
 description: Ein Assistent, der selbst entscheidet, ob er Ihr Wissen durchsucht, angehängte Dateien liest oder sich an Gespeichertes erinnert, und so lange weitermacht, bis er antworten kann.
-source_sha: ac01b5cbabfb1604859e85803c70d324f06d577c602dad96acb0c052b95b0f8e
+source_sha: 2ae8e00ab6e3d7adf3811d0b29a1077f9908394bf5e7a6ad12e7ef36a03a8bd1
 ---
 
 # Universal Agent
@@ -95,18 +95,22 @@ Einen Befehl ausführen, in einen Befehl tippen, eine Datei schreiben und eine D
 Unterhaltung, lässt der Dialog den Benutzer wählen:
 
 - **Nur diesen Aufruf erlauben**: Der nächste Aufruf fragt wieder.
-- **Für den Rest dieser Unterhaltung erlauben** (oder *dieser Antwort*): Spätere Aufrufe laufen ohne Rückfrage. Diese
-  Wahl ist vorausgewählt. Abbrechen lehnt den Aufruf ab.
+- **Für den Rest dieser Unterhaltung erlauben** (oder *dieser Antwort*): Spätere Aufrufe laufen ohne Rückfrage.
 
-Wer Befehle erlaubt, erlaubt damit auch das Tippen in Befehle sowie das Schreiben und Bearbeiten von Dateien; die Wahl
-nennt die Werkzeuge, die sie mit abdeckt. Umgekehrt gilt das nie: Eine erlaubte Dateiänderung oder das Tippen in einen
-Befehl lässt keinen neuen Befehl ohne Rückfrage laufen. Ein mit abgedecktes Werkzeug ist nie länger erlaubt als die
-Freigabe, die es abdeckt, und ein Werkzeug, das das Profil auf *Bei jedem Aufruf fragen* stellt, wird nie mit abgedeckt.
+Keine der beiden ist vorausgewählt. Wer ohne Wahl bestätigt, zum Beispiel mit der Eingabetaste, lehnt den Aufruf ab wie
+mit Abbrechen, und der Chat sagt, dass keine Option gewählt wurde.
+
+Wer Befehle erlaubt, erlaubt damit auch das Tippen in Befehle sowie das Schreiben und Bearbeiten von Dateien; eine Zeile
+über der Wahl nennt die Werkzeuge, die sie mit abdeckt. Umgekehrt gilt das nie: Eine erlaubte Dateiänderung oder das
+Tippen in einen Befehl lässt keinen neuen Befehl ohne Rückfrage laufen. Ein mit abgedecktes Werkzeug ist nie länger
+erlaubt als die Freigabe, die es abdeckt. Ein Werkzeug, für das das Profil öfter fragt, als die Freigabe gilt, wird
+nicht mit abgedeckt und fragt selbst, zum Beispiel eines mit *Bei jedem Aufruf fragen* oder, wenn Befehle für die
+Unterhaltung erlaubt sind, eines mit *Einmal pro Antwort fragen*.
 
 Der Dialog zeigt immer den Befehl selbst, beim Schreiben und Bearbeiten den Pfad der Datei. Der Assistent kann den
 Aufruf zusätzlich in eigenen Worten kurz beschreiben; diese Beschreibung steht neben dem Aufruf, beschriftet mit *Eigene
-Beschreibung des Assistenten (nicht geprüft)*, und die Statuszeile zeigt sie als «— laut Assistent: …». Sie entscheidet
-nichts: Ob und wie lange ein Aufruf erlaubt ist, hängt nie von ihr ab.
+Beschreibung des Assistenten (nicht geprüft)*; eine lange lässt sich nach drei Zeilen scrollen. Die Statuszeile zeigt
+sie als «— laut Assistent: …». Sie entscheidet nichts: Ob und wie lange ein Aufruf erlaubt ist, hängt nie von ihr ab.
 
 ::: warning Wer Befehle für eine Unterhaltung erlaubt, vertraut dem Rest dieser Unterhaltung
 Sobald ein Benutzer Befehle für die Unterhaltung erlaubt, kann eine Anweisung, die in einer später in dieser

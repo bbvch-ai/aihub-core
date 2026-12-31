@@ -1,6 +1,6 @@
 ---
 title: Human-in-the-Loop
-source_sha: ef2582c665355f2c871af4dee097c99fc7e5d0f4bffec12b40dca831ebd2a398
+source_sha: 9e86e3b4391dda268708ed5dea6f38857fa067f29f3046db3027af610cdb4090
 ---
 
 # Human-in-the-Loop
@@ -215,6 +215,11 @@ Die Werkzeugschleife stellt ihre Freigaben als eigene Bestätigung, `ToolApprova
 - `choices`: eine Liste von `ToolApprovalChoice` (`label`, `remember`), wenn eine Freigabe für spätere Aufrufe gelten
   kann, zum Beispiel «Nur diesen Aufruf erlauben» und «Für den Rest dieser Unterhaltung erlauben». Bei einem Werkzeug,
   das bei jedem Aufruf fragt, ist sie leer.
+- `covers`: ein Satz mit den weiteren Werkzeugen, die eine bleibende Freigabe ebenfalls durchlässt; `null`, wenn es
+  keine gibt. Zeigen Sie ihn ungekürzt neben der Wahl, denn der Benutzer erlaubt auch diese Werkzeuge.
+
+Wählen Sie keine der Möglichkeiten vor: Wer aus Gewohnheit bestätigt, würde sonst spätere Aufrufe erlauben, ohne zu
+lesen.
 
 `remember` in der Antwort sagt, ob der Benutzer auch spätere Aufrufe erlaubt hat; der Standardwert `false` erlaubt nur
 diesen Aufruf. Ein Client, der keine Wahl anzeigt, antwortet wie bisher mit Ja oder Nein, und nichts wird gemerkt. Wie

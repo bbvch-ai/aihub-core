@@ -86,18 +86,21 @@ Running a command, typing into one, writing a file and editing one ask **once pe
 When a tool asks once per answer or once per conversation, the dialog lets the user choose:
 
 - **Allow only this call**: the next call asks again.
-- **Allow for the rest of this conversation** (or *of this answer*): later calls run without asking. This choice is
-  preselected. Cancel declines the call.
+- **Allow for the rest of this conversation** (or *of this answer*): later calls run without asking.
 
-Allowing commands also covers typing into them and writing and editing files, and the choice names the tools it covers.
-The other way round never holds: allowing a file change, or typing into a command, does not let a new command run
-without asking. A covered tool is never allowed for longer than the approval that covers it, and a tool the profile sets
-to *Ask for every call* is never covered.
+Neither is preselected. Confirming without a choice, for example by pressing Enter, declines the call like Cancel does,
+and the chat says that no option was chosen.
+
+Allowing commands also covers typing into them and writing and editing files, and a line above the choice names the
+tools it covers. The other way round never holds: allowing a file change, or typing into a command, does not let a new
+command run without asking. A covered tool is never allowed for longer than the approval that covers it. A tool the
+profile asks for more often than the approval lasts is not covered and asks on its own, for example a tool set to *Ask
+for every call*, or one set to *Ask once per answer* when commands are allowed for the conversation.
 
 The dialog always shows the command itself, or for writes and edits the file's path. The assistant may add a short
 description of the call in its own words; it is shown beside the call, labelled *The assistant's own description (not
-checked)*, and the status line shows it as "— the assistant says: …". It decides nothing: whether and how long a call is
-allowed never depends on it.
+checked)*; a long one scrolls after three lines. The status line shows it as "— the assistant says: …". It decides
+nothing: whether and how long a call is allowed never depends on it.
 
 ::: warning Allowing commands for a conversation trusts the rest of that conversation
 Once a user allows commands for the conversation, an instruction hidden in a file or page the agent reads later in that
