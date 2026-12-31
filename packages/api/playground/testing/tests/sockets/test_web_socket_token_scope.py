@@ -47,6 +47,14 @@ class _FakeWebSocket:
         self.sent.append(data)
 
 
+async def _send_to_all(
+    manager: WebSocketManager, thread_agents: list[tuple[str, str]], agent: tuple[str, str] = HR_BOT
+) -> None:
+    event, topic = ChunkEvent(content="hi", model_name="m"), _topic(agent)
+    await manager.send_agent_event(event, topic, USER_ID)
+    await manager.send_agent_event_to_scoped(event, topic, USER_ID, thread_agents)
+
+
 def _topic(agent: tuple[str, str] = HR_BOT) -> AgentInstanceTopic:
     return AgentInstanceTopic(
         agent_class=agent[0],
@@ -72,7 +80,7 @@ class TestScopedConnections:
         manager = WebSocketManager()
         scoped, unscoped = await _connected(manager, HR_BOT_SCOPE), await _connected(manager, None)
 
-        await manager.send_agent_event(ChunkEvent(content="hi", model_name="m"), _topic(), USER_ID, [HR_BOT])
+        await _send_to_all(manager, [HR_BOT])
 
         assert (len(scoped.sent), len(unscoped.sent)) == (1, 1)
 
@@ -82,9 +90,7 @@ class TestScopedConnections:
         manager = WebSocketManager()
         scoped, unscoped = await _connected(manager, HR_BOT_SCOPE), await _connected(manager, None)
 
-        await manager.send_agent_event(
-            ChunkEvent(content="hi", model_name="m"), _topic(), USER_ID, [HR_BOT, FINANCE_BOT]
-        )
+        await _send_to_all(manager, [HR_BOT, FINANCE_BOT])
 
         assert (len(scoped.sent), len(unscoped.sent)) == (0, 1)
 
@@ -94,7 +100,7 @@ class TestScopedConnections:
         manager = WebSocketManager()
         scoped, unscoped = await _connected(manager, HR_BOT_SCOPE), await _connected(manager, None)
 
-        await manager.send_agent_event(ChunkEvent(content="hi", model_name="m"), _topic(FINANCE_BOT), USER_ID, [HR_BOT])
+        await _send_to_all(manager, [HR_BOT], FINANCE_BOT)
 
         assert (len(scoped.sent), len(unscoped.sent)) == (0, 1)
 
@@ -104,20 +110,32 @@ class TestScopedConnections:
         manager = WebSocketManager()
         scoped = await _connected(manager, HR_BOT_SCOPE)
 
-        await manager.send_agent_event(
-            ChunkEvent(content="hi", model_name="m"), _topic(MEMBER_MESSAGE), USER_ID, [HR_BOT]
-        )
+        await _send_to_all(manager, [HR_BOT], MEMBER_MESSAGE)
 
         assert len(scoped.sent) == 1
 
     @pytest.mark.asyncio
-    async def test_a_scoped_connection_refuses_an_event_whose_thread_agents_were_not_looked_up(self) -> None:
+    async def test_sending_without_the_thread_agents_leaves_out_the_scoped_connection(self) -> None:
         manager = WebSocketManager()
         scoped, unscoped = await _connected(manager, HR_BOT_SCOPE), await _connected(manager, None)
 
-        await manager.send_agent_event(ChunkEvent(content="hi", model_name="m"), _topic(), USER_ID, None)
+        await manager.send_agent_event(ChunkEvent(content="hi", model_name="m"), _topic(), USER_ID)
 
         assert (len(scoped.sent), len(unscoped.sent)) == (0, 1)
+
+    @pytest.mark.asyncio
+    async def test_a_connection_closed_while_another_fails_does_not_break_the_send(self) -> None:
+        manager = WebSocketManager()
+        broken = await _connected(manager, None)
+
+        async def close_and_fail(_: dict) -> None:
+            await manager.disconnect(broken, USER_ID)
+            raise RuntimeError("closed")
+
+        broken.send_json = close_and_fail
+        await manager.send_agent_event(ChunkEvent(content="hi", model_name="m"), _topic(), USER_ID)
+
+        assert manager.active_connections == {}
 
     @pytest.mark.asyncio
     async def test_a_scope_reaching_every_agent_is_not_kept(self) -> None:
@@ -125,7 +143,7 @@ class TestScopedConnections:
         manager = WebSocketManager()
         full_access = await _connected(manager, FULL_ACCESS_SCOPE)
 
-        await manager.send_agent_event(ChunkEvent(content="hi", model_name="m"), _topic(), USER_ID, None)
+        await manager.send_agent_event(ChunkEvent(content="hi", model_name="m"), _topic(), USER_ID)
 
         assert (manager.connection_token_scopes, manager.has_scoped_connection([USER_ID])) == ({}, False)
         assert len(full_access.sent) == 1
@@ -257,6 +275,47 @@ class TestSenderLooksUpSpeakers:
             await asyncio.gather(*tasks)
 
         assert [sent["event"]["content"] for sent in scoped.sent] == ["a", "b", "c", "d"]
+
+    @pytest.mark.asyncio
+    async def test_an_unscoped_connection_does_not_wait_for_the_events_to_be_stored(self) -> None:
+        manager = WebSocketManager()
+        sender = _sender(manager)
+        scoped, unscoped = await _connected(manager, HR_BOT_SCOPE), await _connected(manager, None)
+        stored = asyncio.Event()
+        sender.event_persister.wait_until_stored.side_effect = stored.wait
+
+        with self._speakers(HR_BOT):
+            sending = asyncio.create_task(self._send(sender))
+            await asyncio.sleep(0.05)
+            sent_while_waiting = (len(scoped.sent), len(unscoped.sent))
+            stored.set()
+            await sending
+
+        assert (sent_while_waiting, len(scoped.sent), len(unscoped.sent)) == ((0, 1), 1, 1)
+
+    @pytest.mark.asyncio
+    async def test_an_agent_whose_event_is_still_being_sent_already_counts(self) -> None:
+        """A slow connection holds up one event; the next one overtakes it on its way to the scoped connection."""
+        manager = WebSocketManager()
+        sender = _sender(manager)
+        scoped, slow = await _connected(manager, HR_BOT_SCOPE), await _connected(manager, None)
+
+        with self._speakers(HR_BOT):
+            await self._send(sender)
+            slow_send, resume = slow.send_json, asyncio.Event()
+
+            async def hold(data: dict) -> None:
+                slow.send_json = slow_send
+                await resume.wait()
+
+            slow.send_json = hold
+            overtaken = asyncio.create_task(self._send(sender, FINANCE_BOT))
+            await asyncio.sleep(0.01)
+            await self._send(sender)
+            resume.set()
+            await overtaken
+
+        assert len(scoped.sent) == 1
 
     @pytest.mark.asyncio
     async def test_an_agent_that_speaks_during_the_lookup_still_counts(self) -> None:
