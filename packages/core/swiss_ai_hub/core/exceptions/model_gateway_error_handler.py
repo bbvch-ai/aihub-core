@@ -8,6 +8,8 @@ from opentelemetry.trace import Status, StatusCode, get_current_span
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
+
 logger = logging.getLogger(__name__)
 
 
@@ -44,6 +46,13 @@ class ModelGatewayErrorHandler:
     # bucket also carries this deployment's own faults (a model name or parameter it got wrong),
     # which is the very incident this handler exists for.
     NON_ACTIONABLE_STATUSES: ClassVar[frozenset[int]] = frozenset({413, 422, 429})
+
+    # The provider or LiteLLM turns calls away for now: too many requests, a used-up quota or no capacity. Which one
+    # changes nothing for a chat user, and the raw message names LiteLLM internals, so that goes to the log only.
+    OVERLOADED_STATUSES: ClassVar[frozenset[int]] = frozenset({429, 529})
+
+    # A spending limit an administrator set in LiteLLM also answers 429, but waiting does not lift it.
+    SPENDING_LIMIT: ClassVar[re.Pattern[str]] = re.compile(r"budget", re.IGNORECASE)
 
     # The provider reports a transcription that yielded nothing as a bare segment count, so its own
     # wording names no cause at all. Matched in two places: to rewrite the response, and to let a
@@ -119,7 +128,9 @@ class ModelGatewayErrorHandler:
         ModelGatewayErrorHandler._log_status_error(request, exception.status_code, message)
         return ModelGatewayErrorHandler._failure_response(
             status_code=ModelGatewayErrorHandler._caller_facing_status(exception.status_code),
-            message=ModelGatewayErrorHandler._readable_cause(message),
+            message=ModelGatewayErrorHandler.user_message(
+                exception, LocaleHandler(getattr(request.state, "locale", None))
+            ),
             upstream_status=exception.status_code,
             exception=exception,
         )
@@ -193,6 +204,22 @@ class ModelGatewayErrorHandler:
         if isinstance(exception, APIStatusError):
             return ModelGatewayErrorHandler._readable_cause(ModelGatewayErrorHandler.upstream_message(exception))
         return str(exception)
+
+    @staticmethod
+    def is_overloaded(exception: Exception) -> bool:
+        """Whether the model turned the call away for now, so that the same request can work later."""
+        return (
+            isinstance(exception, APIStatusError)
+            and exception.status_code in ModelGatewayErrorHandler.OVERLOADED_STATUSES
+            and not ModelGatewayErrorHandler.SPENDING_LIMIT.search(ModelGatewayErrorHandler.upstream_message(exception))
+        )
+
+    @staticmethod
+    def user_message(exception: Exception, t: LocaleHandler) -> str:
+        """What a chat user reads about a failure; `cause_of` is what an operator reads in the log."""
+        if ModelGatewayErrorHandler.is_overloaded(exception):
+            return t("lib.llm.overloaded")
+        return ModelGatewayErrorHandler.cause_of(exception)
 
     @staticmethod
     def is_untranscribable_audio(exception: Exception) -> bool:

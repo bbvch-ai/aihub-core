@@ -191,11 +191,13 @@ class OpenaiController(TenantScopedController):
         )
         async def chat_completion(
             completion_request: Annotated[ChatCompletionRequest, Body],
+            request: Request,
             user: Annotated[UserIdentity, Security(self.user_with_permission("aihub.user.?>"))],
             t: Annotated[LocaleHandler, Depends(use_locale)],
             s3_client: Annotated[S3Client, Depends(use_s3)],
         ) -> ChatCompletion | StreamingResponse:
             completion_request.user = completion_request.user or user.id
+            request.state.locale = completion_request.localized(t).locale
             return await OpenaiService.chat_completion(
                 model_name=completion_request.model,
                 chat_completion_request=completion_request,
@@ -230,6 +232,8 @@ class OpenaiController(TenantScopedController):
             s3_client: Annotated[S3Client, Depends(use_s3)],
         ) -> ChatCompletion | StreamingResponse:
             completion_request.user = completion_request.user or user.id
+            # An error answered outside this route, such as the model gateway's, reads the language from here.
+            request.state.locale = completion_request.localized(t).locale
             model_name = completion_request.model
 
             aihub_headers = NATSMessageHeaders.extract_aihub_headers(dict(request.headers))
