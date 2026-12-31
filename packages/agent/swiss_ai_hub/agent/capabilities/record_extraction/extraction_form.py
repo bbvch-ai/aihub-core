@@ -75,15 +75,17 @@ class ExtractionForm:
 
     @staticmethod
     def typed_dropped(reply: str, key: str, t: LocaleHandler) -> bool:
-        """Whether a typed reply gives the part as its option that drops it, on a line of its own as the form's text
-        lists it, e.g. "Document Condition: Every document", so a typed answer drops it as the dialog's option does."""
-        header = t(f"{FORM}.{key}.header").casefold()
+        """Whether a typed reply gives the part as its option that drops it, e.g. "Document Condition: Every
+        document", so a typed answer drops it as the dialog's option does."""
         dropping = {ExtractionForm._plain(t(f"{FORM}.{key}.{label}")) for label in ("anything", "everything")}
-        for line in reply.splitlines():
-            named, colon, value = line.strip(_PUNCTUATION + "-").partition(":")
-            if colon and ExtractionForm._plain(named) == header and ExtractionForm._plain(value) in dropping:
-                return True
-        return False
+        return any(ExtractionForm._plain(value) in dropping for value in ExtractionForm.typed_values(reply, key, t))
+
+    @staticmethod
+    def typed_values(reply: str, key: str, t: LocaleHandler) -> list[str]:
+        """What a typed reply gives for the part, on lines of their own as the form's text lists them."""
+        header = t(f"{FORM}.{key}.header").casefold()
+        parts = (line.strip(_PUNCTUATION + "-").partition(":") for line in reply.splitlines())
+        return [value.strip() for named, colon, value in parts if colon and ExtractionForm._plain(named) == header]
 
     @staticmethod
     def written(answer: dict[str, Any] | None) -> str | None:

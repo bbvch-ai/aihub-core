@@ -675,9 +675,9 @@ must be loaded explicitly when constructing settings instances.
 
 OpenTelemetry: `SmartTracer` for span creation, `@trace_fn` decorator for automatic function tracing.
 
-`TelemetryRedactor` masks credentials in every log record and exported span: values of secret settings,
-known shapes (`sk-…`, `Bearer …`, JWT, `enc:v1:…`) and values under a secret name (`client_secret=…`, `"password": "…"`).
-It is a safety net. Keep secrets in `SecretStr`, because an unknown shape under a harmless name is not recognised.
+`TelemetryRedactor` masks credentials in every log record and exported span: values of secret settings, known shapes
+(`sk-…`, `Bearer …`, JWT, `enc:v1:…`) and values under a secret name (`client_secret=…`, `"password": "…"`). It is a
+safety net. Keep secrets in `SecretStr`, because an unknown shape under a harmless name is not recognised.
 
 ## Displayers
 
@@ -861,7 +861,7 @@ read no agent configuration:
   the request does not define) is asked for in the document's own word and keeps only values the document prints:
   `ExtractionWindowCall` empties the others, because the model fills them in even when told not to. `PrintedText`
   decides what is printed, as whole words and without a word that only names a number ("Order No. 4711").
-- **`RecordExtractor.extract(schema, document, llm, llm_config, t, instructions=None, *, limiter=None, max_windows=None, row_terms=None, document_condition=None)`**
+- **`RecordExtractor.extract(schema, document, llm, llm_config, t, instructions=None, *, limiter=None, max_windows=None, row_terms=None, document_condition=None, document_kinds=None)`**
   returns a `DocumentExtractionResult` whose records carry `RecordProvenance`. `instructions` is the filter ("only
   hardware"); filters never become fields. The document must be loaded whole. Windows run side by side under the
   caller's `limiter` (one by one without). With `max_windows` a longer document is read in part: `WindowSelection` keeps
@@ -886,6 +886,11 @@ read no agent configuration:
   `document_match`. Each verdict is set on the current span (`extraction.document.path`,
   `extraction.document_condition.verdict`, `.reason`) and logged, so false skips can be sampled later. ADR
   `2026_11_18_document_condition_judged_in_the_first_extraction_window`.
+- **Kind of document:** with `document_kinds` ("rental agreements"), `DocumentKindCheck` judges the title and opening in
+  a call of its own before anything is extracted: judged in the extracting call, a model names the right kind and still
+  says "yes" to have a record to return. The model answers with the relation (`same`, `similar`, `other`, `unknown`) and
+  code makes the verdict; every kind listed has to hold. Keep the kind out of `document_condition`. ADR
+  `2027_01_01_kind_of_document_judged_in_a_call_of_its_own`.
 - **VAT rates:** `VatRateCheck` recognises a VAT rate column by its name (`vat_rate`) and empties a rate in it that the
   document does not label as tax (MWST, USt, VAT, TVA, IVA) in its line, cell, column or the cell beside it. It runs on
   every model answer before overlapping windows are merged, because a wrong rate in one window would keep the line

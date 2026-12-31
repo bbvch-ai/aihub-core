@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from llama_index.core.llms import LLM
 from llama_index.core.prompts.rich import RichPromptTemplate
@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document import KnowledgeDocument
 from swiss_ai_hub.core.generative_ai.resources.models.llm.llm_config import LLMConfig
 from swiss_ai_hub.core.generative_ai.structured_extraction.document_extraction_result import DocumentExtractionResult
+from swiss_ai_hub.core.generative_ai.structured_extraction.document_kind_check import DocumentKindCheck
 from swiss_ai_hub.core.generative_ai.structured_extraction.document_match import DocumentMatch
 from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record import RecordValue
 from swiss_ai_hub.core.generative_ai.structured_extraction.extraction_window_call import ExtractionWindowCall
@@ -69,6 +70,11 @@ class RecordExtractor:
             "Which documents count, e.g. 'only contracts with Hooli'; judged on the first window, and a document that "
             "clearly fails it is not read further",
         ] = None,
+        document_kinds: Annotated[
+            list[str] | None,
+            "Kinds the document must be, each narrower than its type, e.g. 'rental agreements'; judged on its title "
+            "and opening before anything is extracted",
+        ] = None,
     ) -> DocumentExtractionResult:
         """Malformed model output becomes a failed result for this document instead of a raise.
 
@@ -76,8 +82,8 @@ class RecordExtractor:
         cannot handle must not cost the records of the others. A document fails as a whole, never with the records of
         the windows that worked, because a partial list would read as complete. For the same reason a document read
         only in part, because it has more windows than `max_windows`, says so in the result. A document that clearly
-        fails the document condition is a result too, skipped after its first window, never a raise. Infrastructure
-        errors still raise.
+        fails the document condition is a result too, skipped after its first window, never a raise; one of another
+        kind than `document_kinds` is skipped before it. Infrastructure errors still raise.
         """
         RecordExtractor._require_whole(document)
         provenance = RecordProvenance.from_summary(document.summary)
@@ -91,6 +97,13 @@ class RecordExtractor:
         # Also for a single window: should its answer be cut off, the halves after the first need the header too.
         opening = RecordExtractor._opening(document.text, window_tokens, llm_config) if windows else ""
         positions = WindowSelection.choose(windows, max_windows or len(windows), row_terms)
+        limiter = limiter or asyncio.Semaphore(1)
+        kind_match = None
+        if document_kinds and positions:
+            kind_match = await DocumentKindCheck.judge(document_kinds, document.summary.title, opening, llm, limiter, t)
+            RecordExtractor._record_judgement(provenance, kind_match, "document_kind")
+            if kind_match.fails:
+                return DocumentExtractionResult.skipped_by(provenance, kind_match, len(windows))
         # In a thread, because it reads the whole document and other extractions share the event loop.
         vat_rate_check = await asyncio.to_thread(VatRateCheck.for_document, schema, document.text)
         call = ExtractionWindowCall(
@@ -100,18 +113,18 @@ class RecordExtractor:
             prompt_args,
             windows,
             opening,
-            limiter or asyncio.Semaphore(1),
+            limiter,
             llm_config.token_counter,
             vat_rate_check,
             schema.printed_only_names,
         )
         if document_condition and positions:
             result = await RecordExtractor._judged_first(
-                call, schema.to_records_model(judged=True), positions, provenance
+                call, schema.to_records_model(judged=True), positions, provenance, kind_match
             )
         else:
             outcomes = await RecordExtractor._side_by_side(call, positions)
-            result = RecordExtractor._result(provenance, positions, outcomes, len(windows))
+            result = RecordExtractor._result(provenance, positions, outcomes, len(windows), kind_match)
         RecordExtractor._record_emptied_rates(provenance, vat_rate_check.emptied)
         return result
 
@@ -127,6 +140,7 @@ class RecordExtractor:
         judged_model: type[BaseModel],
         positions: list[int],
         provenance: RecordProvenance,
+        kind_match: Annotated[DocumentMatch | None, "The verdict on the document's kind, when one was asked"] = None,
     ) -> DocumentExtractionResult:
         """Window 0 alone, then the other windows side by side only when the document may meet the condition.
 
@@ -137,11 +151,12 @@ class RecordExtractor:
         if isinstance(judged, ValueError):
             return RecordExtractor._result(provenance, positions[:1], [judged], window_count)
         match, first = judged
-        RecordExtractor._record_judgement(provenance, match)
+        RecordExtractor._record_judgement(provenance, match, "document_condition")
         if match.fails:
             return DocumentExtractionResult.skipped_by(provenance, match, window_count)
         outcomes = [first, *await RecordExtractor._side_by_side(call, positions[1:])]
-        return RecordExtractor._result(provenance, positions, outcomes, window_count, match)
+        doubted = kind_match if kind_match is not None and kind_match.unsure else match
+        return RecordExtractor._result(provenance, positions, outcomes, window_count, doubted)
 
     @staticmethod
     def _result(
@@ -164,13 +179,15 @@ class RecordExtractor:
         )
 
     @staticmethod
-    def _record_judgement(provenance: RecordProvenance, match: DocumentMatch) -> None:
+    def _record_judgement(
+        provenance: RecordProvenance, match: DocumentMatch, judged: Literal["document_condition", "document_kind"]
+    ) -> None:
         """On the span of `extract`, so verdicts can be queried per document to label a sample of them later."""
         span = trace.get_current_span()
         span.set_attribute("extraction.document.path", provenance.path)
-        span.set_attribute("extraction.document_condition.verdict", match.verdict)
-        span.set_attribute("extraction.document_condition.reason", match.reason[:MAX_TRACED_REASON_CHARACTERS])
-        logger.info("[extract] %s: document condition %s: %s", provenance.path, match.verdict, match.reason)
+        span.set_attribute(f"extraction.{judged}.verdict", match.verdict)
+        span.set_attribute(f"extraction.{judged}.reason", match.reason[:MAX_TRACED_REASON_CHARACTERS])
+        logger.info("[extract] %s: %s %s: %s", provenance.path, judged.replace("_", " "), match.verdict, match.reason)
 
     @staticmethod
     def _record_emptied_rates(provenance: RecordProvenance, emptied: int) -> None:

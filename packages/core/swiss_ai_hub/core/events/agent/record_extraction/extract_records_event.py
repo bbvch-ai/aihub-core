@@ -51,6 +51,14 @@ class ExtractRecordsEvent(ControlAndDisplayEvent):
             "on single rows, and never the period, which is the selection's `path_date_range`."
         ),
     ] = None
+    document_kinds: Annotated[
+        list[str],
+        Field(
+            description="Kinds the documents must be, each narrower than its type, e.g. 'rental agreements'; judged on "
+            "the title and start of each document before anything is extracted, and a document of another kind yields "
+            "no rows."
+        ),
+    ] = []
     row_terms: Annotated[
         str | None,
         Field(

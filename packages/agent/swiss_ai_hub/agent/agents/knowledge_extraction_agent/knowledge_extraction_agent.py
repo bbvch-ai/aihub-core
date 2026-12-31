@@ -329,6 +329,7 @@ class KnowledgeExtractionAgent(Agent):
             confirmed.path_date_range,
             confirmed.bounded_filter,
             confirmed.record_kind,
+            confirmed.bounded_kinds,
         )
 
     @step(

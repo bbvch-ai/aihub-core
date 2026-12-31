@@ -1,9 +1,19 @@
 import logging
+import re
 from typing import Annotated
 
 from swiss_ai_hub.core.generative_ai import DocumentAttribute, DocumentAttributeCondition, DocumentType
 
 logger = logging.getLogger(__name__)
+
+# The names of the type whose documents almost always carry a narrower title, in the agent's languages.
+_GENERAL_KIND_WORDS = frozenset(
+    "contract contracts agreement agreements vertrag verträge verträgen vereinbarung vereinbarungen contrat contrats "
+    "accord accords contratto contratti accordo accordi".split()
+)
+_FILLER_WORDS = frozenset(
+    "all every the and or alle aller und oder tous toutes les et ou tutti tutte gli i e o".split()
+)
 
 
 class ReadConditions:
@@ -40,6 +50,31 @@ class ReadConditions:
                 [condition["attribute"] for condition in unknown],
             )
         return [condition for condition in conditions if condition not in unknown]
+
+    @staticmethod
+    def narrower_kind(kind: Annotated[object, "The kind of document as the model wrote it"]) -> object:
+        """No kind when it only names the type "contract": a model asked whether a license agreement is one of "all
+        agreements" also says no, and right documents would be left out."""
+        return kind if isinstance(kind, str) and ReadConditions.narrowing_words(kind) else None
+
+    @staticmethod
+    def narrowing_words(text: Annotated[str, "A kind of document, or a condition that may name one"]) -> set[str]:
+        """Its words beside "all" and the names of the type "contract"."""
+        return set(re.findall(r"\w+", text.casefold())) - _GENERAL_KIND_WORDS - _FILLER_WORDS
+
+    @staticmethod
+    def beyond_kind(
+        documents: Annotated[str | None, "The condition on the documents, in words"],
+        kind: Annotated[str | None, "The kind of document, in words"],
+    ) -> str | None:
+        """The condition without the part that only repeats the kind, which is judged on its own: judged once more next
+        to the extraction, a document the kind left open could be dropped instead of marked for checking. The form lists
+        the parts with semicolons, and a model that reads it again may copy the line."""
+        if not documents or not kind:
+            return documents
+        parts = [part.strip() for part in documents.split(";")]
+        kept = [part for part in parts if part.casefold() != kind.strip().casefold()]
+        return documents if len(kept) == len(parts) else "; ".join(kept) or None
 
     @staticmethod
     def only_for_rows(

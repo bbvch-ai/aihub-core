@@ -197,6 +197,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.generative_ai.structured_extraction.document_extraction_result import (
         DocumentExtractionResult,
     )
+    from swiss_ai_hub.core.generative_ai.structured_extraction.document_kind_check import DocumentKindCheck
     from swiss_ai_hub.core.generative_ai.structured_extraction.document_match import DocumentMatch
     from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record import ExtractedRecord, RecordValue
     from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_table_csv import ExtractedTableCsv
@@ -263,6 +264,7 @@ __all__ = [
     "PathDateVerdict",
     "KnowledgeSemanticSearchUnavailableError",
     "DocumentExtractionResult",
+    "DocumentKindCheck",
     "DocumentMatch",
     "ExtractedRecord",
     "RecordValue",
@@ -443,6 +445,7 @@ _LAZY_IMPORTS = {
     "PathDateRange": "swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_range",
     "PathDateVerdict": "swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_verdict",
     "DocumentExtractionResult": "swiss_ai_hub.core.generative_ai.structured_extraction.document_extraction_result",
+    "DocumentKindCheck": "swiss_ai_hub.core.generative_ai.structured_extraction.document_kind_check",
     "DocumentMatch": "swiss_ai_hub.core.generative_ai.structured_extraction.document_match",
     "ExtractedRecord": "swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record",
     "RecordValue": "swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record",

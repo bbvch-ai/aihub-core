@@ -26,7 +26,11 @@ class ExtractionRequestParts(BaseModel):
         return cls(
             where=", ".join(location.describe() for location in reading.locations) or t(f"{FORM}.where.everything"),
             documents=DocumentConditionText.of(
-                reading.document_condition, reading.path_date_range, t, reading.metadata_filter
+                reading.document_condition,
+                reading.path_date_range,
+                t,
+                reading.metadata_filter,
+                [reading.kind_condition] if reading.kind_condition else [],
             )
             or t(f"{FORM}.documents.everything"),
             rows=reading.instructions or t(f"{FORM}.rows.everything"),
@@ -40,7 +44,12 @@ class ExtractionRequestParts(BaseModel):
         """Which parts the request named; a part it did not name has nothing to drop, in the dialog or typed."""
         return {
             "where": bool(reading.locations),
-            "documents": bool(reading.document_condition or reading.path_date_range or reading.metadata_filter),
+            "documents": bool(
+                reading.document_condition
+                or reading.kind_condition
+                or reading.path_date_range
+                or reading.metadata_filter
+            ),
             "rows": bool(reading.instructions),
             "columns": bool(reading.fields),
             "exact": bool(reading.document_terms),

@@ -2262,6 +2262,14 @@ class TestConfirmedRequestInDiscovery:
         assert request.document_condition == "only signed versions"
 
     @pytest.mark.asyncio
+    async def test_the_confirmed_kind_of_document_is_judged_on_what_the_search_selected(self):
+        confirmed = _reading().model_copy(update={"kind_condition": "rental agreements"})
+
+        request, _ = await _plan(confirmed, [_selecting([{"content_query": "Hooli"}])])
+
+        assert request.document_kinds == ["rental agreements"]
+
+    @pytest.mark.asyncio
     async def test_the_discovery_loop_is_told_the_document_condition(self):
         loop, _, _ = await _discover(_reading(document_condition="from Hooli"), discovery=True)
 
