@@ -12,6 +12,7 @@ export type ApprovalScope = 'once' | 'conversation'
 export interface ApprovalDialogSeen {
   text: string
   options: string[]
+  /** The label of the option chosen before the test picks one; empty while none is, undefined without a select. */
   selected: string | undefined
   renderedBold: boolean
   images: number
@@ -157,8 +158,9 @@ export class ChatDriver {
   }
 
   /**
-   * Waits for the answer, giving `choice` to every approval question on the way, and counts the questions. A question
-   * that offers how long the approval lasts gets `scope` picked first; without `scope` the preselected choice stands.
+   * Waits for the answer, giving `choice` to every approval question on the way, and counts the questions. Nothing is
+   * preselected in a question that offers how long the approval lasts, so confirming one takes a `scope`; a question
+   * that offers none, because its tool asks for every call, takes no `scope`.
    */
   async answerApprovals(
     choice: 'Confirm' | 'Cancel',
@@ -171,6 +173,8 @@ export class ChatDriver {
         dialogs.push(await this.approvalDialogSeen())
         if (scope !== undefined) {
           await this.chooseApprovalScope(scope)
+        } else if (choice === 'Confirm') {
+          expect(await this.approvalScopeSelect.count(), 'confirming a dialog with a choice needs a scope').toBe(0)
         }
         await this.approvalDialog.getByRole('button', { name: choice, exact: true }).click()
         await expect(this.approvalDialog).toBeHidden()
@@ -186,15 +190,24 @@ export class ChatDriver {
     return this.approvalDialog.getByRole('combobox')
   }
 
-  /** Picks the option by the start of its label, since the remembering one names the tools it also covers. */
+  /** Fails when the dialog offers no choice, so a test of a choice cannot pass on a plain yes/no question. */
   async chooseApprovalScope(scope: ApprovalScope): Promise<void> {
-    if ((await this.approvalScopeSelect.count()) === 0) {
-      return
-    }
-    const options = await this.approvalScopeSelect.locator('option').allTextContents()
-    const label = options.map((option) => option.trim()).find((option) => option.startsWith(APPROVAL_SCOPE_LABELS[scope]))
-    expect(label, `the dialog offers "${APPROVAL_SCOPE_LABELS[scope]}"`).toBeDefined()
-    await this.approvalScopeSelect.selectOption({ label: label as string })
+    await expect(this.approvalScopeSelect, 'the dialog lets the user choose how long the approval lasts').toHaveCount(1)
+    expect(await this.approvalScopes(), `the dialog offers "${APPROVAL_SCOPE_LABELS[scope]}"`).toContain(
+      APPROVAL_SCOPE_LABELS[scope],
+    )
+    await this.approvalScopeSelect.selectOption({ label: APPROVAL_SCOPE_LABELS[scope] })
+  }
+
+  /** The labels on offer, without OpenWebUI's own placeholder, which is the option with the empty value. */
+  private async approvalScopes(): Promise<string[]> {
+    return this.approvalScopeSelect
+      .locator('option')
+      .evaluateAll((options) =>
+        (options as HTMLOptionElement[])
+          .filter((option) => option.value !== '')
+          .map((option) => option.textContent?.trim() ?? ''),
+      )
   }
 
   private async approvalDialogSeen(): Promise<ApprovalDialogSeen> {
@@ -202,8 +215,12 @@ export class ChatDriver {
     const hasSelect = (await select.count()) > 0
     return {
       text: (await this.approvalDialog.innerText()).trim(),
-      options: hasSelect ? (await select.locator('option').allTextContents()).map((option) => option.trim()) : [],
-      selected: hasSelect ? ((await select.locator('option:checked').textContent()) ?? '').trim() : undefined,
+      options: await this.approvalScopes(),
+      selected: hasSelect
+        ? await select.evaluate((element: HTMLSelectElement) =>
+            element.value === '' ? '' : (element.selectedOptions[0]?.textContent?.trim() ?? ''),
+          )
+        : undefined,
       renderedBold: (await this.approvalDialog.locator('b, strong').count()) > 0,
       images: await this.approvalDialog.locator('img').count(),
     }

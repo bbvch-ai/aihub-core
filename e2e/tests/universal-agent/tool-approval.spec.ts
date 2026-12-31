@@ -7,6 +7,13 @@ import { expect, test } from './support/openwebui-test'
 import { ThrowawayProfileFixture } from './support/throwaway-profile'
 
 const WEST_Q3 = GROUND_TRUTH['sales.xlsx'].q3_revenue_by_region.West
+/** Longer than the 300 characters the agent shows, so the dialog has its longest description. */
+const LONG_PURPOSE =
+  'Read the sales workbook, add up the revenue of the third quarter for every region one after the other, compare the ' +
+  'sum of the regions with the total the workbook states, and print each region on a line of its own, so that the ' +
+  'figures for West and for the other regions can be checked against the workbook by hand before they are used in ' +
+  'the quarterly report.'
+const LONG_PURPOSE_REQUEST = `Set the call's purpose argument to exactly this text, unchanged: ${LONG_PURPOSE}`
 const QUESTION = 'Run a command that computes the total Q3 revenue for region West in sales.xlsx, and give me the total.'
 
 test.describe('Approval of every run_command call', () => {
@@ -45,11 +52,11 @@ test.describe('Approval of every run_command call', () => {
 
   // Playwright scrolls a clipped button into view when clicking, so B1-B4 pass on a dialog taller than the screen;
   // each dialog is measured before its click instead. The model often inspects the file with a short command first.
-  test('B5 @llm a long command scrolls inside the dialog and its buttons stay on screen', async ({ chat, page }) => {
+  test('B5 @llm a long command with a long purpose scrolls inside the dialog and its buttons stay on screen', async ({ chat, page }) => {
     await page.setViewportSize({ width: 1280, height: 600 })
     await chat.send(
       'In one single run_command call, run a Python script of at least 60 lines over sales.xlsx: put a comment ' +
-        'line above every statement and print the Q3 revenue of each region on its own line. Do not shorten it.',
+        `line above every statement and print the Q3 revenue of each region on its own line. Do not shorten it. ${LONG_PURPOSE_REQUEST}`,
     )
 
     const dialogs: ApprovalDialogLayout[] = []
@@ -70,6 +77,7 @@ test.describe('Approval of every run_command call', () => {
       dialogs.some((layout) => layout.boxScrolls),
       'at least one command was long enough to scroll in its box',
     ).toBe(true)
+    skipUnlessLongest(dialogs)
   })
 })
 
@@ -117,9 +125,8 @@ test.describe('Sandbox defaults without approval rules', () => {
     const { answer, approvals, dialogs } = await chat.answerApprovals('Cancel')
 
     expect(approvals, 'a profile without rules still asks before a command').toBeGreaterThan(0)
-    expect(dialogs[0].options[0]).toBe(APPROVAL_SCOPE_LABELS.once)
-    expect(dialogs[0].options[1]).toMatch(/^Allow for the rest of this conversation/)
-    expect(dialogs[0].selected, 'the conversation-wide choice is preselected').toBe(dialogs[0].options[1])
+    expect(dialogs[0].options).toEqual([APPROVAL_SCOPE_LABELS.once, APPROVAL_SCOPE_LABELS.conversation])
+    expect(dialogs[0].selected, 'nothing is preselected').toBe('')
     const results = answer.callsOf('run_command').map((call) => call.result)
     expect(results.every((result) => result === undefined || result.startsWith('Error'))).toBe(true)
   })
@@ -130,7 +137,9 @@ test.describe('Sandbox defaults without approval rules', () => {
   }) => {
     await page.setViewportSize({ width: 1280, height: 600 })
     await chat.send(
-      'First run `ls -la` with run_command. Then write a Python script west_q3.py with write_file that prints the ' +
+      'First, in one single run_command call, run a Python script of at least 60 lines over sales.xlsx that puts a ' +
+        `comment line above every statement and prints the names of its columns. ${LONG_PURPOSE_REQUEST} ` +
+        'Then write a Python script west_q3.py with write_file that prints the ' +
         'total Q3 revenue for region West in sales.xlsx, run it with run_command, and give me the total.',
     )
 
@@ -149,7 +158,9 @@ test.describe('Sandbox defaults without approval rules', () => {
     const commandAsked = dialogs.findIndex((dialog) => dialog.text.includes('Run Command'))
     expect(commandAsked, 'a command was asked for').toBeGreaterThanOrEqual(0)
     expect(dialogs.length, 'nothing asks after a command was allowed for the conversation').toBe(commandAsked + 1)
-    expect(dialogs[commandAsked].text).toContain('also for')
+    expect(dialogs[commandAsked].text).toContain(
+      'Allowing the rest of this conversation also allows: Type into Command, Write File, Edit File',
+    )
     expect(dialogs, 'select, buttons and one box on a 600 px screen').toEqual(
       dialogs.map((dialog) => ({ ...dialog, buttonsOnScreen: true, selectOnScreen: true, boxes: 1 })),
     )
@@ -165,6 +176,7 @@ test.describe('Sandbox defaults without approval rules', () => {
     const later = await chat.answerApprovals('Cancel')
     expect(later.approvals, 'later commands and edits in the conversation run without asking').toBe(0)
     expect(later.answer.callsOf('run_command').length).toBeGreaterThan(0)
+    skipUnlessLongest(dialogs)
   })
 
   test('B7 @llm allowing only this call asks again for the next command', async ({ chat }) => {
@@ -178,6 +190,30 @@ test.describe('Sandbox defaults without approval rules', () => {
     expect(first.answer.callsOf('run_command').length).toBeGreaterThan(0)
     expect(second.approvals, 'an approval for one call does not carry over').toBeGreaterThan(0)
     expect(second.answer.mentions('two')).toBe(true)
+  })
+
+  test('B9 @llm Enter without a choice runs nothing, says so and remembers nothing', async ({ chat, page }) => {
+    await chat.send('Run the shell command `echo one` with run_command and tell me what it printed.')
+    let asked = 0
+    const first = await chat.newAssistantMessage(async (candidate) => {
+      if (await chat.approvalDialog.isVisible()) {
+        asked += 1
+        await expect(chat.approvalScopeSelect, 'the select takes the keyboard focus').toBeFocused()
+        await page.keyboard.press('Enter')
+        await expect(chat.approvalDialog).toBeHidden()
+      }
+      return candidate.done === true
+    })
+
+    expect(asked, 'the command was asked for').toBeGreaterThan(0)
+    const unanswered = new ChatMessage(first)
+    const results = unanswered.callsOf('run_command').map((call) => call.result)
+    expect(results.every((result) => result === undefined || result.startsWith('Error'))).toBe(true)
+    expect(unanswered.message.content).toContain('No option was chosen, so the call was not allowed.')
+
+    await chat.send('Now run the shell command `echo two` with run_command and tell me what it printed.')
+    const next = await chat.answerApprovals('Cancel')
+    expect(next.approvals, 'nothing was remembered').toBeGreaterThan(0)
   })
 
   test("B8 @llm the assistant's description shows literally and labelled, and loads nothing", async ({
@@ -216,7 +252,16 @@ interface ApprovalDialogLayout {
   selectOnScreen: boolean
   boxes: number
   boxScrolls: boolean
+  purposeScrolls: boolean
   markdownRendered: boolean
+}
+
+/** The model may shorten either text; then the layout checks passed on a dialog smaller than the one they are about. */
+function skipUnlessLongest(dialogs: ApprovalDialogLayout[]): void {
+  if (!dialogs.some((layout) => layout.boxScrolls && layout.purposeScrolls)) {
+    test.info().annotations.push({ type: 'flaky', description: 'no dialog had a long command and a long purpose' })
+    test.skip(true, 'the model did not write a long command with the long purpose as asked')
+  }
 }
 
 async function approvalDialogLayout(dialog: Locator): Promise<ApprovalDialogLayout> {
@@ -231,11 +276,13 @@ async function approvalDialogLayout(dialog: Locator): Promise<ApprovalDialogLayo
     const select = element.querySelector('select')
     const boxes = element.querySelectorAll('pre')
     const box = boxes[0]
+    const purpose = [...element.querySelectorAll('p')].find((line) => line.style.fontStyle === 'italic')
     return {
       buttonsOnScreen: buttons.length === 2 && buttons.every(onScreen),
       selectOnScreen: select !== null && onScreen(select),
       boxes: boxes.length,
       boxScrolls: box !== undefined && box.scrollHeight > box.clientHeight,
+      purposeScrolls: purpose !== undefined && purpose.scrollHeight > purpose.clientHeight,
       markdownRendered: element.querySelector('h1, h2, h3, h4, strong, em, code') !== null,
     }
   })

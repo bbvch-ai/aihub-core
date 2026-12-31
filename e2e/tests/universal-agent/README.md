@@ -79,22 +79,23 @@ time rather than committed.
 
 ## Cases
 
-| Case  | Spec                             | Asserts                                                                                                                        |
-| ----- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| A1    | `integrations-menu.spec.ts`      | Code Interpreter and My Files in the menu, Web Search and Image not; same in `info.meta.capabilities`                          |
-| A2    | `withheld-tools.spec.ts`         | Code Interpreter off: no `run_command`, no sum, the toggle is named; lookup outcome annotated                                  |
-| A3    | `withheld-tools.spec.ts`         | `read_attached_files` disabled: no read call, no source, no planted fact                                                       |
-| B1/B2 | `tool-approval.spec.ts`          | "Agent Question" dialog per call; Confirm runs and answers, Cancel runs nothing and the chat goes on                           |
-| B3    | `tool-approval.spec.ts`          | `send_process_input` asks before every input; Confirm types `print(6*7)` and the answer says 42                                |
-| B4    | `tool-approval.spec.ts`          | No approval rules: `run_command` asks with "only this call" / "rest of this conversation", Cancel runs nothing                 |
-| B5    | `tool-approval.spec.ts`          | 1280×600: a 60-line command scrolls in its box, Confirm and Cancel in the viewport before any click                            |
-| B6    | `tool-approval.spec.ts`          | 1280×600: commands allowed for the conversation; later commands, writes and edits run without a dialog                         |
-| B7    | `tool-approval.spec.ts`          | "Allow only this call": the next command asks again                                                                            |
-| B8    | `tool-approval.spec.ts`          | The model's `purpose` shows literally and labelled, renders no markup and loads no image; skipped when the model leaves it out |
-| C1/C2 | `code-interpreter.spec.ts`       | `run_command` and the exact total; `display_file`, a PNG on the answer that downloads as `image/png`                           |
-| D1    | `knowledge.spec.ts`              | `search_knowledge` call, a knowledge source, the expected fact                                                                 |
-| E1/E2 | `attached-files.spec.ts`         | `<name> (partial)` vs plain source names; `broken.pdf: <error>` status, the good file answers                                  |
-| G1/G2 | `conversation.spec.ts`           | Title, `universalagent` tag, follow-ups; an edited turn branches with only the kept file                                       |
-| G3    | `code-interpreter.spec.ts`       | Stop during `sleep 120`: no new content for 15 s, the next question is answered                                                |
-| H1    | `tool-call-limit.spec.ts`        | `max_tool_calls: 1`: one tool call and the fixed "I stopped looking into this" notice                                          |
-| I1    | `shared-thread-approval.spec.ts` | API only: another thread member's approval is a 403 and is not stored; the run's user approves                                 |
+| Case  | Spec                             | Asserts                                                                                                                                                                    |
+| ----- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1    | `integrations-menu.spec.ts`      | Code Interpreter and My Files in the menu, Web Search and Image not; same in `info.meta.capabilities`                                                                      |
+| A2    | `withheld-tools.spec.ts`         | Code Interpreter off: no `run_command`, no sum, the toggle is named; lookup outcome annotated                                                                              |
+| A3    | `withheld-tools.spec.ts`         | `read_attached_files` disabled: no read call, no source, no planted fact                                                                                                   |
+| B1/B2 | `tool-approval.spec.ts`          | "Agent Question" dialog per call; Confirm runs and answers, Cancel runs nothing and the chat goes on                                                                       |
+| B3    | `tool-approval.spec.ts`          | `send_process_input` asks before every input; Confirm types `print(6*7)` and the answer says 42                                                                            |
+| B4    | `tool-approval.spec.ts`          | No approval rules: `run_command` asks with "only this call" / "rest of this conversation", nothing preselected; Cancel runs nothing                                        |
+| B5    | `tool-approval.spec.ts`          | 1280×600: a 60-line command with a 300-character purpose scrolls in its box, Confirm and Cancel in the viewport before any click                                           |
+| B6    | `tool-approval.spec.ts`          | 1280×600: commands allowed for the conversation, the covered tools named, the same long dialog fits with its select; later commands, writes and edits run without a dialog |
+| B7    | `tool-approval.spec.ts`          | "Allow only this call": the next command asks again; fails when the dialog offers no choice                                                                                |
+| B8    | `tool-approval.spec.ts`          | The model's `purpose` shows literally and labelled, renders no markup and loads no image; skipped when the model leaves it out                                             |
+| B9    | `tool-approval.spec.ts`          | Enter without a choice runs nothing, says that no option was chosen, and the next command asks again                                                                       |
+| C1/C2 | `code-interpreter.spec.ts`       | `run_command` and the exact total; `display_file`, a PNG on the answer that downloads as `image/png`                                                                       |
+| D1    | `knowledge.spec.ts`              | `search_knowledge` call, a knowledge source, the expected fact                                                                                                             |
+| E1/E2 | `attached-files.spec.ts`         | `<name> (partial)` vs plain source names; `broken.pdf: <error>` status, the good file answers                                                                              |
+| G1/G2 | `conversation.spec.ts`           | Title, `universalagent` tag, follow-ups; an edited turn branches with only the kept file                                                                                   |
+| G3    | `code-interpreter.spec.ts`       | Stop during `sleep 120`: no new content for 15 s, the next question is answered                                                                                            |
+| H1    | `tool-call-limit.spec.ts`        | `max_tool_calls: 1`: one tool call and the fixed "I stopped looking into this" notice                                                                                      |
+| I1    | `shared-thread-approval.spec.ts` | API only: another thread member's approval is a 403 and is not stored; the run's user approves                                                                             |
