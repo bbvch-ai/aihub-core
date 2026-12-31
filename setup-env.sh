@@ -62,12 +62,13 @@ fi
 # --- Secret generators ---
 # Every generator strips '\r' too: the openssl of Git Bash for Windows ends its output with CRLF.
 
-# 32 bytes → base64url (matches Python secrets.token_urlsafe(32)). Never starts with '-': a CLI
-# that takes the password as an argument would parse it as an option and fail.
+# 32 bytes → base64url (matches Python secrets.token_urlsafe(32)). Always starts with a letter: a CLI
+# that takes the password as an argument parses a leading '-' as an option, and NATS parses a token
+# like '12-…' as a date and refuses to start.
 gen_urlsafe_32() {
     local value
     value=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\r\n')
-    while [[ "$value" == -* ]]; do
+    while [[ "$value" != [[:alpha:]]* ]]; do
         value=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\r\n')
     done
     printf '%s' "$value"

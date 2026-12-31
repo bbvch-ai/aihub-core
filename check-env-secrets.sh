@@ -102,15 +102,18 @@ read_value() {
     printf '%s' "${raw%"${raw##*[![:space:]]}"}"
 }
 
+BYTE_ORDER_MARK=$'\xef\xbb\xbf'
+
 failures=0
 while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line#"$BYTE_ORDER_MARK"}"
     [[ "${line%$'\r'}" =~ $ASSIGNMENT ]] || continue
     name="${BASH_REMATCH[2]}"
     value=$(read_value "${BASH_REMATCH[3]}")
     [[ -n "$value" ]] || continue
 
     if [[ "$value" =~ $GENERATED_PLACEHOLDER ]]; then
-        echo "  ${name}: still a placeholder; run setup-env.sh" >&2
+        echo "  ${name}: still a placeholder; set a random value" >&2
         failures=$((failures + 1))
         continue
     fi
@@ -126,6 +129,8 @@ if [[ "$failures" -gt 0 ]]; then
     echo "ERROR: ${ENV_FILE} holds ${failures} secret(s) that are public or never generated." >&2
     echo "       Rotate each one: set a new random value in ${ENV_FILE} and in the service that stores it" >&2
     echo "       (a database password also lives inside the database), then restart the stack." >&2
+    echo "       Changing AIHUB_CONFIG_ENCRYPTION_KEY makes the secrets stored in agent and pipeline" >&2
+    echo "       configurations unreadable; enter those again afterwards." >&2
     exit 1
 fi
 

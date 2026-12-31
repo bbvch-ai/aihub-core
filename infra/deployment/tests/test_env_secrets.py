@@ -23,6 +23,7 @@ from dev_env_secret_check import check_dev_env_secrets  # noqa: E402
 TEMPLATES = [".env.dev", ".env.prod"]
 GENERATED_PLACEHOLDER = re.compile(r"REPLACE_WITH_(RANDOM_STRING|64_HEX_CHARS|RANDOM_UUID|FERNET_KEY|LANGFUSE_)")
 OPEN_WEBUI_SIGNING_SECRET_MIN_LENGTH = 64
+RANDOM_STRING_SAMPLES = 100
 
 
 def _run_script(name: str, *args: str, cwd: Path) -> subprocess.CompletedProcess:
@@ -72,6 +73,20 @@ def test_values_derived_from_a_generated_secret_carry_it(tmp_path: Path) -> None
     assert not [name for name, value in env.items() if value and "${" in value]
 
 
+def test_random_strings_start_with_a_letter(tmp_path: Path) -> None:
+    """NATS reads a token like `12-…` as a date and refuses to start; a CLI reads a leading `-` as an option."""
+    (tmp_path / "template").write_text(
+        "".join(f"V{index}='REPLACE_WITH_RANDOM_STRING'\n" for index in range(RANDOM_STRING_SAMPLES)), encoding="utf-8"
+    )
+
+    result = _run_script("setup-env.sh", "-t", "template", "-o", ".env", cwd=tmp_path)
+
+    values = dotenv_values(tmp_path / ".env", interpolate=False).values()
+    assert result.returncode == 0, result.stderr
+    assert len(values) == RANDOM_STRING_SAMPLES
+    assert not [value for value in values if not value or not value[0].isalpha()]
+
+
 def test_an_existing_env_is_kept(tmp_path: Path) -> None:
     (tmp_path / ".env").write_text("SUPERUSER_PASSWORD='mine'\n", encoding="utf-8")
     shutil.copy(REPO_ROOT / ".env.dev", tmp_path / "template")
@@ -103,10 +118,11 @@ def test_the_published_secret_check_passes_a_generated_env(template: str, tmp_pa
         "SUPERUSER_PASSWORD = admin ",
         "  export SUPERUSER_PASSWORD=admin",
         "SUPERUSER_PASSWORD: admin",
+        "\ufeffSUPERUSER_PASSWORD=admin",
     ],
 )
 def test_the_published_secret_check_names_a_published_value(assignment: str, tmp_path: Path) -> None:
-    (tmp_path / ".env").write_bytes(f"DOMAIN='example.com'\n{assignment}\n".encode())
+    (tmp_path / ".env").write_bytes(f"{assignment}\nDOMAIN='example.com'\n".encode())
 
     result = _run_script("check-env-secrets.sh", ".env", cwd=tmp_path)
 
@@ -142,8 +158,15 @@ def test_the_committed_dev_template_holds_no_literal_secret() -> None:
 
 @pytest.mark.parametrize(
     "assignment",
-    ["POSTGRES_PASSWORD='literal'", "SOME_NEW_SERVICE_TOKEN='literal'"],
-    ids=["generated-in-prod", "unknown-to-prod"],
+    [
+        "POSTGRES_PASSWORD='literal'",
+        "SOME_NEW_SERVICE_TOKEN='literal'",
+        "SOME_NEW_SERVICE_SALT='literal'",
+        "AWS_SECRET_ACCESS_KEY='literal'",
+        "SOME_NEW_SERVICE_KEY='literal${POSTGRES_USER}'",
+        "MONGO_CONNECTION_STRING='mongodb://admin:literal@localhost:27017/'",
+        "export SOME_NEW_SERVICE_KEY = literal",
+    ],
 )
 def test_a_literal_secret_in_the_dev_template_is_reported(
     assignment: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -152,4 +175,22 @@ def test_a_literal_secret_in_the_dev_template_is_reported(
     dev_env.write_text(f"{assignment}\n", encoding="utf-8")
 
     assert not check_dev_env_secrets(dev_env, REPO_ROOT / ".env.prod")
-    assert assignment.split("=")[0] in capsys.readouterr().out
+    assert re.search(r"[A-Z_]{5,}", assignment).group() in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "assignment",
+    [
+        "SOME_NEW_SERVICE_KEY='' # bring your own",
+        "SOME_NEW_SERVICE_KEY='XXX'",
+        "SOME_NEW_SERVICE_KEY='${POSTGRES_PASSWORD}'",
+        "SOME_NEW_SERVICE_URL='postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost/db'",
+        "SOME_NEW_SERVICE_URL='http://localhost:8080/users/@me'",
+        "S3_NEW_ACCESS_KEY='admin'",
+    ],
+)
+def test_a_dev_template_without_literal_secrets_passes(assignment: str, tmp_path: Path) -> None:
+    dev_env = tmp_path / ".env.dev"
+    dev_env.write_text(f"{assignment}\n", encoding="utf-8")
+
+    assert check_dev_env_secrets(dev_env, REPO_ROOT / ".env.prod")

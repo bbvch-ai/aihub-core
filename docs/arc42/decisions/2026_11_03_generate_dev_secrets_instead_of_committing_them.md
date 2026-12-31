@@ -32,8 +32,8 @@ random values.
    `./setup-env.sh -t .env.dev -o .env`. The script also learnt to generate the Fernet key, to resolve `${VAR}`
    references after generating, to leave comments alone, and to run on BSD tools and bash 3.2.
 3. **`make check-env` enforces it** (`infra/deployment/dev_env_secret_check.py`, already run by CI): a generated
-   variable must hold its `.env.prod` placeholder, and any other variable named like a secret must be empty, `XXX` or a
-   `${VAR}` reference.
+   variable must hold its `.env.prod` placeholder, and any other variable named like a secret, and any password inside a
+   URL, must be empty, `XXX` or a `${VAR}` reference.
 4. **`check-env-secrets.sh` refuses published secrets.** It holds the SHA-256 of `NAME=value` for every secret
    `.env.dev` ever carried and fails on a match or on a generated placeholder left in place. The release bundle ships
    it, and `install.sh` runs it before an upgrade and stops unless `AIHUB_ALLOW_PUBLISHED_SECRETS=true`.

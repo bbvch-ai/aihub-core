@@ -7,20 +7,23 @@ into `.env`. Two rules hold that in place:
 
   1. A variable that `.env.prod` fills from a generated placeholder (REPLACE_WITH_RANDOM_STRING,
      REPLACE_WITH_64_HEX_CHARS, ...) holds the very same value in `.env.dev`.
-  2. Any other variable named like a secret (`*_KEY`, `*_SECRET`, `*_TOKEN`, `*_PASSWORD`, `*_PASS`)
+  2. Any other variable named like a secret (`*_KEY`, `*_SECRET`, `*_TOKEN`, `*_PASSWORD`, `*_SALT`, ...)
      is empty, the `XXX` stand-in for a credential the developer brings, or a `${VAR}` reference to
      a generated one. `*_ACCESS_KEY` names an S3 user, not a secret, and is exempt.
+  3. A URL that carries a password, whatever its variable is called, takes it from a `${VAR}` reference.
 """
 
 import re
 from pathlib import Path
 
+from dotenv import dotenv_values
 from env_inventory import format_repo_path
 
-_ASSIGNMENT_RE = re.compile(r"^([A-Z_][A-Z0-9_]*)=(.*)$")
 _GENERATED_PLACEHOLDER_RE = re.compile(r"REPLACE_WITH_(RANDOM_STRING|64_HEX_CHARS|RANDOM_UUID|FERNET_KEY|LANGFUSE_)")
-_SECRET_NAME_RE = re.compile(r"_(KEY|SECRET|TOKEN|PASSWORD|PASS)$")
-_NOT_SECRET_NAME_RE = re.compile(r"_ACCESS_KEY$")
+_SECRET_NAME_RE = re.compile(r"_(KEY|SECRET|TOKEN|PASSWORD|PASS|PASSPHRASE|SALT|CREDENTIALS?)$")
+_NOT_SECRET_NAME_RE = re.compile(r"(?<!_SECRET)_ACCESS_KEY$")
+_REFERENCE_RE = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
+_URL_PASSWORD_RE = re.compile(r"://[^/@\s:]*:([^/@\s]+)@")
 _ALLOWED_SECRET_VALUES = {"", "XXX"}
 
 
@@ -55,22 +58,17 @@ def check_dev_env_secrets(dev_env_file: Path, prod_env_file: Path) -> bool:
 
 
 def _is_literal_secret(name: str, value: str) -> bool:
+    url_password = _URL_PASSWORD_RE.search(value)
+    if url_password and not _is_placeholder(url_password.group(1)):
+        return True
     if not _SECRET_NAME_RE.search(name) or _NOT_SECRET_NAME_RE.search(name):
         return False
-    return value not in _ALLOWED_SECRET_VALUES and "${" not in value
+    return not _is_placeholder(value)
+
+
+def _is_placeholder(value: str) -> bool:
+    return value in _ALLOWED_SECRET_VALUES or _REFERENCE_RE.fullmatch(value) is not None
 
 
 def _read_env_values(path: Path) -> dict[str, str]:
-    """Variable values of an env file, with the surrounding quotes removed."""
-    values: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        match = _ASSIGNMENT_RE.match(line.strip())
-        if match:
-            values[match.group(1)] = _unquote(match.group(2).strip())
-    return values
-
-
-def _unquote(value: str) -> str:
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-        return value[1:-1]
-    return value
+    return {name: value or "" for name, value in dotenv_values(path, interpolate=False).items()}
