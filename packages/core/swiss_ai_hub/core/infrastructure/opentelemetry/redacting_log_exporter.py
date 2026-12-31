@@ -5,6 +5,7 @@ from typing import override
 from opentelemetry.sdk._logs import ReadableLogRecord
 from opentelemetry.sdk._logs.export import LogRecordExporter, LogRecordExportResult
 
+from swiss_ai_hub.core.infrastructure.opentelemetry.redacted_attributes import RedactedAttributes
 from swiss_ai_hub.core.secrets.telemetry_redactor import TelemetryRedactor
 
 
@@ -31,6 +32,6 @@ class RedactingLogExporter(LogRecordExporter):
         redacted = copy.copy(record)
         log_record = copy.copy(record.log_record)
         log_record.body = self._redactor.redact(log_record.body)
-        log_record.attributes = self._redactor.redact_fields(log_record.attributes or {})
+        log_record.attributes = RedactedAttributes.of(log_record.attributes, record.dropped_attributes, self._redactor)
         object.__setattr__(redacted, "log_record", log_record)
         return redacted

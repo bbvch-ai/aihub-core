@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Generator
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
@@ -10,12 +10,14 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from swiss_ai_hub.core.infrastructure.opentelemetry.aihub_instrumentor import redis_request_hook
+from swiss_ai_hub.core.infrastructure.opentelemetry.open_telemetry_settings import OpenTelemetrySettings
 from swiss_ai_hub.core.infrastructure.opentelemetry.redacting_log_exporter import RedactingLogExporter
 from swiss_ai_hub.core.infrastructure.opentelemetry.redacting_span_exporter import RedactingSpanExporter
 from swiss_ai_hub.core.secrets.telemetry_redactor import TelemetryRedactor
 
 pytestmark = pytest.mark.unit
 
+_SETTINGS_MODULE = "swiss_ai_hub.core.infrastructure.opentelemetry.open_telemetry_settings"
 _SECRET = "sk-Zx81-made-up_token-value-for-tests"
 
 
@@ -26,7 +28,7 @@ def spans() -> InMemorySpanExporter:
 
 @pytest.fixture
 def tracer_provider(spans: InMemorySpanExporter) -> TracerProvider:
-    provider = TracerProvider(span_limits=SpanLimits(max_attributes=3))
+    provider = TracerProvider(span_limits=SpanLimits(max_attributes=3, max_events=2))
     provider.add_span_processor(SimpleSpanProcessor(RedactingSpanExporter(spans, TelemetryRedactor(set()))))
     return provider
 
@@ -65,13 +67,16 @@ def test_no_part_of_an_exported_span_holds_a_credential(
     assert "rejected" in exported.status.description
 
 
-def test_an_exported_span_still_reports_its_dropped_attributes(
+def test_an_exported_span_still_reports_what_was_dropped_from_it(
     spans: InMemorySpanExporter, tracer_provider: TracerProvider
 ) -> None:
     with tracer_provider.get_tracer("test").start_as_current_span("call") as span:
         span.set_attributes({str(number): number for number in range(5)})
+        for number in range(5):
+            span.add_event(str(number))
 
-    assert spans.get_finished_spans()[0].dropped_attributes == 2
+    exported = spans.get_finished_spans()[0]
+    assert (exported.dropped_attributes, exported.dropped_events) == (2, 3)
 
 
 def test_no_part_of_an_exported_log_record_holds_a_credential(
@@ -96,3 +101,32 @@ def test_a_redis_span_names_the_command_and_key_but_no_value() -> None:
     attributes = span.set_attributes.call_args.args[0]
     assert attributes["db.statement"] == "HSET run:1"
     assert attributes["db.operation"] == "HSET"
+
+
+@pytest.fixture
+def enabled_settings() -> OpenTelemetrySettings:
+    return OpenTelemetrySettings(
+        ENABLED=True,
+        EXPORTER_OTLP_ENDPOINT="http://collector.test:4317",
+        RESOURCE_SERVICE_NAME="service",
+        RESOURCE_SERVICE_VERSION="1",
+        RESOURCE_SERVICE_NAMESPACE="test",
+    )
+
+
+def test_a_service_exports_its_spans_through_the_redaction(enabled_settings: OpenTelemetrySettings) -> None:
+    with patch(f"{_SETTINGS_MODULE}.BatchSpanProcessor") as processor, patch(f"{_SETTINGS_MODULE}.trace"):
+        enabled_settings.configure_tracing()
+
+    assert isinstance(processor.call_args.args[0], RedactingSpanExporter)
+
+
+def test_a_service_exports_its_logs_through_the_redaction(enabled_settings: OpenTelemetrySettings) -> None:
+    with (
+        patch(f"{_SETTINGS_MODULE}.BatchLogRecordProcessor") as processor,
+        patch(f"{_SETTINGS_MODULE}.set_logger_provider"),
+        patch.object(OpenTelemetrySettings, "_attach_handler"),
+    ):
+        enabled_settings.configure_logging()
+
+    assert isinstance(processor.call_args.args[0], RedactingLogExporter)

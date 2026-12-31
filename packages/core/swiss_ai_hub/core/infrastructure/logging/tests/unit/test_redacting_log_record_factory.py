@@ -1,10 +1,12 @@
 import io
 import logging
 from collections.abc import Generator
+from enum import StrEnum
 
 import pytest
 from uvicorn.logging import AccessFormatter
 
+from swiss_ai_hub.core.infrastructure.logging import logger as logger_module
 from swiss_ai_hub.core.infrastructure.logging.redacting_log_record_factory import RedactingLogRecordFactory
 from swiss_ai_hub.core.secrets.telemetry_redactor import TelemetryRedactor
 
@@ -18,6 +20,10 @@ class _AccessLogAtoms(dict):
 
     def __missing__(self, key: str) -> str:
         return "-"
+
+
+class _Color(StrEnum):
+    RED = "red"
 
 
 @pytest.fixture
@@ -50,6 +56,7 @@ def logger(handler: logging.StreamHandler) -> Generator[logging.Logger]:
         ("failed: %s", (ValueError(f"bad {_SECRET}"),), "failed: bad ••••••••"),
         ("%d of %d done", (1, 2), "1 of 2 done"),
         ("100% of nothing", (), "100% of nothing"),
+        ("color %r", (_Color.RED,), "color <_Color.RED: 'red'>"),
         ("shape %s", ((1, "a"),), "shape (1, 'a')"),
         ("%(status)s %(missing)s", (_AccessLogAtoms(status="200"),), "200 -"),
         ("%(token)s %(missing)s", (_AccessLogAtoms(token="hunter2"),), "•••••••• -"),
@@ -81,3 +88,36 @@ def test_the_access_log_still_reads_its_arguments_by_position(
     logger.info('%s - "%s %s HTTP/%s" %d', "10.0.0.1:5", "GET", "/files?token=hunter2", "1.1", 200)
 
     assert output.getvalue() == "10.0.0.1:5 GET /files?token=•••••••• HTTP/1.1 200 OK\n"
+
+
+def test_a_malformed_exception_neither_raises_nor_leaks(logger: logging.Logger, output: io.StringIO) -> None:
+    logger.error(f"rejected {_SECRET}", exc_info=("a", "b", "c"))
+
+    assert _SECRET not in output.getvalue()
+    assert "withheld" in output.getvalue()
+
+
+def test_a_message_that_does_not_fit_its_arguments_is_masked(
+    logger: logging.Logger, capsys: pytest.CaptureFixture[str]
+) -> None:
+    logger.info(f"password={_SECRET} %d", "x")
+
+    reported = capsys.readouterr().err
+    assert "Message: 'password=•••••••• %d'" in reported
+
+
+def test_enabling_logging_once_or_twice_installs_the_masking_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    root_logger = logging.getLogger()
+    original_factory, original_level = logging.getLogRecordFactory(), root_logger.level
+    monkeypatch.setattr(logger_module, "_logging_configured", False)
+    monkeypatch.setattr(root_logger, "handlers", [])
+    try:
+        logger_module.enable_logging(logging.INFO)
+        installed_factory = logging.getLogRecordFactory()
+        logger_module.enable_logging(logging.INFO)
+
+        assert isinstance(installed_factory, RedactingLogRecordFactory)
+        assert logging.getLogRecordFactory() is installed_factory
+    finally:
+        logging.setLogRecordFactory(original_factory)
+        root_logger.setLevel(original_level)
