@@ -10,11 +10,15 @@ class ReceiptKind:
     line items too. A kind this does not know counts as no receipt, and the prompt then stays general.
     """
 
+    # A bill by name only: goods, a calculation, or a statement of many purchases.
+    _OTHER_BILL: ClassVar[re.Pattern[str]] = re.compile(
+        r"\bbills? of (materials?|lading|quantities|exchange|sale)\b|\bcredit card bills?\b"
+    )
     # English and German end with what the thing is: a "Hilton receipt" is one, an "invoice line item" is not. An
-    # "Abrechnung" is a statement of several amounts, such as a credit card's.
+    # "Abrechnung" is a statement of several amounts, such as a credit card's, and a "Berechnung" is a calculation.
     _NAMED_LAST_ENGLISH: ClassVar[re.Pattern[str]] = re.compile(r"\b(receipt|invoice|bill)s?$")
     _NAMED_LAST_GERMAN: ClassVar[re.Pattern[str]] = re.compile(
-        r"(beleg(e|en)?|(?<!ab)rechnung(en)?|quittung(en)?|kassen(bon|bons|zettel))$"
+        r"(beleg(e|en)?|(?<!ab|be)rechnung(en)?|quittung(en)?|kassen(bon|bons|zettel))$"
     )
     # French and Italian start with it: "facture d'hôtel" against "ligne de facture".
     _NAMED_FIRST: ClassVar[re.Pattern[str]] = re.compile(
@@ -31,6 +35,8 @@ class ReceiptKind:
     @classmethod
     def matches(cls, record_kind: str | None) -> bool:
         words = " ".join(unicodedata.normalize("NFC", record_kind or "").casefold().replace("’", "'").split())
+        if cls._OTHER_BILL.search(words):
+            return False
         named_last = cls._ADDITION.sub("", words)
         return bool(
             cls._NAMED_LAST_ENGLISH.search(named_last)
