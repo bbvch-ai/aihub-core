@@ -711,6 +711,84 @@ async def test_a_line_item_without_an_amount_does_not_get_the_invoices_total(mod
     assert not [value for value in result.records[0].values.values() if isinstance(value, float | int)]
 
 
+def _hotel_bill(number: int, payments: tuple[str, ...] = ("-1,476.00",)) -> str:
+    """Six nights, each with its own date and amounts, and the total shown only as the payments that settle it."""
+    nights = "\n".join(
+        f"| {day}/4/2026 | Übernachtung | {price:.2f} | | |\n| {day}/4/2026 | Kurtaxe | 27.50 | | |"
+        for day, price in enumerate([191.00, 202.00, 213.00, 224.00, 235.00, 246.00], start=1)
+    )
+    settled = "\n".join(f"| 7/4/2026 | Kreditkarte | | {payment} | |" for payment in payments)
+    return f"""Hotel Seeblick AG
+
+Uferweg 3, 6000 Musterstadt
+
+Gast: Alex Beispiel
+
+Anreise 01.04.2026  Abreise 07.04.2026
+
+Rechnung {number}
+
+| Datum | Leistung | Belastung | Gutschrift | Saldo |
+|:---|:---|:---|:---|:---|
+{nights}
+{settled}
+
+Saldo CHF 0.00
+"""
+
+
+_RECEIPT_SCHEMA = RecordSchema(
+    fields=[
+        RecordField(name="merchant", type="string", description="Name of the merchant that issued the receipt."),
+        RecordField(name="date", type="string", description="Receipt date as YYYY-MM-DD."),
+        RecordField(
+            name="total",
+            type="number",
+            description="Final total amount of the receipt, written without currency symbol or thousands separator.",
+        ),
+        RecordField(name="currency", type="string", description="Currency of the total, as printed or its ISO code."),
+    ]
+)
+
+_REFUND = """SHOPMART City
+
+REFUND RECEIPT 2026-04-02 14:02
+
+Sweater -49.90
+Socks -9.90
+
+TOTAL CHF -59.80
+Refunded to card *1111
+"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["text-generation/gemma-4-31B-it", "text-generation/Kimi-K2.6"])
+@pytest.mark.parametrize(("locale", "kind"), [("de", "Beleg"), ("en", "receipt"), ("fr", "reçu"), ("it", "ricevuta")])
+@pytest.mark.parametrize(
+    ("text", "totals"),
+    [
+        (_hotel_bill(7781), [1476.00]),
+        (_hotel_bill(7781) + "\n<!-- PageBreak -->\n\n" + _hotel_bill(7782), [1476.00, 1476.00]),
+        (_hotel_bill(7781, payments=("-400.00", "-1,076.00")), [1476.00]),
+        (_REFUND, [-59.80]),
+    ],
+    ids=["one bill", "two bills in one file", "paid in two parts", "refund"],
+)
+async def test_a_receipt_is_one_row_with_its_total(
+    model: str, locale: str, kind: str, text: str, totals: list[float]
+) -> None:
+    """The nights of a hotel bill look like records of their own, and its total stands there only as a payment."""
+    llm_config = LLMConfig(model_name=model)
+    llm, _ = llm_config.to_llama_index()
+    schema = _RECEIPT_SCHEMA.model_copy(update={"record_kind": kind})
+    result = await RecordExtractor.extract(
+        schema, _document(text, "Receipt"), llm, llm_config, LocaleHandler(locale), document_condition="only receipts"
+    )
+
+    assert [record.values["total"] for record in result.records] == totals
+
+
 _POSITIONS_WITH_DISCOUNT = """# Rechnung T-260831-0001
 
 Muster Hosting AG, Beispielstrasse 1, 8000 Zürich

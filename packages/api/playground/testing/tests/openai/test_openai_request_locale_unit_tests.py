@@ -30,13 +30,13 @@ async def _sent_to_the_gateway(with_assistants: bool, **fields: Any) -> dict[str
     endpoint = next(route.endpoint for route in controller.router.routes if isinstance(route, APIRoute))
     arguments: dict[str, Any] = {
         "completion_request": request,
+        "request": SimpleNamespace(headers={}, state=SimpleNamespace()),
         "user": fake_user(),
         "t": ApiLocaleHandler(locale="de"),
         "s3_client": Mock(),
     }
     if with_assistants:
         arguments |= {name: Mock() for name in ("nc", "usage_limits", "external_agent_event_distributor")}
-        arguments["request"] = SimpleNamespace(headers={})
     with (
         patch.object(OpenaiService, "get_model", AsyncMock()),
         patch.object(OpenaiService, "_assert_model_access", AsyncMock()),
@@ -45,6 +45,7 @@ async def _sent_to_the_gateway(with_assistants: bool, **fields: Any) -> dict[str
         patch(f"{_SERVICE}.LiteLLMService.openai_aclient_for_user", AsyncMock(return_value=client)),
     ):
         await endpoint(**arguments)
+    assert arguments["request"].state.locale == request.localized(arguments["t"]).locale
     return create.await_args.args[1]
 
 

@@ -555,6 +555,26 @@ def test_the_prompt_says_what_one_record_stands_for(locale: str) -> None:
     assert "delivery slip" not in without
 
 
+@pytest.mark.parametrize(
+    ("locale", "receipt", "other"),
+    [
+        *[("en", "Hilton receipt", other) for other in ("payment", "refund", "contract", "invoice line item")],
+        *[("de", "Hotelrechnung", "Zahlung"), ("fr", "reçu", "paiement"), ("it", "fattura", "pagamento")],
+    ],
+)
+def test_only_a_request_for_receipts_gets_the_hotel_bill_as_example(locale: str, receipt: str, other: str) -> None:
+    """The example says how to read the total of a settled bill, which would change the amounts of any other record."""
+    prompt = RichPromptTemplate(LocaleHandler(locale)("lib.prompt.structured_extraction.extraction_prompt"))
+
+    def rendered(kind: str) -> str:
+        schema = _SCHEMA.model_copy(update={"record_kind": kind})
+        args = RecordExtractor._prompt_args(schema, _document(_invoice(1)), None, None)
+        return prompt.format(**args, text="", position=1, total=1, opening="")
+
+    assert re.search("h[oô]tel", rendered(receipt), re.IGNORECASE)
+    assert not re.search("h[oô]tel", rendered(other), re.IGNORECASE)
+
+
 @pytest.mark.parametrize(("instructions", "number"), [("", 8), ("only hardware", 9)])
 def test_the_prompt_with_a_condition_adds_the_block_and_the_rule(instructions: str, number: int) -> None:
     rendered = _rendered_prompt("en", instructions, document_condition="only contracts with Hooli")

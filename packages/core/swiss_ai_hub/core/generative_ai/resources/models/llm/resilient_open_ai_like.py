@@ -5,12 +5,13 @@ from typing import Annotated, Any, ClassVar, override
 import httpx
 from llama_index.core.base.llms.types import ChatMessage, ChatResponse, ChatResponseAsyncGen, ChatResponseGen
 from llama_index.llms.openai_like import OpenAILike
-from openai import BadRequestError
+from openai import AsyncOpenAI, BadRequestError
 from pydantic import Field, ValidationError
 
 from swiss_ai_hub.core.generative_ai.resources.models.llm.gateway_guardrails import GatewayGuardrails
 from swiss_ai_hub.core.generative_ai.resources.models.llm.reasoning_free_chat import ReasoningFreeChat
 from swiss_ai_hub.core.generative_ai.resources.models.llm.stored_image_signer import StoredImageSigner
+from swiss_ai_hub.core.infrastructure.litellm.gateway_async_open_ai import GatewayAsyncOpenAI
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +63,12 @@ class ResilientOpenAILike(OpenAILike):
             **super()._get_credential_kwargs(is_async=is_async),
             "timeout": httpx.Timeout(self.timeout, connect=self.connect_timeout),
         }
+
+    @override
+    def _get_aclient(self) -> AsyncOpenAI:
+        if self._aclient is None:
+            self._aclient = GatewayAsyncOpenAI(**self._get_credential_kwargs(is_async=True))
+        return self._aclient
 
     async def aclose(self) -> None:
         """
