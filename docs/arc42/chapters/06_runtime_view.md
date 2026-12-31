@@ -81,8 +81,10 @@ that only one agent instance processes each event, even when multiple instances 
 `JetStreamEventStore` for replay. It creates `RunContext` and `ThreadContext` objects backed by Valkey. Because this is
 a `StartEvent`, it fetches the agent's configuration via NATS RPC (`AgentConfigClient.fetch_config()` sends a request to
 `aihub.rpc.config.agent.{class}.{id}`, and `AgentConfigResponder` in the API replies with the configuration from
-MongoDB). The dispatcher deep-merges the fetched user-configured values with the agent's non-configurable defaults and
-validates the result into a typed `AgentConfig` Pydantic model stored in `RunContext`.
+MongoDB). A request the API does not answer within ten seconds is sent once more; after that the run ends with an
+`ExceptionEvent` that calls the API unavailable, not the configuration invalid. The dispatcher deep-merges the fetched
+user-configured values with the agent's non-configurable defaults and validates the result into a typed `AgentConfig`
+Pydantic model stored in `RunContext`.
 
 The dispatcher then calls `agent.get_steps_waiting_for_event(type(event))` to find all `@step`-annotated methods whose
 input type annotations include the incoming event type. For each candidate, `is_step_ready()` checks that all required
@@ -122,7 +124,12 @@ and localized display names), and sends it as JSON to every active WebSocket con
 
 The `EventPersister`, also started during the API lifetime, subscribes to all agent events (`agent.>`) on a separate
 NATS Core subscription and writes every event to MongoDB as a `PersistedAgentEventEntity`. This creates the audit trail
-that the Admin UI uses to render the complete event timeline for any thread.
+that the Admin UI uses to render the complete event timeline for any thread. The writes run on one thread of their own,
+in the order the events arrive, so a burst of events does not delay the other work of the API, such as answering agents
+that ask for their configuration. Clients receive an event before it is stored, so the API holds each request, except
+the health probes, back until the events it received before that request are stored. An answer to a question an agent
+just asked therefore finds the question. The wait ends after 15 seconds, so with a database that slow a request can
+still miss the latest events.
 
 ## Agent discovery and dynamic endpoint registration
 

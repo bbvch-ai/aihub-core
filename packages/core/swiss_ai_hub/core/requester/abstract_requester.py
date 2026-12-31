@@ -1,5 +1,5 @@
 import abc
-from typing import Annotated, Literal, TypeVar
+from typing import Annotated, ClassVar, Literal, TypeVar
 
 from pydantic import BaseModel
 
@@ -31,12 +31,14 @@ class AbstractRequester[TRequest: BaseModel, TResponse: BaseModel](abc.ABC):
     ```
     """
 
+    ATTEMPT_TIMEOUT_MS: ClassVar[int] = 10_000
+
     def __init__(
         self,
         name: Annotated[str, "Name of the requester shown in otel"],
         response_cls: Annotated[type[TResponse], "Response class for deserialization"],
         protocol: Annotated[Literal["NATS"], "Protocol (currently only NATS Core)"],
-        default_timeout_ms: Annotated[int, "Default timeout in milliseconds"] = 5000,
+        default_timeout_ms: Annotated[int, "Default timeout in milliseconds"] = ATTEMPT_TIMEOUT_MS,
     ):
         self.name = name if name.endswith(f"{protocol}Requester") else f"{name}{protocol}Requester"
         self.response_cls = response_cls

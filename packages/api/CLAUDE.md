@@ -370,7 +370,12 @@ bounds itself at 100 MB) are left out. It is registered first in `ApiRunner._get
 agent NATS topics. Agents subscribe to thread-specific subjects.
 
 **Agents → API** (pub/sub): Agents publish `DisplayEvent`s. The API has two parallel NATS subscribers: `EventPersister`
-stores ALL events to MongoDB (audit trail). `WebSocketSender` broadcasts display events to connected WebSocket clients
+stores ALL events to MongoDB (audit trail) on a thread of its own, never on the event loop. A client can therefore see
+an event before it is stored, so `StoredEventsMiddleware` holds every request except the health probes back until the
+events received before it are stored, for at most 15 seconds; code that reads stored events outside a request awaits
+`EventPersister.wait_until_stored()` first. Another process cannot wait: `packages/bot` reads a thread's open questions
+straight from the database, so a Teams or Slack answer sent while the API still has events queued can start a new run
+instead of answering the agent's question. `WebSocketSender` broadcasts display events to connected WebSocket clients
 in real-time, wrapped in `ContextualizedAgentEvent` (adds agent_class, thread_id, locale context).
 
 **DisplayEvents union** (`sockets/events/server_to_user/contextualized_agent_event.py`): The `DisplayEvents` type alias
