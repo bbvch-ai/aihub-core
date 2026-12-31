@@ -336,6 +336,6 @@ Local overrides (gitignored): `CLAUDE.local.md`, `.claude/settings.local.json`, 
 - ADRs: `docs/arc42/decisions/`
 - Architecture docs: `docs/docs/2_platform/2_architecture/`
 - Docker Compose (dev): `infra/docker-compose.dev.yml`
-- Env config: `.env` (copy from `.env.dev`)
+- Env config: `.env` (generated from `.env.dev` by `make setup`)
 
 **Work Management**: `gh issue list -R "bbvch-ai/aihub-core" -a "@me"` | `gh project view 13 --owner bbvch-ai`

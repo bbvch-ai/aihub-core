@@ -147,6 +147,7 @@ jobs:
             test -f "${DEST}/docker-compose.yml"
             test -f "${DEST}/.env.template"
             test -f "${DEST}/setup-env.sh"
+            test -f "${DEST}/check-env-secrets.sh"
             find "${DEST}" \( -name '*.yml' -o -name '*.yaml' \) -exec uv run yamlfix {} +
           done
       - name: Create tar.gz archives (version-named, plus stable rolling name)
