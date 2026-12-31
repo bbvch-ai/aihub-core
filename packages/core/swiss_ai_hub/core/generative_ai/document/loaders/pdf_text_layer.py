@@ -10,25 +10,23 @@ logger = logging.getLogger(__name__)
 
 
 class PdfTextLayer(BaseModel):
-    """The text a PDF itself holds, line by line as laid out on the page, with wide gaps between columns."""
+    """The text a PDF itself holds, page by page and line by line as laid out, with wide gaps between columns."""
 
     # Text drawn invisibly over a scan is another tool's OCR, no better a source than MinerU's own reading.
     INVISIBLE_TEXT: ClassVar[re.Pattern[bytes]] = re.compile(rb"(?<![\d.])3\s+Tr\b")
 
-    lines: list[str]
+    pages: list[list[str]]
 
     @classmethod
     def from_pdf(cls, file_bytes: bytes, filename: str) -> Self:
-        """Empty for a scan, and for a PDF pypdf cannot read: MinerU may still have parsed it. Any error counts, since
-        malformed files make pypdf raise far more than its own errors."""
+        """A scanned page has no lines, and a PDF pypdf cannot read no pages: MinerU may still have parsed it. Any
+        error counts, since malformed files make pypdf raise far more than its own errors."""
         try:
             pages = list(PdfReader(BytesIO(file_bytes)).pages)
         except Exception as e:
             logger.warning(f"[PdfTextLayer] {filename} has no readable text layer: {type(e).__name__}: {e}")
-            return cls(lines=[])
-        return cls(
-            lines=[line for number, page in enumerate(pages, start=1) for line in cls._lines(page, number, filename)]
-        )
+            return cls(pages=[])
+        return cls(pages=[cls._lines(page, number, filename) for number, page in enumerate(pages, start=1)])
 
     @staticmethod
     def _lines(page: PageObject, number: int, filename: str) -> list[str]:

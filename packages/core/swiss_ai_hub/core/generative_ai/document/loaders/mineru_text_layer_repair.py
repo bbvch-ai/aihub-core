@@ -3,6 +3,7 @@ import re
 from itertools import count
 from typing import ClassVar
 
+from swiss_ai_hub.core.generative_ai.document.loaders.document_intelligence_loader import PAGE_BREAK
 from swiss_ai_hub.core.generative_ai.document.loaders.pdf_line_index import PdfLineIndex
 from swiss_ai_hub.core.generative_ai.document.loaders.pdf_text_layer import PdfTextLayer
 
@@ -12,8 +13,9 @@ class MineruTextLayerRepair:
 
     In a row whose description runs over many lines, the model tends to leave the cells after it empty, so an invoice
     position loses its price and amount. It also mixes up capital I and small l, which look alike: "AI" comes back as
-    "Al". Both are taken from the PDF's line that opens the row, and only where that leaves no doubt. Text outside
-    tables stays as read: without a line of its own, a correct "Al" could be changed to an "AI" from another page.
+    "Al". Both are taken from the line that opens the row on its own page, and only where that leaves no doubt: another
+    page can list the same position with an amount that this table leaves out on purpose. Text outside tables stays as
+    read: without a line of its own, a correct "Al" could be changed to an "AI" from elsewhere.
     """
 
     TABLE: ClassVar[re.Pattern[str]] = re.compile(r"<table>.*?</table>", re.DOTALL)
@@ -25,11 +27,21 @@ class MineruTextLayerRepair:
 
     @staticmethod
     def repair(markdown: str, text_layer: PdfTextLayer) -> str:
-        if not text_layer.lines:
+        """Unchanged when the page breaks do not match the PDF's pages: a row's own page is then unknown."""
+        pages = markdown.split(PAGE_BREAK)
+        if len(pages) != len(text_layer.pages):
             return markdown
-        index = PdfLineIndex(text_layer.lines)
+        return PAGE_BREAK.join(
+            MineruTextLayerRepair._repair_page(page, lines) for page, lines in zip(pages, text_layer.pages, strict=True)
+        )
+
+    @staticmethod
+    def _repair_page(page: str, lines: list[str]) -> str:
+        if not lines:
+            return page
+        index = PdfLineIndex(lines)
         return MineruTextLayerRepair.TABLE.sub(
-            lambda table: MineruTextLayerRepair._repair_table(table.group(0), index), markdown
+            lambda table: MineruTextLayerRepair._repair_table(table.group(0), index), page
         )
 
     @staticmethod
@@ -57,7 +69,9 @@ class MineruTextLayerRepair:
     @staticmethod
     def _filled(row: str, known: list[str], empty: list[int], lines: list[list[str]]) -> str:
         readings = {
-            tuple(values) for line in lines if (values := MineruTextLayerRepair._values_after(known, line, len(empty)))
+            tuple(values)
+            for line in lines
+            if (values := MineruTextLayerRepair._values_after(known, line, len(empty))) is not None
         }
         if len(readings) != 1:
             return row
@@ -74,8 +88,10 @@ class MineruTextLayerRepair:
         return MineruTextLayerRepair.CELL.sub(filled, row)
 
     @staticmethod
-    def _values_after(known: list[str], line: list[str], expected: int) -> list[str]:
-        """What the line holds after the row's own text; empty when it is not the row's first line.
+    def _values_after(known: list[str], line: list[str], expected: int) -> list[str] | None:
+        """What the line holds after the row's own text; None when it is not the row's first line.
+
+        A line of the row without values is a reading too: the PDF then leaves the cells empty itself.
 
         The row's text is followed as far as it goes, so a word of a widely spaced description is never taken for a
         value: then the values are too many or too few for the empty cells, and the row stays as it is. A quantity can
@@ -91,7 +107,7 @@ class MineruTextLayerRepair:
         ):
             matched -= 1
         read = PdfLineIndex.comparable("".join(line[:matched]))
-        return line[matched:] if MineruTextLayerRepair._identifies(read, known[:-1]) else []
+        return line[matched:] if MineruTextLayerRepair._identifies(read, known[:-1]) else None
 
     @staticmethod
     def _matched_columns(row_text: str, line: list[str]) -> int:

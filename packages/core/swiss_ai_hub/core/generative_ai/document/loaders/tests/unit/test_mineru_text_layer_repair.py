@@ -1,5 +1,6 @@
 import pytest
 
+from swiss_ai_hub.core.generative_ai.document.loaders.document_intelligence_loader import PAGE_BREAK
 from swiss_ai_hub.core.generative_ai.document.loaders.mineru_text_layer_repair import MineruTextLayerRepair
 from swiss_ai_hub.core.generative_ai.document.loaders.pdf_text_layer import PdfTextLayer
 
@@ -12,7 +13,7 @@ def table(*rows: list[str]) -> str:
 
 
 def repaired(markdown: str, *lines: str) -> str:
-    return MineruTextLayerRepair.repair(markdown, PdfTextLayer(lines=list(lines)))
+    return MineruTextLayerRepair.repair(markdown, PdfTextLayer(pages=[list(lines)]))
 
 
 def test_the_values_after_a_long_description_are_put_back() -> None:
@@ -142,3 +143,43 @@ def test_a_row_the_pdf_spells_both_ways_stays_as_it_is() -> None:
     markdown = table(["Pos.", "Name"], ["1", "Al Smith"])
 
     assert repaired(markdown, "1   AI Smith", "1   Al Smith") == markdown
+
+
+COLUMNS = ["Pos.", "Description", "Amount"]
+DETAIL = table(
+    COLUMNS, ["1", "Project management", ""], ["1.1", "Planning", "5000.00"], ["1.2", "Reporting", "7000.00"]
+)
+SUMMARY = table(COLUMNS, ["1", "Project management", "12000.00"])
+DETAIL_LINES = ["1   Project management", "1.1   Planning   5000.00", "1.2   Reporting   7000.00"]
+SUMMARY_LINES = ["1   Project management   12000.00"]
+
+
+@pytest.mark.parametrize(
+    ("markdown", "pages"),
+    [
+        pytest.param([DETAIL, SUMMARY], [DETAIL_LINES, SUMMARY_LINES], id="a summary on another page"),
+        pytest.param([DETAIL, SUMMARY], [[], SUMMARY_LINES], id="a scanned page before a native one"),
+        pytest.param([DETAIL + SUMMARY], [DETAIL_LINES + SUMMARY_LINES], id="a summary on the same page"),
+        pytest.param([DETAIL], [[], SUMMARY_LINES], id="page breaks that do not match the pages"),
+    ],
+)
+def test_an_amount_the_pdf_leaves_empty_is_not_taken_from_a_summary(
+    markdown: list[str], pages: list[list[str]]
+) -> None:
+    text = PAGE_BREAK.join(markdown)
+
+    assert MineruTextLayerRepair.repair(text, PdfTextLayer(pages=pages)) == text
+
+
+def test_rows_alike_on_two_pages_each_take_the_amount_of_their_own_page() -> None:
+    lost = table(COLUMNS, ["1", "Project management", ""])
+
+    result = MineruTextLayerRepair.repair(
+        f"{lost}\n\n{PAGE_BREAK}\n\n{lost}",
+        PdfTextLayer(pages=[["1   Project management   5000.00"], ["1   Project management   7000.00"]]),
+    )
+
+    assert result == (
+        f"{table(COLUMNS, ['1', 'Project management', '5000.00'])}\n\n{PAGE_BREAK}\n\n"
+        f"{table(COLUMNS, ['1', 'Project management', '7000.00'])}"
+    )
