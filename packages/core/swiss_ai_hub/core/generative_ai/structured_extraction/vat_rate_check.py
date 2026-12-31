@@ -26,11 +26,19 @@ _ONLY_PUNCTUATION = re.compile(r"[^\w,;|]*")
 _SEPARATED = re.compile(r"[\d,;|]")
 # Four letters before the full stop, so an abbreviation ("gesetzl. MWST") does not end a sentence.
 _SENTENCE_END = re.compile(r"[^\W\d_]{4}[.!?]\s+(?=[^\W\d_])")
-# "Hosting excl. VAT" says how a price is meant, not that the number in the next cell is a tax.
-_WITHOUT_TAX = re.compile(
-    r"(?<![^\W_])(?:exkl|excl|exklusive|excluding|exclusive|ohne|without|hors|esclus[ao]|senza)(?![^\W_])",
+# "Hosting excl. VAT" and "Price incl. VAT" say how a price is meant, not that the number below or beside is a tax.
+# "plus VAT" does so only after other text: alone in its cell it labels the tax itself.
+_PRICE_NOTE = re.compile(
+    r"(?<![^\W_])(?:exkl|excl|exklusive|excluding|exclusive|excluded|ohne|without|hors|exclue?s?|esclus[aoe]|senza"
+    r"|inkl|incl|inklusive|including|inclusive|included|mit|with|avec|incluse?s?|comprise?s?|inclus[aoi]|compres[aoei]|con"
+    r"|vor|before|avant|prima|(?<=\w[\s_])(?:zzgl|zuzüglich|plus))(?![^\W_])",
     re.IGNORECASE,
 )
+_INCLUDED_TAX = re.compile(rf"\W*(?:inkl|incl|inklusive|including)\W*{_VAT}\W*", re.IGNORECASE)
+_NAMES_RATE = re.compile(r"%|satz|rate|taux|aliquota|percent|prozent|pct", re.IGNORECASE)
+_FRACTION = re.compile(r"0[.,]\d+")
+# An amount has two decimals, so "0.081" is a rate even under a heading that could also stand for the amount.
+_FRACTION_OF_A_RATE = re.compile(r"0[.,]\d{3,}")
 _LETTER = re.compile(r"[^\W\d_]")
 _DIGIT = re.compile(r"\d")
 # The schema prompt asks for English names, but a model may keep the word of the request.
@@ -153,21 +161,23 @@ class VatRateCheck:
     def _labelled_in_table(heading: str, rows: list[list[str]]) -> set[float]:
         labelled: set[float] = set()
         about_vat = VatRateCheck._names_vat(" ".join([heading, *rows[0]]))
-        vat_columns: set[int] = set()
+        vat_columns: dict[int, str] = {}
         discount_columns: set[int] = set()
         for row in rows:
             beside = ""
             for column, cell in enumerate(row):
                 labelled |= VatRateCheck._labelled_in_line(cell)
                 if not _DIGIT.search(cell):
-                    if VatRateCheck._names_vat(cell) or (about_vat and _RATE_WORD.search(cell)):
-                        vat_columns.add(column)
+                    if VatRateCheck._labels_a_tax(cell) or (
+                        about_vat and _RATE_WORD.search(cell) and not _PRICE_NOTE.search(cell)
+                    ):
+                        vat_columns[column] = cell
                     if VatRateCheck._names_discount(cell):
                         discount_columns.add(column)
-                elif column in vat_columns or (
-                    column not in discount_columns and VatRateCheck._labels_next_cell(beside)
-                ):
-                    labelled.update(VatRateCheck._numbers(cell))
+                elif column in vat_columns:
+                    labelled |= VatRateCheck._rates(cell, vat_columns[column])
+                elif column not in discount_columns and VatRateCheck._labels_next_cell(beside, cell):
+                    labelled |= VatRateCheck._rates(cell, beside)
                 beside = cell or beside
         return labelled
 
@@ -181,7 +191,9 @@ class VatRateCheck:
         labels = list(_LABEL.finditer(line))
         if not any(label["vat"] for label in labels):
             return []
-        numbers = list(_PERCENTAGE.finditer(line)) or list(_NUMBER.finditer(line))
+        numbers = list(_PERCENTAGE.finditer(line))
+        if not numbers and (_NAMES_RATE.search(line) or not _PRICE_NOTE.search(line)):
+            numbers = list(_NUMBER.finditer(line))
         closest = ((number, VatRateCheck._closest_label(line, number, labels)) for number in numbers)
         return [number.group() for number, label in closest if label and label["vat"]]
 
@@ -207,8 +219,23 @@ class VatRateCheck:
         return sides[0][0] if sides else None
 
     @staticmethod
-    def _labels_next_cell(cell: str) -> bool:
-        return VatRateCheck._names_vat(cell) and not _WITHOUT_TAX.search(cell)
+    def _rates(cell: str, label: str) -> set[float]:
+        """Excel stores 8.1 % as 0.081, so a fraction counts as the percentage it stands for too. Not "0.13" below a
+        plain "VAT", which is more likely an amount and would let a discount of 13 % pass."""
+        numbers = set(VatRateCheck._numbers(cell))
+        fraction = _FRACTION if _NAMES_RATE.search(label) else _FRACTION_OF_A_RATE
+        if fraction.fullmatch(cell):
+            numbers |= {round(number * 100, 4) for number in numbers}
+        return numbers
+
+    @staticmethod
+    def _labels_a_tax(cell: str) -> bool:
+        return VatRateCheck._names_vat(cell) and not _PRICE_NOTE.search(cell)
+
+    @staticmethod
+    def _labels_next_cell(cell: str, following: str) -> bool:
+        """ "incl. VAT" alone beside a percentage is a line of the totals, not a note on a price."""
+        return VatRateCheck._labels_a_tax(cell) or bool(_INCLUDED_TAX.fullmatch(cell) and _PERCENTAGE.search(following))
 
     @staticmethod
     def _names_vat(text: str) -> bool:

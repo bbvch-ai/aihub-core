@@ -1,7 +1,10 @@
+import io
 import time
 
 import pytest
+from openpyxl import Workbook
 
+from swiss_ai_hub.core.generative_ai.document.loaders.xlsx_markdown_converter import XlsxMarkdownConverter
 from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record import RecordValue
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_field import RecordField
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema import RecordSchema
@@ -66,6 +69,13 @@ def _rate(text: str, rate: RecordValue) -> RecordValue:
         "Unter Abzug von 8.1 % MWST",
         "Preise inkl. gesetzl. MwSt. Satz 8.1 %",
         "| Position | % | CHF |\n|---|---|---|\n| zzgl. MWST | 8.1 | 8.10 |",
+        "| Netto | 100.00 | |\n| inkl. MWST | 8.1 % | 8.10 |",
+        "| Satz | exkl. MWST | inkl. MWST |\n|---|---|---|\n| 8.1 | 100.00 | 108.10 |",
+        "| Preis exkl. MWST | MWST % |\n|---|---|\n| 100.00 | 8.1 |",
+        "| Pos | MWST-Satz | CHF |\n|---|---|---|\n| 1 | 0.081 | 100 |",
+        "| Pos | MWST | CHF |\n|---|---|---|\n| 1 | 0.081 | 100 |",
+        "| Netto | 100 |\n| MWST | 0.081 |",
+        "invoice;vat_rate;amount\nA-1;0,081;100,00",
     ],
 )
 def test_a_rate_the_document_labels_as_tax_is_kept(text: str) -> None:
@@ -94,6 +104,24 @@ def test_a_rate_the_document_labels_as_tax_is_kept(text: str) -> None:
         "| Pos | Text | % | CHF |\n|---|---|---|---|\n| 1 | Hosting exkl. MWST | 13.0 | 4.87 |",
         "pos,text,percent,amount\n1,Hosting exkl. MWST,13,4.87",
         "invoice;discount;amount\nA-1;13;100.00\nA-2;13;50.00",
+        *(
+            f"| Pos | {heading} | % | CHF |\n|---|---|---|---|\n| 1 | 13.00 | 13.0 | 11.31 |"
+            for heading in (
+                "Preis exkl. MWST",
+                "Preis inkl. MWST",
+                "Preis zzgl. MWST",
+                "Price incl. VAT",
+                "Amount before tax",
+                "Prix TVA comprise",
+                "Prezzo IVA inclusa",
+            )
+        ),
+        "pos,price_incl_vat,percent\n1,13.00,13",
+        "| Pos | Text | % | CHF |\n|---|---|---|---|\n| 1 | Hosting inkl. MWST | 13.0 | 4.87 |",
+        "| Pos | Text | % | CHF |\n|---|---|---|---|\n| 1 | Hosting inkl. MWST | 13 % | 4.87 |",
+        "| Hosting | 13 % |\n| Total inkl. MWST | 13.00 |",
+        "Rabatt: 13\nTotal inkl. MWST 13.00",
+        "| Pos | % | MWST |\n|---|---|---|\n| 1 | 13 | 0.13 |",
         "",
     ],
 )
@@ -108,6 +136,23 @@ def test_a_rate_the_document_never_states_is_emptied() -> None:
 @pytest.mark.parametrize("rate", [0.081, "8.1 %", "8,1%", 0, 0.0, None])
 def test_other_ways_to_write_a_stated_rate_are_kept(rate: RecordValue) -> None:
     assert _rate("MWST 8.1 %", rate) == rate
+
+
+def test_a_german_rate_stored_as_a_fraction_is_kept_below_a_rate_heading() -> None:
+    assert _rate("| Pos | MWST-Satz |\n|---|---|\n| 1 | 0.19 |", 19.0) == 19.0
+
+
+def test_a_rate_in_a_workbook_is_kept_as_printed_and_as_stored() -> None:
+    workbook = Workbook()
+    workbook.active.append(["Pos", "MWST-Satz", "CHF"])
+    workbook.active.append([1, 0.081, 100])
+    workbook.active["B2"].number_format = "0.0%"
+    file = io.BytesIO()
+    workbook.save(file)
+    text = XlsxMarkdownConverter.convert(file.getvalue())
+
+    assert _rate(text, 8.1) == 8.1
+    assert _rate(text, 0.081) == 0.081
 
 
 def test_without_a_vat_rate_field_no_value_is_emptied() -> None:
