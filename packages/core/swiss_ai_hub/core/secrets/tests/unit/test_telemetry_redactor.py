@@ -62,6 +62,7 @@ def redactor() -> TelemetryRedactor:
         ("{'api_key': 'hunter2-cut-off-befo", _PASSWORD),
         ("[(b'authorization', b'Bearer 0123456789abcdef0123')]", "0123456789abcdef0123"),
         ("-----BEGIN RSA PRIVATE KEY-----\nMIIfake\n-----END RSA PRIVATE KEY-----", "MIIfake"),
+        ("-----BEGIN PRIVATE KEY-----\nMIIcut\noff", "off"),
     ],
 )
 def test_a_credential_in_text_is_masked(redactor: TelemetryRedactor, text: str, secret: str) -> None:
