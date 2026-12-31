@@ -308,11 +308,11 @@ if [ -f "${EXTRACTED}/check-env-secrets.sh" ]; then
     info "Checking .env for published secrets..."
     if ! bash "${EXTRACTED}/check-env-secrets.sh" "${INSTALL_DIR}/.env"; then
         if [ "${AIHUB_ALLOW_PUBLISHED_SECRETS:-false}" != true ]; then
-            err "Upgrade stopped: rotate the secrets listed above, then run the installer again."
+            err "Upgrade stopped: follow the instructions above, then run the installer again."
             err "To upgrade first and rotate afterwards, rerun with AIHUB_ALLOW_PUBLISHED_SECRETS=true."
             exit 1
         fi
-        warn "Continuing with published secrets (AIHUB_ALLOW_PUBLISHED_SECRETS=true). Rotate them."
+        warn "Continuing with published secrets (AIHUB_ALLOW_PUBLISHED_SECRETS=true). Follow the instructions above."
     fi
 fi
 

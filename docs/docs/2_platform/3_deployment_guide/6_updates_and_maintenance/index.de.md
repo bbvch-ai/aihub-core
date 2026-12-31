@@ -94,7 +94,7 @@ curl -L "https://github.com/bbvch-ai/aihub-core/releases/download/${VERSION}/swi
 # Copy your existing .env into the new bundle
 cp .env /tmp/swissaihub-update/.env
 
-# Refuse secrets that are public in the repository or were never generated; rotate what it lists
+# Refuse secrets that are public in the repository or were never generated; do what it says
 (cd /tmp/swissaihub-update && ./check-env-secrets.sh .env)
 
 # Review any new environment variables added in the release

@@ -28,7 +28,8 @@ if [[ ! -f "$ENV_FILE" ]]; then
     exit 1
 fi
 
-# Every secret value .env.dev ever carried, as sha256("NAME=value").
+# Every secret value .env.dev ever carried, as sha256("NAME=value"). OPENWEBUI_SERVICE_ACCOUNT_ID is
+# left out: it is an ID, and OpenWebUI refuses a second account with the same service email.
 PUBLISHED_SHA256="
 04ead59ed555d7b4b4cb3422f757086d0fa5328e4d7b156aa2c594913dab7f51
 15f59a2bf8a705fc542d701da470865d4247296ef5a7b7260d291807f1e7263a
@@ -50,7 +51,6 @@ PUBLISHED_SHA256="
 6266b9d2ea13029f9c84352b22bdf94fc77d496912632510515564532c574fcf
 67686043eb9080b2faeb533d0782b07024fceebd01a304b0907d9d4b6f920142
 68e6c32f8aa44a7f3e7fbbd72f040a180e60e90c1b0aef10c4a18e238974f41e
-69d435195af7d5bf6561fb0490e56cf63fe3fd896c3693cc3416b91cd7cd814b
 6af267d0558b24245211c793654594058597bf25a19e6f1e51bd779120a18e3c
 73163eebc1af99f129eed79d2d91746d8250b0df2a71b4a6a40ea6c8d8a8da83
 7e6a3668b5bf23c32507d39466cb47dd8672a95466838f02b950a6c58c7741d0
@@ -104,7 +104,15 @@ read_value() {
 
 BYTE_ORDER_MARK=$'\xef\xbb\xbf'
 
+# LiteLLM encrypts what it stores in its database with the master key as long as the platform passes it no
+# LITELLM_SALT_KEY, so a new master key alone makes those values unreadable. A published one is reported, not
+# refused. A placeholder is refused like any other: env-guard keeps the stack from starting with it.
+LITELLM_KEY='LITELLM_MASTER_KEY'
+LITELLM_KEY_GUIDE='https://docs.ai-hub.bbv.ch/docs/2_platform/3_deployment_guide/6_updates_and_maintenance/#rotate-secrets'
+
 failures=0
+litellm_key_is_published=false
+
 while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line#"$BYTE_ORDER_MARK"}"
     [[ "${line%$'\r'}" =~ $ASSIGNMENT ]] || continue
@@ -114,24 +122,42 @@ while IFS= read -r line || [[ -n "$line" ]]; do
 
     if [[ "$value" =~ $GENERATED_PLACEHOLDER ]]; then
         echo "  ${name}: still a placeholder; set a random value" >&2
+        if [[ "$name" == "$LITELLM_KEY" ]]; then
+            echo "    If LiteLLM has already run with it, enter the models and credentials added in its UI again." >&2
+        fi
         failures=$((failures + 1))
         continue
     fi
 
     digest=$(printf '%s=%s' "$name" "$value" | openssl dgst -sha256 | awk '{print $NF}')
-    if grep -qxF "$digest" <<<"$PUBLISHED_SHA256"; then
-        echo "  ${name}: published in the repository's .env.dev" >&2
-        failures=$((failures + 1))
+    grep -qxF "$digest" <<<"$PUBLISHED_SHA256" || continue
+    if [[ "$name" == "$LITELLM_KEY" ]]; then
+        litellm_key_is_published=true
+        continue
     fi
+    echo "  ${name}: published in the repository's .env.dev" >&2
+    failures=$((failures + 1))
 done <"$ENV_FILE"
 
 if [[ "$failures" -gt 0 ]]; then
     echo "ERROR: ${ENV_FILE} holds ${failures} secret(s) that are public or never generated." >&2
-    echo "       Rotate each one: set a new random value in ${ENV_FILE} and in the service that stores it" >&2
-    echo "       (a database password also lives inside the database), then restart the stack." >&2
+    echo "       Rotate each one: set a new random value in ${ENV_FILE} and in the service that stores it," >&2
+    echo "       then restart the stack. A database keeps its own password, Keycloak keeps SUPERUSER_PASSWORD," >&2
+    echo "       and OpenWebUI keeps SUPERUSER_TOKEN in its connection, audio, image and document settings." >&2
     echo "       Changing AIHUB_CONFIG_ENCRYPTION_KEY makes the secrets stored in agent and pipeline" >&2
-    echo "       configurations unreadable; enter those again afterwards." >&2
-    exit 1
+    echo "       configurations unreadable; changing LANGFUSE_ENCRYPTION_KEY does the same to the LLM" >&2
+    echo "       connections and integrations stored in Langfuse. Enter those again afterwards." >&2
 fi
 
-echo "OK: ${ENV_FILE} holds no published or placeholder secret."
+if [[ "$litellm_key_is_published" == true ]]; then
+    echo "WARNING: ${LITELLM_KEY} is public, but do not change it on a deployment that has already run:" >&2
+    echo "         LiteLLM encrypts the models and credentials in its database with it and could no longer" >&2
+    echo "         read them. When it can be changed, and how: ${LITELLM_KEY_GUIDE}" >&2
+    echo "         On a deployment that has never run, set a random value now." >&2
+fi
+
+[[ "$failures" -eq 0 ]] || exit 1
+
+if [[ "$litellm_key_is_published" == false ]]; then
+    echo "OK: ${ENV_FILE} holds no published or placeholder secret."
+fi

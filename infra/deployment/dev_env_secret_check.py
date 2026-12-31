@@ -3,7 +3,7 @@ Keep literal secrets out of `.env.dev`.
 
 `.env.dev` is public, and whatever it holds ends up in every developer's `.env` and, sooner or later,
 on a server. So it carries no secret of its own: `setup-env.sh` generates them when it turns the file
-into `.env`. Two rules hold that in place:
+into `.env`. Three rules hold that in place:
 
   1. A variable that `.env.prod` fills from a generated placeholder (REPLACE_WITH_RANDOM_STRING,
      REPLACE_WITH_64_HEX_CHARS, ...) holds the very same value in `.env.dev`.

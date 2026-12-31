@@ -150,7 +150,9 @@ From a repository checkout, generate `.env` from the development template. It ge
 ::: danger Never reuse a development .env on a server
 Until setup-env.sh generated them, `.env.dev` shipped fixed passwords and tokens, and they stay public in the
 repository's history. `./check-env-secrets.sh .env` refuses any of them as well as a placeholder nobody generated, and
-the installer runs it before every upgrade. Rotate whatever it lists.
+the installer runs it before every upgrade. Rotate what it lists as an error. It only warns about a published
+`LITELLM_MASTER_KEY`, which a running deployment must keep
+[for now](../../3_deployment_guide/6_updates_and_maintenance/#rotate-secrets).
 :::
 
 ### Configure Remaining Values
