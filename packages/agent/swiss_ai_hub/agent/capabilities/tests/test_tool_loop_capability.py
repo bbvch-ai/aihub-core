@@ -1426,6 +1426,22 @@ class TestApproval:
         assert isinstance(await self._work("write", _Context(), thread_context), ToolApprovalRequestEvent)
 
     @pytest.mark.asyncio
+    async def test_a_covered_tool_asked_more_often_than_the_approval_lasts_is_neither_remembered_nor_named(self):
+        run_context, thread_context = _Context(), _Context()
+        write_per_answer = [ToolApprovalRule(tool="write", policy=ToolApprovalPolicy.ONCE_PER_RUN)]
+
+        request, _ = await self._allow("command", run_context, thread_context, approvals=write_per_answer)
+
+        assert request.choices[1].label == "Allow for the rest of this conversation, also for Type into, Edit"
+        assert set(thread_context.values) == {
+            f"tool_loop:approved:{name}:{ALICE.id}" for name in ("command", "type_in", "edit")
+        }
+        assert not any(key.startswith("tool_loop:approved:") for key in run_context.values)
+        assert isinstance(
+            await self._work("write", run_context, thread_context, approvals=write_per_answer), ToolApprovalRequestEvent
+        )
+
+    @pytest.mark.asyncio
     async def test_a_covered_tool_asked_on_every_call_is_neither_remembered_nor_named(self):
         run_context, thread_context = _Context(), _Context()
         strict_write = [ToolApprovalRule(tool="write", policy=ToolApprovalPolicy.EVERY_CALL)]

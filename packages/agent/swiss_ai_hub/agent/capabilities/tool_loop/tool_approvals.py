@@ -85,10 +85,9 @@ class ToolApprovals:
         family: str | None = None,
         within: ToolApprovalPolicy | None = None,
     ) -> None:
-        """Remember an approval as the tool's policy allows; `within` narrows it to the scope of the approval that
-        covers it, so a tool approved through another is never let through for longer than that one."""
-        policy = ToolApprovals.policy(name, options, config, family)
-        match policy.stricter(within) if within else policy:
+        """Remember an approval as the tool's policy allows; a tool approved through another is remembered `within`
+        the scope of that approval instead, which `ToolApprovalCoverage` never lets outlast the tool's own policy."""
+        match within or ToolApprovals.policy(name, options, config, family):
             case ToolApprovalPolicy.ONCE_PER_RUN:
                 await run_context.set(ToolApprovals._key(name), True)
             case ToolApprovalPolicy.ONCE_PER_THREAD:

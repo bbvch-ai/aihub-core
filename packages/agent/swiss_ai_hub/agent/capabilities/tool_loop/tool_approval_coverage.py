@@ -16,9 +16,10 @@ REMEMBERING_POLICIES = frozenset({ToolApprovalPolicy.ONCE_PER_RUN, ToolApprovalP
 class ToolApprovalCoverage:
     """The other tools a remembered approval lets through, as the approved tool's `approval_covers` names them.
 
-    One source for both what the choice in the prompt names and what is remembered, so the user is never told less
-    than an approval carries. Only tools that may run here and whose own policy lets an approval carry over count: a
-    tool asked for on every call, or never, is neither named nor remembered.
+    One source for both what the prompt names and what is remembered, so the user is told exactly what an approval
+    carries. Only tools that may run here and whose own policy lets an approval last as long as this one count: a tool
+    asked more often than the approval lasts, or never, is neither named nor remembered. Naming a tool asked once per
+    answer under an approval for the conversation would promise what the next answer does not keep.
     """
 
     @staticmethod
@@ -30,12 +31,16 @@ class ToolApprovalCoverage:
         config: ToolLoopConfig,
         run_context: RunContext,
     ) -> list[tuple[str, ToolOptions]]:
+        scope = ToolApprovals.policy(name, options, config, tool_set.family_of(name))
+        if scope not in REMEMBERING_POLICIES:
+            return []
         covered = []
         for other in dict.fromkeys(options.approval_covers):
             if other == name or not await ToolAvailability.allows(other, tool_set, config, run_context, agent_type):
                 continue
             other_options = await tool_set.options_in_run(other, run_context)
-            if ToolApprovals.policy(other, other_options, config, tool_set.family_of(other)) in REMEMBERING_POLICIES:
+            policy = ToolApprovals.policy(other, other_options, config, tool_set.family_of(other))
+            if policy in REMEMBERING_POLICIES and policy.stricter(scope) == scope:
                 covered.append((other, other_options))
         return covered
 
@@ -50,11 +55,9 @@ class ToolApprovalCoverage:
         thread_context: ThreadContext,
         user: UserIdentity | None,
     ) -> None:
-        """Remember the covered tools no wider than the approval itself: a command allowed for the answer lets a file
+        """Remember the covered tools for as long as the approval itself: a command allowed for the answer lets a file
         change through for the answer, even where file changes alone are allowed for the conversation."""
         scope = ToolApprovals.policy(name, options, config, tool_set.family_of(name))
-        if scope not in REMEMBERING_POLICIES:
-            return
         for other, other_options in await ToolApprovalCoverage.covered(
             agent_type, tool_set, name, options, config, run_context
         ):
