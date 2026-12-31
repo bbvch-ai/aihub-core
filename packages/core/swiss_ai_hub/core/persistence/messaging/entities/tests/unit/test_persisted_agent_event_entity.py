@@ -2,7 +2,9 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from mongoengine import connect, disconnect
+from pymongo import monitoring
 
+from swiss_ai_hub.core.events.agent.display.thought_event import ThoughtEvent
 from swiss_ai_hub.core.events.agent.record_extraction.extract_records_event import ExtractRecordsEvent
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_criteria import KnowledgeDocumentCriteria
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_selection import (
@@ -603,8 +605,52 @@ class TestEventWithAPeriod:
             event_id=event.event_id,
         )
 
-        PersistedAgentEventEntity.persist_event(event, topic, "default")
+        PersistedAgentEventEntity.persist_event(event, topic)
 
         stored = PersistedAgentEventEntity.objects.get(event_id=event.event_id).event_data
         assert stored["selection"]["path_date_range"] == {"start": "2025-02-01", "end": "2025-02-28"}
         assert ExtractRecordsEvent.model_validate(stored).selection.path_date_range == period
+
+
+class _CommandNames(monitoring.CommandListener):
+    def __init__(self) -> None:
+        self.names: list[str] = []
+
+    def started(self, event: monitoring.CommandStartedEvent) -> None:
+        self.names.append(event.command_name)
+
+    def succeeded(self, event: monitoring.CommandSucceededEvent) -> None:
+        pass
+
+    def failed(self, event: monitoring.CommandFailedEvent) -> None:
+        pass
+
+
+class TestStoringCost:
+    def test_storing_an_event_is_one_insert_and_creates_no_indexes_again(self, mongo_connection):
+        """The API stores every event of every agent; ten index commands per event once made it miss its deadlines."""
+        disconnect()
+        commands = _CommandNames()
+        connect(
+            db=AIHubSettings().MONGO_MAIN_DB_NAME,
+            host=MongoSettings().CONNECTION_STRING.get_secret_value(),
+            event_listeners=[commands],
+        )
+        event = ThoughtEvent(reasoning_content="thinking")
+        topic = AgentInstanceTopic(
+            agent_class="TestAgent",
+            agent_id="test",
+            thread_id="t_cost",
+            display_id="disp",
+            run_id="run",
+            event_type=AgentTopicManager.DISPLAY_EVENT,
+            event_name="ThoughtEvent",
+            event_id=event.event_id,
+        )
+        PersistedAgentEventEntity.persist_event(event, topic)
+        commands.names.clear()
+
+        PersistedAgentEventEntity.persist_event(event, topic)
+
+        assert commands.names == ["insert"]
+        assert PersistedAgentEventEntity.objects(thread_id="t_cost").count() == 2

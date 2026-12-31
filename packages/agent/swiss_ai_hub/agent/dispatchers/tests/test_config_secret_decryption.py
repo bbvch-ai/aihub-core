@@ -8,6 +8,7 @@ key. That paths are computed lazily is pinned in `playground/minimal_workflow/co
 import json
 from collections.abc import AsyncIterator
 from contextlib import ExitStack, asynccontextmanager
+from http import HTTPStatus
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -20,6 +21,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from swiss_ai_hub.core.events.agent import ExceptionEvent
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.imap import DraftEmailSettings, ImapClientConfig
+from swiss_ai_hub.core.requester import RequestFailedError
 from swiss_ai_hub.core.secrets import SecretEncryptionService, SecretRedactor
 from swiss_ai_hub.core.testing import async_test
 
@@ -48,6 +50,14 @@ class _ServedConfigRunner(AgentTestRunner):
     async def start(self) -> None:
         await super().start()
         self.dispatcher._config_client.fetch_config = AsyncMock(return_value=self.served)
+
+
+class _SilentApiRunner(_ServedConfigRunner):
+    failure: Exception
+
+    async def start(self) -> None:
+        await super().start()
+        self.dispatcher._config_client.fetch_config = AsyncMock(side_effect=self.failure)
 
 
 def _imap_config() -> ImapAgentConfig:
@@ -200,3 +210,20 @@ async def test_spans_of_a_run_on_encrypted_secrets_carry_no_plaintext(key: str):
 )
 def test_secret_field_paths_are_read_off_the_class_form(config_type: type, paths: set[str]):
     assert config_type.secret_field_paths() == paths
+
+
+@pytest.mark.parametrize(
+    "failure", [TimeoutError("Request to aihub.rpc.config"), RequestFailedError("Request to aihub.rpc.config")]
+)
+@async_test
+async def test_an_api_without_an_answer_is_not_called_an_invalid_configuration(no_key: None, failure: Exception):
+    runner = _SilentApiRunner(served={}, agent_type=ImapAgent, agent_config=_imap_config())
+    runner.failure = failure
+
+    opened, _ = await _read_mail(runner)
+
+    assert not opened
+    exception = runner.get_event_of_class(ExceptionEvent)
+    assert "invalid" not in exception.message
+    assert "aihub.rpc" not in exception.message
+    assert exception.http_status_code == HTTPStatus.SERVICE_UNAVAILABLE

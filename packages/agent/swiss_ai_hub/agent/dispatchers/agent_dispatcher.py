@@ -5,6 +5,7 @@ import math
 import traceback
 from collections.abc import Awaitable, Callable
 from functools import partial
+from http import HTTPStatus
 from typing import Annotated, Any, cast, get_args, override
 
 from bson import ObjectId
@@ -41,6 +42,7 @@ from swiss_ai_hub.core.form.form import Form
 from swiss_ai_hub.core.form.normalization import transform_formkit_arrays
 from swiss_ai_hub.core.generative_ai import AgentMemory, GatewayGuardrails
 from swiss_ai_hub.core.i18n import LocaleHandler
+from swiss_ai_hub.core.requester import RequestFailedError
 from swiss_ai_hub.core.rpc import AgentConfigClient, CallableAgentsClient
 from swiss_ai_hub.core.secrets import SecretEncryptionService, SecretRedactor
 from swiss_ai_hub.core.streams import StreamManager
@@ -340,9 +342,21 @@ class AgentDispatcher(BaseDispatcher):
         else:
             logger.exception(f"{message}: {cause}")
         await self.publish_event(
-            ExceptionEvent(message=f"The agent configuration is invalid: {self._describe_config_failure(cause)}"),
+            self._config_failure_event(cause),
             AgentInstanceTopic.from_agent_class_topic(agent_class_topic=topic, agent_id=topic.agent_id),
         )
+
+    @classmethod
+    def _config_failure_event(cls, cause: Annotated[Exception, "Why there is no usable config."]) -> ExceptionEvent:
+        """An API that could not hand out the config says nothing about it, so it is unavailable, not invalid. The cause
+        may also last, such as a stored profile that cannot be read, so the text does not call it temporary."""
+        if isinstance(cause, TimeoutError | RequestFailedError):
+            return ExceptionEvent(
+                message="The agent could not load its configuration just now. Please try again in a moment. If it "
+                "keeps happening, contact your administrator.",
+                http_status_code=HTTPStatus.SERVICE_UNAVAILABLE,
+            )
+        return ExceptionEvent(message=f"The agent configuration is invalid: {cls._describe_config_failure(cause)}")
 
     @staticmethod
     def _describe_config_failure(cause: Exception) -> str:

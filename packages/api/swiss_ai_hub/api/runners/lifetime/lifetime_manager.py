@@ -189,7 +189,7 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         js = nc.jetstream()
 
         # Persist all events
-        persister = EventPersister("default")
+        persister = EventPersister()
 
         agent_topic_manager = AgentTopicManager()
         agent_event_persist_subscriber = AgentNCSubscriber.for_all_agent_events(
@@ -211,7 +211,7 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
 
         # Setup WebSocket event flow
         ws_manager = WebSocketManager()
-        ws_sender = WebSocketSender(ws_manager=ws_manager)
+        ws_sender = WebSocketSender(ws_manager=ws_manager, event_persister=persister)
         ws_subscriber = AgentNCSubscriber.for_all_agents_display_events(
             nc=nc, topic_manager=agent_topic_manager, handler=ws_sender.send_event, subscriber_name="WebSockets"
         )
@@ -262,6 +262,7 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         # installation token, so it has to outlive a request; the endpoints answer 404 while it is None.
         incident_settings = IncidentSettings()
         app.state.incident_client = GitHubIssueClient(incident_settings) if incident_settings.enabled else None
+        app.state.event_persister = persister
         app.state.ws_manager = ws_manager
         app.state.ws_sender = ws_sender
         app.state.external_agent_event_distributor = external_agent_event_distributor
@@ -395,6 +396,7 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         if hasattr(app.state, "process_discovery_service"):
             await app.state.process_discovery_service.stop()
 
+        await persister.close()
         disconnect()
         await beanie_client.close()
 

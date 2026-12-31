@@ -15,6 +15,7 @@ from swiss_ai_hub.core.runners import OpenApiSchemaService, Runner
 
 from swiss_ai_hub.api.i18n.api_locale_handler import ApiLocaleHandler
 from swiss_ai_hub.api.i18n.middleware.i18n_middleware import I18nMiddleware
+from swiss_ai_hub.api.persistance.events.stored_events_middleware import StoredEventsMiddleware
 from swiss_ai_hub.api.request_limits.api_request_limit_settings import ApiRequestLimitSettings
 from swiss_ai_hub.api.request_limits.body_size_limit_middleware import BodySizeLimitMiddleware
 from swiss_ai_hub.api.routes.agent.agent_controller import AgentController
@@ -145,6 +146,8 @@ class ApiRunner(Runner):
             exempt_path_suffixes=(ParsingController.STREAMED_UPLOAD_PATH,),
             form_upload_limits={UserKnowledgeController.UPLOAD_PATH: limits.my_files_max_upload_bytes},
         )
+
+        app.add_middleware(StoredEventsMiddleware, exempt_routes=("/health",))
 
         origins = self.origins or ["http://localhost:8080"]
         if AIHubSettings().FRONTEND_ORIGIN:

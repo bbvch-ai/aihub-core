@@ -69,6 +69,7 @@ prompt:
     by_profile: "- %{tool}: disattivato per questo assistente. Solo un amministratore\
       \ può attivarlo, nelle impostazioni dell'assistente."
     by_toggle: "- %{toggle}: l'utente può attivarlo nella chat e chiedere di nuovo."
+    unreachable: "- %{tool}: attivo, ma il suo servizio non ha risposto in questo momento. Non dire che è disattivato o che serve un amministratore; di' che è temporaneamente non disponibile e che l'utente può chiedere di nuovo tra poco."
     toggles:
       web_search: Ricerca web
       code_interpreter: Interprete di codice
