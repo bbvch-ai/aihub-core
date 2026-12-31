@@ -196,9 +196,9 @@ Benutzer, ihn einzuschalten.
   [My Files](../../10_chat_ui/14_my_files/).
 - **Wie viele.** Ein Aufruf kopiert höchstens 50 Dokumente und insgesamt 200 MB, und keine Datei über 100 MB. Der
   Assistent erfährt, was weggelassen wurde, und kann es sagen.
-- **Wenn die Sandbox fast voll ist.** Alle Benutzer teilen sich ihren Speicherplatz. Ein Dokument, das das letzte Fünftel
-  davon belegen würde, bei einer grossen Festplatte das letzte Gigabyte, wird nicht kopiert, und der Assistent sagt es.
-  Nicht mehr benötigte Dateien zu löschen schafft wieder Platz.
+- **Wenn die Sandbox fast voll ist.** Alle Benutzer teilen sich ihren Speicherplatz. Ein Dokument, das das letzte
+  Fünftel davon belegen würde, bei einer grossen Festplatte das letzte Gigabyte, wird nicht kopiert, und der Assistent
+  sagt es. Nicht mehr benötigte Dateien zu löschen schafft wieder Platz.
 - **Wenn sich ein Dokument ändert.** Beim nächsten Kopieren wird die Kopie ersetzt. Eine Kopie, die der Benutzer oder
   der Code bearbeitet hat, bleibt erhalten.
 - **Zugriff.** Jeder Aufruf prüft den Zugriff des Benutzers erneut. Eine früher erstellte Kopie bleibt in den Dateien
