@@ -9,9 +9,9 @@ to be run was followed, although the agent's instructions forbid it.
 
 Asking on every call made ordinary work tiring. A question about a spreadsheet such as Billing.xlsx usually takes a
 script written to a file, a command that runs it and a second command after a fix: three dialogs for one answer, each
-showing code most users do not read. Users either gave up on Code Interpreter or asked admins to relax the approval to
-*Never*, which removes consent altogether. A profile could already set *once per conversation*, but then the first
-approval covered only that one tool, and the user could not tell from the dialog how long it would last.
+showing raw code. An admin could relax this per tool, but only profile by profile and for every user of the profile, and
+*Never* removes consent altogether. A profile could already set *once per conversation*, but then the first approval
+covered only that one tool, and the user could not tell from the dialog how long it would last.
 
 ## Decision Drivers
 
