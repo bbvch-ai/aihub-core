@@ -43,6 +43,7 @@ OUTPUT_TOKENS_PER_WINDOW_TOKEN = 2
 DOCUMENT_OPENING_TOKENS = 512
 
 MAX_FAILURE_REASON_CHARACTERS = 300
+DOCUMENT_PATH_ATTRIBUTE = "extraction.document.path"
 
 MAX_TRACED_REASON_CHARACTERS = 300
 
@@ -173,7 +174,7 @@ class RecordExtractor:
     def _record_judgement(provenance: RecordProvenance, match: DocumentMatch) -> None:
         """On the span of `extract`, so verdicts can be queried per document to label a sample of them later."""
         span = trace.get_current_span()
-        span.set_attribute("extraction.document.path", provenance.path)
+        span.set_attribute(DOCUMENT_PATH_ATTRIBUTE, provenance.path)
         span.set_attribute("extraction.document_condition.verdict", match.verdict)
         span.set_attribute("extraction.document_condition.reason", match.reason[:MAX_TRACED_REASON_CHARACTERS])
         logger.info("[extract] %s: document condition %s: %s", provenance.path, match.verdict, match.reason)
@@ -184,16 +185,17 @@ class RecordExtractor:
         if not emptied:
             return
         span = trace.get_current_span()
-        span.set_attribute("extraction.document.path", provenance.path)
+        span.set_attribute(DOCUMENT_PATH_ATTRIBUTE, provenance.path)
         span.set_attribute("extraction.vat_rate.emptied", emptied)
         logger.info("[extract] %s: emptied %d VAT rates the document does not label", provenance.path, emptied)
 
     @staticmethod
     def _record_changed_currencies(provenance: RecordProvenance, check: DollarCurrencyCheck) -> None:
+        """Counted per answer, as the emptied rates are."""
         if not check.changed:
             return
         span = trace.get_current_span()
-        span.set_attribute("extraction.document.path", provenance.path)
+        span.set_attribute(DOCUMENT_PATH_ATTRIBUTE, provenance.path)
         span.set_attribute("extraction.dollar_currency.changed", check.changed)
         logger.info("[extract] %s: changed %d dollar currencies", provenance.path, check.changed)
 

@@ -1,3 +1,5 @@
+import pytest
+
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_column_sums import ExtractionColumnSums
 
 
@@ -36,12 +38,13 @@ def test_amounts_in_several_currencies_are_summed_per_currency():
     )
 
 
-def test_a_dollar_of_unknown_currency_is_never_added_to_us_dollars():
+@pytest.mark.parametrize("name", ["Currency", "Paid in"])
+def test_a_dollar_of_unknown_currency_is_never_added_to_us_dollars(name: str):
     rows = [["Five Guys", 23.19, "USD"], ["Five Guys", 23.76, "CAD"], ["Harbour Cafe", 14.5, "$"]]
 
-    assert ExtractionColumnSums.of(["Vendor", "Amount", "Currency"], rows) == (
+    assert ExtractionColumnSums.of(["Vendor", "Amount", name], rows) == (
         [("Amount", "23.19 USD, 23.76 CAD, 14.5 $")],
-        ["Currency"],
+        [name],
     )
 
 

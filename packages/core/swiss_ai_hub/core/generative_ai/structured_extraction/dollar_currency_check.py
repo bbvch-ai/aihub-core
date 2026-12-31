@@ -1,6 +1,7 @@
 import re
-from typing import Annotated, NamedTuple, Self
+from typing import Annotated, Self
 
+from swiss_ai_hub.core.generative_ai.structured_extraction.dollar_meaning import DollarMeaning
 from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record import RecordValue
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_field import RecordField
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema import RecordSchema
@@ -11,34 +12,49 @@ UNKNOWN_DOLLAR = "$"
 
 _CURRENCY_NAME = re.compile(r"currenc|wahrung|waehrung|devise|monnaie|valuta|divisa|(?:^|_)ccy(?:_|$)")
 _BARE_DOLLAR = re.compile(r"\$|dollars?", re.IGNORECASE)
-_US_DOLLAR = re.compile(r"usd(?:\s?\$)?|\$\s?usd?|u\.?s\.?\s?\$|(?:u\.?s\.?|american)[\s-]?dollars?", re.IGNORECASE)
+_US_DOLLAR = re.compile(
+    "|".join([r"usd(?:\s?\$)?", r"\$\s?usd?", r"u\.?s\.?\s?\$", r"(?:u\.?s\.?|american)[\s-]?dollars?"]), re.IGNORECASE
+)
 
 _TAG = re.compile(r"<[^<>]{1,200}>")
 _PRINTS_DOLLAR = re.compile(r"\$|(?<![^\W_])dollars?(?![^\W_])", re.IGNORECASE)
-# "US $" only in capitals ("shall pay us $500"), and no rate of exchange ("1 USD = 1.36 CAD", "USD/CHF").
 _PRINTS_US_DOLLAR = re.compile(
-    r"(?<![^\W\d_])(?:(?<![A-Z]{3}/)(?i:usd)(?![^\W\d_]|\s*=\s*\d|/[A-Z]{3})|us\$|U\.?S\.?[\s-]?\\?\$"
-    r"|(?i:(?:u\.?s\.?a?\.?|united states|american|amerikanische[nr]?)[\s-]?dollar)|(?:US|U\.S\.)\s(?i:funds|currency))"
-    r"|\$\s?(?:\d[\d,.' ]{0,15}\s?)?US(?![^\W\d_])"
-    r"|(?i:(?<![^\W\d_])dollar[a-z]{0,2}\s(?:us|usa|des [eé]tats-unis|am[eé]ricains?"
-    r"|americani?|statunitens[ei])(?![^\W\d_]))"
+    "|".join(
+        [
+            # Not as a rate of exchange: "1 USD = 1.36 CAD", "USD/CHF", "CHF/USD".
+            r"(?<![^\W\d_])(?<![A-Z]{3}/)(?i:usd)(?![^\W\d_]|\s*=\s*\d|/[A-Z]{3})",
+            # "US $" only in capitals: "shall pay us $500".
+            r"(?<![^\W\d_])(?:us\$|U\.?S\.?[\s-]?\\?\$)",
+            r"\$\s?(?:\d[\d,.' ]{0,15}\s?)?US(?![^\W\d_])",
+            r"(?<![^\W\d_])(?:US|U\.S\.)\s(?i:funds|currency)",
+            r"(?<![^\W\d_])(?i:(?:u\.?s\.?a?\.?|united states|american|amerikanische[nr]?)[\s-]?dollar)",
+            r"(?<![^\W\d_])(?i:dollar[a-z]{0,2}\s"
+            r"(?:us|usa|des [eé]tats-unis|am[eé]ricains?|americani?|statunitens[ei]))(?![^\W\d_])",
+        ]
+    )
 )
 
-# A rate or an amount other than zero right after its label, at most past a registration number: a vendor abroad prints
-# "GST/HST No. 123456789 RT0001" or "GST/HST 0.00" on an invoice in US dollars.
+# A rate or an amount right after its label.
 _CHARGED = (
-    r"(?![^\W\d_])[^\w\n]{0,20}(?:[A-Za-z]{1,4}[^\w\n]{1,20})?(?:\d{6,10}\s?(?:RT|TQ)\s?\d{4}[^\w\n]{0,20})?"
-    r"\n?[^\w\n]{0,20}(?![0.,]+(?!\d))(?:\d{1,2}(?:[.,]\d{1,4})?\s?%|\d[\d,.' ]{0,15}[.,]\d{2}(?!\d))"
+    r"(?![^\W\d_])[^\w\n]{0,20}"
+    # A short word: "HST incl. 1.30", "TPS/GST RM | $14.76".
+    r"(?:[A-Za-z]{1,4}[^\w\n]{1,20})?"
+    # A registration number, which alone is no charge: a vendor abroad prints "GST/HST No. 123456789 RT0001".
+    r"(?:\d{6,10}\s?(?:RT|TQ)\s?\d{4}[^\w\n]{0,20})?\n?[^\w\n]{0,20}"
+    # Not zero: "GST/HST 0.00" stands on invoices in US dollars.
+    r"(?![0.,]+(?!\d))"
+    r"(?:\d{1,2}(?:[.,]\d{1,4})?\s?%|\d[\d,.' ]{0,15}[.,]\d{2}(?!\d))"
 )
 _CANADIAN_TAX = re.compile(rf"(?<![^\W_])(?:H\.?S\.?T|T\.?V\.?Q|T\.?P\.?S\.?\s?/\s?G\.?S\.?T){_CHARGED}")
 # HST is also Hawaii's time zone.
 _TIME_OF_DAY = re.compile(r"\d:\d{2}(?:\s?[AP]\.?M\.?)?[\s(]*$", re.IGNORECASE)
 _TIME_CHARACTERS = 12
-# Australia, Singapore and India charge GST too, at other rates, so only 5 % beside a Canadian address is
-# Canadian. QST is left out: it is also the Swiss withholding tax.
-_SHARED_TAX = re.compile(r"(?<![^\W_])G\.?S\.?T\.?[^\w\n]{0,10}5(?:[.,]0+)?\s?%")
+# Australia, Singapore and India charge GST too, at other rates, so it is Canadian only at 5 %, and beside a Canadian
+# address or a provincial tax. QST is left out: it is also the Swiss withholding tax.
+_SHARED_TAX = re.compile(r"(?<![^\W_])(?:G\.?S\.?T|T\.?P\.?S)\.?[^\w\n]{0,10}5(?:[.,]0+)?\s?%")
+_PROVINCIAL_TAX = re.compile(rf"(?<![^\W_])P\.?S\.?T{_CHARGED}")
 _CANADIAN_ADDRESS = re.compile(
-    r",\s*(?:ON|QC|PQ|BC|AB|MB|NS|NB)(?![^\W_])|(?<![^\W_])[ABCEGHJ-NPRSTVXY]\d[A-Z][\s-]\d[A-Z]\d(?![^\W_])"
+    r",\s*(?:ON|QC|PQ|BC|AB|MB|SK|NS|NB|NT|NU|YT)(?![^\W_])|(?<![^\W_])[ABCEGHJ-NPRSTVXY]\d[A-Z][\s-]\d[A-Z]\d(?![^\W_])"
     r"|(?<![^\W_])(?:Canada|CANADA)[ \t]*(?:$|\|)",
     re.MULTILINE,
 )
@@ -71,13 +87,6 @@ _US_STATE = re.compile(
     r",[ \t]*(?:AK|AZ|CA|CT|FL|GA|IA|IL|KS|KY|MA|MI|MN|MO|NC|NH|NJ|NM|NV|NY|OH|PA|RI|SC|TN|TX|UT|VA|VT"
     r"|WA|WI|WV|WY)(?![^\W_]|[\s,]+\d{4}(?!\d))"
 )
-
-
-class DollarMeaning(NamedTuple):
-    """What the two answers a model gives for a `$` stand for in one document; None keeps an answer as it is."""
-
-    us_dollar: Annotated[str | None, "For an answer of USD"] = None
-    bare_dollar: Annotated[str | None, "For an answer of `$`"] = None
 
 
 class DollarCurrencyCheck:
@@ -123,12 +132,12 @@ class DollarCurrencyCheck:
         return record | changes
 
     def _meant(self, value: RecordValue) -> str | None:
-        """None for an answer to keep, which "US$" is where USD would be."""
+        """None keeps the answer. A spelling of USD such as "US$" stays as written where the document supports USD."""
         written = value.strip() if isinstance(value, str) else ""
         if _US_DOLLAR.fullmatch(written):
             return None if self.meaning.us_dollar == US_DOLLAR else self.meaning.us_dollar
-        if _BARE_DOLLAR.fullmatch(written) and written != self.meaning.bare_dollar:
-            return self.meaning.bare_dollar
+        if _BARE_DOLLAR.fullmatch(written):
+            return None if self.meaning.bare_dollar == written else self.meaning.bare_dollar
         return None
 
     @staticmethod
@@ -154,4 +163,6 @@ class DollarCurrencyCheck:
             not _TIME_OF_DAY.search(text[max(0, tax.start() - _TIME_CHARACTERS) : tax.start()])
             for tax in _CANADIAN_TAX.finditer(text)
         )
-        return charged or bool(_SHARED_TAX.search(text) and _CANADIAN_ADDRESS.search(text))
+        if charged or not _SHARED_TAX.search(text):
+            return charged
+        return bool(_CANADIAN_ADDRESS.search(text) or _PROVINCIAL_TAX.search(text))
