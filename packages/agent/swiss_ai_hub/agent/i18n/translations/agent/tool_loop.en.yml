@@ -65,6 +65,7 @@ prompt:
     by_profile: "- %{tool}: turned off for this assistant. Only an administrator can\
       \ turn it on, in the assistant's settings."
     by_toggle: '- %{toggle}: the user can switch it on in the chat and ask again.'
+    unreachable: "- %{tool}: switched on, but its service did not answer just now. Do not say that it is turned off or that an administrator is needed; say that it is temporarily unavailable and that the user can ask again in a moment."
     toggles:
       web_search: Web Search
       code_interpreter: Code Interpreter

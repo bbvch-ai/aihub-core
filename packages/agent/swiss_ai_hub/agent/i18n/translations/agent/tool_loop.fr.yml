@@ -70,6 +70,7 @@ prompt:
       \ peut l'activer, dans les paramètres de l'assistant."
     by_toggle: "- %{toggle} : l'utilisateur peut l'activer dans le chat et reposer\
       \ sa question."
+    unreachable: "- %{tool} : activé, mais son service n'a pas répondu à l'instant. Ne dis pas qu'il est désactivé ni qu'il faut un administrateur ; dis qu'il est temporairement indisponible et que l'utilisateur peut reposer sa question dans un instant."
     toggles:
       web_search: Recherche web
       code_interpreter: Interpréteur de code

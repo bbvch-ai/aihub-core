@@ -74,6 +74,7 @@ prompt:
     by_profile: '- %{tool}: für diesen Assistenten ausgeschaltet. Nur ein Administrator
       kann es in den Einstellungen des Assistenten einschalten.'
     by_toggle: '- %{toggle}: der Benutzer kann es im Chat einschalten und erneut fragen.'
+    unreachable: "- %{tool}: eingeschaltet, aber der Dienst dahinter hat gerade nicht geantwortet. Sage nicht, dass es ausgeschaltet ist oder dass es einen Administrator braucht; sage, dass es vorübergehend nicht verfügbar ist und der Benutzer gleich noch einmal fragen kann."
     toggles:
       web_search: Websuche
       code_interpreter: Code-Interpreter

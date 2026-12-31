@@ -22,6 +22,7 @@ result:
   no_answer: "%{agent} hat nicht geantwortet: %{seconds} s lang war kein Fortschritt zu sehen. Frage ihn in dieser Antwort nicht noch einmal; antworte ohne ihn. Sage dem Benutzer, dass %{agent} nicht fertig geworden ist, dass eine engere Anfrage helfen kann und dass ein Admin diesen Agenten prüfen und «Auf eine Antwort warten (Sekunden)» im Profil dieses Assistenten erhöhen kann."
   still_working: "%{agent} war nach %{minutes} Minuten noch an der Arbeit, länger wartet dieser Assistent nicht. Frage ihn in dieser Antwort nicht noch einmal; antworte ohne ihn. Sage dem Benutzer, dass %{agent} nicht fertig geworden ist, dass es hilft, die Anfrage in kleinere aufzuteilen, und dass ein Admin «Längste Wartezeit (Minuten)» im Profil dieses Assistenten erhöhen kann."
   failed: Der Agent ist ohne Antwort gescheitert. Antworte ohne ihn und sage das.
+  unavailable: Der Agent konnte nicht starten, weil die Plattform ihn gerade nicht bedienen konnte. Antworte ohne ihn, sage, dass der Agent vorübergehend nicht verfügbar ist und dass der Benutzer gleich noch einmal fragen kann.
   empty: Der Agent ist ohne Antwort fertig geworden. Antworte ohne ihn und sage das.
   notes: "Hinweise dazu, wie diese Antwort zustande kam, dem Benutzer noch nicht angezeigt:"
   table_expired: Der Agent hat eine Tabelle erstellt, sie ist aber nicht mehr gespeichert.

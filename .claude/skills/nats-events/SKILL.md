@@ -645,15 +645,16 @@ await responder.start()
 
 **Handler signature**: `async def handler(request: TRequest, subject: str) -> TResponse`
 
-**Error handling**: On exception, responds with `{"error": str, "error_type": str}`. Requester raises `TimeoutError` on
-no response.
+**Error handling**: On exception, responds with `{"error": str, "error_type": str}`, which the requester raises as
+`RequestFailedError`. It raises `TimeoutError` when no attempt gets a response, also when nothing listens on the
+subject. A request is sent twice by default, so only send requests that are safe to repeat.
 
 ### High-Level RPC Client (Preferred)
 
 ```python
 from swiss_ai_hub.core.rpc import AgentConfigClient
 
-client = AgentConfigClient(nc=nc, timeout_ms=5000)
+client = AgentConfigClient(nc=nc)
 config = await client.fetch_config(agent_class="RAGAgent", agent_id="wiki")
 ```
 
