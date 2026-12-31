@@ -13,6 +13,7 @@ class RedactingLogRecordFactory:
     """
 
     _EXCEPTION_FORMATTER = logging.Formatter()
+    _WITHHELD = "[log message withheld: masking its credentials failed]"
 
     def __init__(self, create_record: Callable[..., logging.LogRecord], redactor: TelemetryRedactor) -> None:
         self._create_record = create_record
@@ -26,8 +27,13 @@ class RedactingLogRecordFactory:
 
     def __call__(self, *args: Any, **kwargs: Any) -> logging.LogRecord:
         record = self._create_record(*args, **kwargs)
-        self._redact_message(record)
-        self._redact_exception(record)
+        try:
+            self._redact_message(record)
+            self._redact_exception(record)
+        except Exception as error:
+            # Logging must not raise in the code that logs, and the unmasked message must not get out either.
+            record.msg, record.args = f"{self._WITHHELD} ({type(error).__name__})", None
+            record.exc_info = record.exc_text = record.stack_info = None
         return record
 
     def _redact_message(self, record: logging.LogRecord) -> None:
@@ -36,15 +42,23 @@ class RedactingLogRecordFactory:
         if isinstance(record.args, Mapping):
             record.args = self._masked_mapping(record.args)
         elif record.args:
-            record.args = tuple(self._redactor.redact_text(arg) if isinstance(arg, str) else arg for arg in record.args)
+            record.args = tuple(self._masked_argument(arg) for arg in record.args)
         try:
             message = record.getMessage()
         except Exception:
-            # A message that does not fit its arguments is reported by the handler, as without this factory.
+            # A message that does not fit its arguments is reported by the handler, which prints it unformatted.
+            record.msg = self._redactor.redact(record.msg)
             return
         redacted = self._redactor.redact_text(message)
         if redacted != message:
             record.msg, record.args = redacted, None
+
+    def _masked_argument(self, argument: Any) -> Any:
+        """The original when nothing is masked: a string enum prints differently from the plain string it equals."""
+        if not isinstance(argument, str):
+            return argument
+        redacted = self._redactor.redact_text(argument)
+        return argument if redacted == argument else redacted
 
     def _masked_mapping(self, args: Mapping[str, Any]) -> Mapping[str, Any]:
         """Keeps the mapping's own class, because gunicorn's access log relies on one that fills in missing keys."""

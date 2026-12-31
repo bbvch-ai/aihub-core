@@ -2,11 +2,12 @@ import copy
 from collections.abc import Sequence
 from typing import override
 
-from opentelemetry.attributes import BoundedAttributes
 from opentelemetry.sdk.trace import Event, ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
+from opentelemetry.sdk.util import BoundedList
 from opentelemetry.trace import Status
 
+from swiss_ai_hub.core.infrastructure.opentelemetry.redacted_attributes import RedactedAttributes
 from swiss_ai_hub.core.secrets.telemetry_redactor import TelemetryRedactor
 
 
@@ -35,17 +36,17 @@ class RedactingSpanExporter(SpanExporter):
     def _redacted(self, span: ReadableSpan) -> ReadableSpan:
         """A copy, because other span processors still hold the original."""
         redacted = copy.copy(span)
-        redacted._name = self._redactor.redact_text(span.name)
-        redacted._attributes = BoundedAttributes(attributes=self._redactor.redact_fields(span.attributes or {}))
-        redacted._attributes.dropped = span.dropped_attributes
-        redacted._events = [
-            Event(
-                name=self._redactor.redact_text(event.name),
-                attributes=self._redactor.redact_fields(event.attributes or {}),
-                timestamp=event.timestamp,
-            )
-            for event in span.events
-        ]
+        redacted._name = self._redactor.redact(span.name)
+        redacted._attributes = RedactedAttributes.of(span.attributes, span.dropped_attributes, self._redactor)
+        redacted._events = BoundedList.from_seq(None, [self._redacted_event(event) for event in span.events])
+        redacted._events.dropped = span.dropped_events
         if span.status.description:
             redacted._status = Status(span.status.status_code, self._redactor.redact_text(span.status.description))
         return redacted
+
+    def _redacted_event(self, event: Event) -> Event:
+        return Event(
+            name=self._redactor.redact(event.name),
+            attributes=RedactedAttributes.of(event.attributes, event.dropped_attributes, self._redactor),
+            timestamp=event.timestamp,
+        )
