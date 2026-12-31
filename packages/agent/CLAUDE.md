@@ -505,7 +505,8 @@ the model:
   core's `SandboxCopies`, which replaces a copy only when the source changed and never one that was edited or made from
   another document. The sandbox mirror skips `copies/`, so the record of what was placed lies inside that folder too.
   `SandboxCopies` holds a Valkey lock per user and conversation, since tool calls of one decision run side by side and
-  would overwrite each other's record.
+  would overwrite each other's record. It leaves out a copy that would eat into the space `SandboxDiskSpace` reserves,
+  since every user's home is on one volume.
 - **`RecordExtraction`** (`capabilities/record_extraction/`, needs `RecordExtractionFields`: the extraction model,
   `max_documents_total`, `max_document_chars`, `max_parallel_extractions`) answers
   `extract(selection, fields, collections, instructions, row_terms, ..., document_terms=, document_condition=)` with

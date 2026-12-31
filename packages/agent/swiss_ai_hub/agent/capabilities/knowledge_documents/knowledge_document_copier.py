@@ -27,6 +27,10 @@ type KnowledgeCopyContent = Literal["original", "text", "both"]
 MAX_TOTAL_BYTES = 200_000_000
 KNOWLEDGE_FOLDER = "knowledge"
 _TEXT_SUFFIX = ".md"
+_NO_ROOM = (
+    "since the code sandbox, whose space all users share, is almost full; calling again only helps once files were "
+    "deleted there, such as copies in older chats, which the user can delete in My Files"
+)
 _GONE = "since they are being ingested again or were removed"
 
 
@@ -112,7 +116,9 @@ class KnowledgeDocumentCopier:
             self._report.add_skipped(f"since the code sandbox refused them ({error})", path)
         else:
             placed = posixpath.join(SandboxCopies.FOLDER, path)
-            if outcome is SandboxCopyOutcome.TAKEN:
+            if outcome is SandboxCopyOutcome.NO_ROOM:
+                self._report.add_skipped(_NO_ROOM, path)
+            elif outcome is SandboxCopyOutcome.TAKEN:
                 self._report.add_skipped(
                     "since another document's copy has that path; delete that copy first if you need this one", placed
                 )

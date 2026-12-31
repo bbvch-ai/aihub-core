@@ -1,3 +1,4 @@
+import re
 import uuid
 from collections.abc import AsyncIterator
 from http import HTTPStatus
@@ -7,6 +8,10 @@ import httpx
 
 from swiss_ai_hub.core.infrastructure.open_terminal.open_terminal_error import OpenTerminalError
 from swiss_ai_hub.core.infrastructure.open_terminal.open_terminal_settings import OpenTerminalSettings
+from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_disk_space import SandboxDiskSpace
+
+_DISK_SPACE_COMMAND = "/usr/bin/df --block-size=1 --output=size,avail ~"
+_DISK_SPACE_WAIT_SECONDS = 10
 
 
 class OpenTerminalClient:
@@ -48,6 +53,16 @@ class OpenTerminalClient:
 
     async def list_processes(self) -> list[dict[str, Any]]:
         return await self._json("GET", "/execute")
+
+    async def disk_space(self) -> SandboxDiskSpace:
+        """Asked with a command, since the sandbox has no endpoint for it. It keeps a command's output on the same
+        volume before answering, so a full one answers without any."""
+        result = await self.execute(_DISK_SPACE_COMMAND, wait=_DISK_SPACE_WAIT_SECONDS)
+        output = "".join(entry["data"] for entry in result["output"])
+        figures = re.search(r"^\s*(\d+)\s+(\d+)\s*$", output, re.MULTILINE)
+        if figures is None:
+            raise OpenTerminalError("The code sandbox did not say how much space is free, as happens when it is full.")
+        return SandboxDiskSpace(total=int(figures[1]), free=int(figures[2]))
 
     async def list_files(self, directory: str) -> dict[str, Any]:
         return await self._json("GET", "/files/list", params={"directory": directory})

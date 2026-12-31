@@ -20,6 +20,7 @@ class _Sandbox:
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.timeouts: list[Any] = []
+        self.command_output: list[dict[str, str]] = []
 
 
 @pytest.fixture
@@ -34,7 +35,7 @@ def sandbox(monkeypatch: pytest.MonkeyPatch) -> _Sandbox:
             return httpx.Response(200, content=b"%PDF", headers={"content-type": "application/pdf"})
         if request.url.params.get("path") == "missing.txt":
             return httpx.Response(404, json={"detail": "File not found"})
-        return httpx.Response(200, json={"ok": True})
+        return httpx.Response(200, json={"ok": True, "output": recorded.command_output})
 
     real_client = httpx.AsyncClient
 
@@ -72,6 +73,30 @@ async def test_a_command_may_take_its_wait_on_top_of_the_timeout(sandbox: _Sandb
 
     assert sandbox.requests[0].url.params["wait"] == "60"
     assert sandbox.timeouts == [90]
+
+
+@pytest.mark.asyncio
+async def test_the_free_space_is_that_of_the_volume_with_the_homes(sandbox: _Sandbox) -> None:
+    sandbox.command_output = [
+        {"type": "output", "data": "    1B-blocks      Avail\r\n"},
+        {"type": "output", "data": " 2147483648  536870912\r\n"},
+    ]
+
+    space = await _client().disk_space()
+
+    assert (space.total, space.free) == (2_147_483_648, 536_870_912)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("output", ["", "df: /home/u: No such file or directory", "1B-blocks Avail\r\n- -\r\n"])
+async def test_a_sandbox_that_cannot_say_how_full_it_is_refuses(sandbox: _Sandbox, output: str) -> None:
+    sandbox.command_output = [{"type": "output", "data": output}] if output else []
+    client = _client()
+
+    with pytest.raises(OpenTerminalError, match="as happens when it is full") as refused:
+        await client.disk_space()
+
+    assert refused.value.status_code == 400
 
 
 @pytest.mark.asyncio

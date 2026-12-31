@@ -23,7 +23,7 @@ from swiss_ai_hub.core.generative_ai import (
     KnowledgeDocumentSummary,
 )
 from swiss_ai_hub.core.i18n import LocaleString
-from swiss_ai_hub.core.infrastructure import OpenTerminalError
+from swiss_ai_hub.core.infrastructure import OpenTerminalError, SandboxDiskSpace
 from swiss_ai_hub.core.testing.auth_utils import fake_user
 from swiss_ai_hub.core.topics import AgentInstanceTopic
 
@@ -67,6 +67,7 @@ class FakeSandbox:
     def __init__(self) -> None:
         self.files: dict[str, tuple[bytes, float]] = {}
         self.refused: dict[str, int] = {}
+        self.capacity = 1_000_000
         self.clock = 1000.0
 
     def put(self, path: str, content: bytes) -> None:
@@ -87,6 +88,10 @@ class FakeSandbox:
         if path not in self.files:
             raise OpenTerminalError("404: File not found", 404)
         return self.files[path][0], "application/json"
+
+    async def disk_space(self) -> SandboxDiskSpace:
+        used = sum(len(content) for content, _ in self.files.values())
+        return SandboxDiskSpace(total=self.capacity, free=self.capacity - used)
 
     async def list_files(self, directory: str) -> dict[str, Any]:
         entries = [
@@ -483,3 +488,17 @@ async def test_a_document_without_any_text_is_said_to_have_none(sandbox: FakeSan
     result = await _tools().copy_knowledge_documents(path_glob="contracts/**", content="text")
 
     assert "Not copied, since no text was found in them:" in result
+
+
+@pytest.mark.asyncio
+async def test_a_document_the_shared_sandbox_has_no_room_for_is_named_and_not_fetched(
+    sandbox: FakeSandbox, knowledge: MagicMock
+) -> None:
+    knowledge.sizes[SALES] = 900_000
+
+    result = await _tools().copy_knowledge_documents(path_glob="**")
+
+    assert "is almost full; calling again only helps once files were deleted there" in result
+    assert f"delete in My Files:\n- knowledge/finance/reports/{SALES}" in result
+    assert [call.args[0].key for call in knowledge.download.await_args_list] == [CONTRACT]
+    assert f"{COPIES}/knowledge/finance/reports/{CONTRACT}" in sandbox.files

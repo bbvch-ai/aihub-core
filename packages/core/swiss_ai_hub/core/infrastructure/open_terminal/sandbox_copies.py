@@ -93,14 +93,35 @@ class SandboxCopies:
                 return SandboxCopyOutcome.UNCHANGED
             if record.version == version:
                 return SandboxCopyOutcome.UNCHANGED
+        replaced = 0 if stamp is None else stamp[0]
+        if size - replaced > (await self._client.disk_space()).room_for_copies:
+            return SandboxCopyOutcome.NO_ROOM
         content = await read()
-        directory, name = posixpath.split(target)
         if await self._edited_since(target, stamp):
             return SandboxCopyOutcome.KEPT
-        await self._client.upload(directory, name, content)
-        self._stamps.pop(directory, None)
+        await self._upload(target, content, stamp)
         self._record(path, source, version, await self._placed_stamp(target))
         return SandboxCopyOutcome.COPIED if stamp is None else SandboxCopyOutcome.UPDATED
+
+    async def _upload(self, target: str, content: bytes, stamp: _Stamp | None) -> None:
+        directory, name = posixpath.split(target)
+        self._stamps.pop(directory, None)
+        try:
+            await self._client.upload(directory, name, content)
+        except OpenTerminalError as error:
+            if error.status_code <= HTTPStatus.INTERNAL_SERVER_ERROR:
+                await self._remove_cut_off(target, stamp)
+            raise
+
+    async def _remove_cut_off(self, target: str, stamp: _Stamp | None) -> None:
+        """A write that ran out of space leaves the part that fitted, which takes up space and would pass for a copy
+        someone edited. Failing to remove it must not hide why the write failed."""
+        try:
+            if await self._stamp(target) not in (None, stamp):
+                await self._client.delete(target)
+        except OpenTerminalError:
+            logger.warning("Could not remove %s, which may be written only in part", target, exc_info=True)
+        self._stamps.pop(posixpath.dirname(target), None)
 
     async def _edited_since(self, target: str, stamp: _Stamp | None) -> bool:
         """Fetching a large file takes long enough for someone to edit the copy meanwhile."""

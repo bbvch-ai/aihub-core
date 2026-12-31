@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.infrastructure.open_terminal.open_terminal_settings import OpenTerminalSettings
     from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_copies import SandboxCopies
     from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_copy_outcome import SandboxCopyOutcome
+    from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_disk_space import SandboxDiskSpace
     from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_home_path import SandboxHomePath
     from swiss_ai_hub.core.infrastructure.opentelemetry.aihub_instrumentor import AihubInstrumentor
     from swiss_ai_hub.core.infrastructure.opentelemetry.fastapi_instrumentation_service import (
@@ -137,6 +138,7 @@ __all__ = [
     "PresidioAnalyzerSettings",
     "SandboxCopies",
     "SandboxCopyOutcome",
+    "SandboxDiskSpace",
     "SandboxHomePath",
     "PlaywrightSettings",
     "SearxngClient",
@@ -224,6 +226,7 @@ _LAZY_IMPORTS = {
     "PresidioAnalyzerSettings": "swiss_ai_hub.core.infrastructure.presidio_analyzer.presidio_analyzer_settings",
     "SandboxCopies": "swiss_ai_hub.core.infrastructure.open_terminal.sandbox_copies",
     "SandboxCopyOutcome": "swiss_ai_hub.core.infrastructure.open_terminal.sandbox_copy_outcome",
+    "SandboxDiskSpace": "swiss_ai_hub.core.infrastructure.open_terminal.sandbox_disk_space",
     "SandboxHomePath": "swiss_ai_hub.core.infrastructure.open_terminal.sandbox_home_path",
     "PlaywrightSettings": "swiss_ai_hub.core.infrastructure.playwright.playwright_settings",
     "SearxngClient": "swiss_ai_hub.core.infrastructure.searxng.searxng_client",

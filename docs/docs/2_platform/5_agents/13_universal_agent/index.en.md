@@ -184,6 +184,9 @@ it on.
   [My Files](../../10_chat_ui/14_my_files/).
 - **How many.** One call copies at most 50 documents and 200 MB in total, and no file over 100 MB. The assistant is told
   what was left out, so it can say so.
+- **When the sandbox is almost full.** All users share its disk space. A document that would take up the last fifth of
+  it, or the last gigabyte of a large disk, is not copied, and the assistant says so. Deleting files that are no longer
+  needed makes room again.
 - **When a document changes.** The next time it is copied, the copy is replaced. A copy that the user or the code edited
   is kept.
 - **Access.** Every call checks the user's access again. A copy made earlier stays in the user's files, also after they

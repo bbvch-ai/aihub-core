@@ -9,3 +9,4 @@ class SandboxCopyOutcome(StrEnum):
     UNCHANGED = "unchanged"
     KEPT = "kept"
     TAKEN = "taken"
+    NO_ROOM = "no_room"

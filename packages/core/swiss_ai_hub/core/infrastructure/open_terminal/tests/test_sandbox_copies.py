@@ -12,6 +12,7 @@ from redis.exceptions import LockNotOwnedError
 from swiss_ai_hub.core.infrastructure.open_terminal.open_terminal_error import OpenTerminalError
 from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_copies import SandboxCopies
 from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_copy_outcome import SandboxCopyOutcome
+from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_disk_space import SandboxDiskSpace
 
 pytestmark = pytest.mark.unit
 
@@ -28,6 +29,7 @@ class FakeSandbox:
     def __init__(self) -> None:
         self.files: dict[str, tuple[bytes, float]] = {}
         self.uploads: list[str] = []
+        self.capacity = 1_000_000
         self.clock = 1000.25
 
     def put(self, path: str, content: bytes) -> None:
@@ -48,6 +50,14 @@ class FakeSandbox:
         if path not in self.files:
             raise OpenTerminalError("404: File not found", 404)
         return self.files[path][0], "application/json"
+
+    async def disk_space(self) -> SandboxDiskSpace:
+        used = sum(len(content) for content, _ in self.files.values())
+        return SandboxDiskSpace(total=self.capacity, free=self.capacity - used)
+
+    async def delete(self, path: str) -> dict[str, Any]:
+        del self.files[path]
+        return {}
 
     async def list_files(self, directory: str) -> dict[str, Any]:
         entries = [
@@ -388,3 +398,93 @@ async def test_users_sharing_a_conversation_do_not_wait_for_each_other() -> None
 
     async with SandboxCopies(FakeSandbox(), THREAD, redis), SandboxCopies(other, THREAD, redis):
         assert len(redis.held) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_copy_that_would_eat_into_the_reserve_is_neither_fetched_nor_placed() -> None:
+    sandbox = FakeSandbox()
+    sandbox.capacity = 100
+
+    async def fail() -> bytes:
+        raise AssertionError("The source was fetched")
+
+    async with SandboxCopies(sandbox, THREAD, FakeRedis()) as copies:
+        assert await copies.place(SALES, SALES, "v1", 81, fail) == SandboxCopyOutcome.NO_ROOM
+
+    assert sandbox.files == {}
+    assert await _place(sandbox, b"r" * 80, "v1") == SandboxCopyOutcome.COPIED
+
+
+@pytest.mark.asyncio
+async def test_a_newer_version_only_needs_room_for_what_it_adds() -> None:
+    sandbox = FakeSandbox()
+    await _place(sandbox, b"r" * 500, "v1")
+    used = sum(len(content) for content, _ in sandbox.files.values())
+    sandbox.capacity = int((used + 10) / 0.8) + 1
+
+    assert await _place(sandbox, b"r" * 520, "v2") == SandboxCopyOutcome.NO_ROOM
+    assert sandbox.files[f"{FOLDER}/{SALES}"][0] == b"r" * 500
+    assert await _place(sandbox, b"r" * 505, "v2") == SandboxCopyOutcome.UPDATED
+
+
+@pytest.mark.asyncio
+async def test_copies_already_there_are_found_on_a_full_volume() -> None:
+    sandbox = FakeSandbox()
+    await _place(sandbox, b"rows", "v1")
+    sandbox.capacity = 0
+
+    assert await _place(sandbox, b"rows", "v1") == SandboxCopyOutcome.UNCHANGED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("earlier", [True, False])
+async def test_a_file_cut_off_by_a_full_volume_is_removed_and_copied_the_next_time(earlier: bool) -> None:
+    sandbox = FakeSandbox()
+    if earlier:
+        await _place(sandbox, b"rows", "v1")
+    upload = sandbox.upload
+
+    async def run_out(directory: str, filename: str, content: bytes) -> dict[str, Any]:
+        await upload(directory, filename, content[:3])
+        raise OpenTerminalError("400: [Errno 28] No space left on device")
+
+    sandbox.upload = run_out
+    with pytest.raises(OpenTerminalError, match="No space left"):
+        await _place(sandbox, b"new rows", "v2")
+    sandbox.upload = upload
+
+    assert f"{FOLDER}/{SALES}" not in sandbox.files
+    assert await _place(sandbox, b"new rows", "v2") == SandboxCopyOutcome.COPIED
+
+
+@pytest.mark.asyncio
+async def test_a_refused_write_that_changed_nothing_keeps_the_earlier_copy() -> None:
+    sandbox = FakeSandbox()
+    await _place(sandbox, b"rows", "v1")
+
+    async def refuse(*_: object) -> dict[str, Any]:
+        raise OpenTerminalError("403: Access denied", 403)
+
+    sandbox.upload = refuse
+    with pytest.raises(OpenTerminalError, match="Access denied"):
+        await _place(sandbox, b"new rows", "v2")
+
+    assert sandbox.files[f"{FOLDER}/{SALES}"][0] == b"rows"
+
+
+@pytest.mark.asyncio
+async def test_a_cut_off_file_that_cannot_be_removed_does_not_hide_why_the_write_failed() -> None:
+    sandbox = FakeSandbox()
+    upload = sandbox.upload
+
+    async def run_out(directory: str, filename: str, content: bytes) -> dict[str, Any]:
+        await upload(directory, filename, content[:3])
+        raise OpenTerminalError("400: [Errno 28] No space left on device")
+
+    async def refuse(_: str) -> dict[str, Any]:
+        raise OpenTerminalError("500: no", 500)
+
+    sandbox.upload, sandbox.delete = run_out, refuse
+
+    with pytest.raises(OpenTerminalError, match="No space left"):
+        await _place(sandbox, b"rows", "v1")
