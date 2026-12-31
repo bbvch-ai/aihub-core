@@ -1,12 +1,17 @@
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 from bson import ObjectId
 from mongoengine import connect, disconnect
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from swiss_ai_hub.core.infrastructure.api.ai_hub_settings import AIHubSettings
 from swiss_ai_hub.core.infrastructure.mongo.mongo_settings import MongoSettings
+from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.smart_tracer import SmartTracer
 from swiss_ai_hub.core.persistence.access.entities.bearer_token import (
     LAST_USE_RESOLUTION,
     TOKEN_PREFIX,
@@ -14,6 +19,7 @@ from swiss_ai_hub.core.persistence.access.entities.bearer_token import (
 )
 
 STATIC_TOKEN_NAME = "superuser-static-token"
+_TRACE_FN_MODULE = "swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn"
 
 
 @pytest.fixture(autouse=True)
@@ -38,6 +44,15 @@ def other_user_oid(mongo_connection: None) -> Generator[str]:
     oid = str(ObjectId())
     yield oid
     BearerToken.objects(user_oid=oid).delete()
+
+
+@pytest.fixture
+def span_exporter() -> Generator[InMemorySpanExporter]:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    with patch(f"{_TRACE_FN_MODULE}.get_tracer", return_value=SmartTracer(provider.get_tracer("test"))):
+        yield exporter
 
 
 def _in_a_day() -> datetime:
@@ -188,3 +203,39 @@ def test_a_row_from_before_scopes_loads_with_full_access(user_oid: str) -> None:
     row_id = _insert_row_from_before_the_static_flag("legacy", user_oid)
 
     assert list(BearerToken.objects.get(id=row_id).scope) == ["aihub.admin.>"]
+
+
+def test_no_span_records_a_token_value(user_oid: str, span_exporter: InMemorySpanExporter) -> None:
+    unknown_value, malformed_value, first_static_value, rotated_static_value = (
+        _random_token_value(),
+        str(ObjectId()),
+        _random_token_value(),
+        _random_token_value(),
+    )
+    issued = BearerToken.create_new_token("script", _in_a_day(), user_oid)
+    expired = BearerToken.create_new_token("expired", datetime.now(UTC) - timedelta(days=1), user_oid)
+    for static_value in (first_static_value, rotated_static_value):
+        BearerToken.upsert_static_token(
+            name=STATIC_TOKEN_NAME, token_value=static_value, expiry_date=_in_a_day(), user_oid=user_oid
+        )
+
+    for accepted_value in (issued.token, rotated_static_value):
+        BearerToken.verify_token(accepted_value).record_use(datetime.now(UTC))
+    for rejected_value in (unknown_value, malformed_value, expired.token, first_static_value):
+        with pytest.raises(ValueError):
+            BearerToken.verify_token(rejected_value)
+    BearerToken.issued_to(user_oid)
+    BearerToken.revoke_issued(str(issued.id), user_oid)
+
+    spans = span_exporter.get_finished_spans()
+    recorded = "".join(span.to_json() for span in spans)
+    token_values = (
+        issued.token,
+        expired.token,
+        unknown_value,
+        malformed_value,
+        first_static_value,
+        rotated_static_value,
+    )
+    assert "BearerToken.create_new_token" in {span.name for span in spans}
+    assert [value for value in token_values if value in recorded] == []
