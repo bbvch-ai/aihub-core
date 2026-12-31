@@ -8,6 +8,7 @@ from fastmcp import FastMCP
 from fastmcp.server.providers.openapi import MCPType, RouteMap
 from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
 from starlette.routing import Mount
 from swiss_ai_hub.core.infrastructure import AIHubSettings, FastApiInstrumentationService
 from swiss_ai_hub.core.routes import Controller
@@ -25,6 +26,12 @@ from swiss_ai_hub.api.routes.user_knowledge.user_knowledge_controller import Use
 from swiss_ai_hub.api.runners.lifetime.lifetime_manager import lifetime_manager
 
 logger = logging.getLogger(__name__)
+
+# zlib's own default: Starlette's 9 takes about twice the CPU on listing-sized JSON for output barely 1% smaller.
+GZIP_COMPRESS_LEVEL = 6
+# File downloads go out as octet-stream whatever they hold, mostly PDFs and Office files that are compressed already:
+# gzip spent half a second of CPU on 20 MB of such bytes and sent them back slightly larger.
+GZIP_EXCLUDED_CONTENT_TYPES = (*DEFAULT_EXCLUDED_CONTENT_TYPES, "application/octet-stream")
 
 
 class ApiRunner(Runner):
@@ -144,6 +151,14 @@ class ApiRunner(Runner):
             max_bytes=limits.MAX_BODY_BYTES,
             exempt_path_suffixes=(ParsingController.STREAMED_UPLOAD_PATH,),
             form_upload_limits={UserKnowledgeController.UPLOAD_PATH: limits.my_files_max_upload_bytes},
+        )
+
+        # Listings such as `/agents/instances` repeat class-level schemas per profile and reach megabytes. Inside
+        # `I18nMiddleware`, whose `BaseHTTPMiddleware` re-sends every response as a stream: out there, gzip would take
+        # each one for a stream, compress even the smallest and drop its Content-Length. SSE and audio streams are
+        # excluded by default; any other stream is flushed chunk by chunk.
+        app.add_middleware(
+            GZipMiddleware, compresslevel=GZIP_COMPRESS_LEVEL, exclude_content_types=GZIP_EXCLUDED_CONTENT_TYPES
         )
 
         origins = self.origins or ["http://localhost:8080"]
