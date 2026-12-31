@@ -338,7 +338,7 @@ loop's state travels on these events, so the history shows every iteration.
 | `ToolLoopFinishedEvent`     | `tool_loop`                  | The reply (answering) or the gathered context (gathering)       |
 | `ToolLoopStatusEvent`       | `tool_loop` (`DisplayEvent`) | What the loop is doing while it gathers in the background       |
 | `ToolLoopCondensedEvent`    | `tool_loop` (`DisplayEvent`) | Earlier results or turns condensed to fit the model's context   |
-| `ToolApprovalRequestEvent`  | `tool_loop`                  | A yes/no confirmation before a tool runs (a HITL request)       |
+| `ToolApprovalRequestEvent`  | `tool_loop`                  | Asks to approve a tool call: yes/no, or for how long (HITL)     |
 | `ToolApprovalResponseEvent` | `tool_loop`                  | The user's answer to it                                         |
 
 ### Utility events

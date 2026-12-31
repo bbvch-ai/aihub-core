@@ -35,12 +35,23 @@ export interface OwuiFile {
   size?: number
 }
 
+/** A step of a finished answer: its reasoning, a tool call, a call's result or the answer text. */
+export interface OwuiOutputItem {
+  type: string
+  status?: string
+  call_id?: string
+  name?: string
+  arguments?: string
+  output?: { type?: string; text?: string }[]
+}
+
 export interface OwuiMessage {
   id: string
   parentId: string | null
   childrenIds: string[]
   role: 'user' | 'assistant' | 'system'
   content: string
+  output?: OwuiOutputItem[] | null
   done?: boolean
   sources?: OwuiSource[]
   statusHistory?: OwuiStatus[]

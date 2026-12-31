@@ -78,6 +78,14 @@ prompt:
 approval:
   question: "L'assistente vuole usare «%{tool}»: %{summary}\nConsentirlo?"
   question_plain: L'assistente vuole usare «%{tool}». Consentirlo?
+  purpose: "Nota dell'assistente: %{purpose}"
+  choices:
+    once: Consentire solo questa chiamata
+    thread: Consentire per il resto della conversazione
+    run: Consentire per il resto della risposta
+  covers:
+    thread: '«Consentire per il resto della conversazione» vale anche per: %{tools}'
+    run: '«Consentire per il resto della risposta» vale anche per: %{tools}'
 config:
   approvals_help: Strumenti le cui chiamate l'utente deve approvare prima dell'esecuzione,
     al posto dell'impostazione predefinita di ciascuno strumento. Gli strumenti non
@@ -113,3 +121,4 @@ status:
   deciding: Decido cosa consultare
   gathered: Raccolto tutto il necessario per la risposta
   stopped_early: Ricerca interrotta, il limite per questa risposta è raggiunto
+  purpose: "secondo l'assistente: %{purpose}"

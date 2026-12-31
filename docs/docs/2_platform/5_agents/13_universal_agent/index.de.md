@@ -1,7 +1,7 @@
 ---
 title: Universal Agent
 description: Ein Assistent, der selbst entscheidet, ob er Ihr Wissen durchsucht, angehängte Dateien liest oder sich an Gespeichertes erinnert, und so lange weitermacht, bis er antworten kann.
-source_sha: 697f04f31a072bb70858433ebdd59767740dc8a23077796cb44e129939eeb2ad
+source_sha: 1ae7ba1fb987a88aa5d17c068be45d6113d8a2746bc195a46d6297e700600051
 ---
 
 # Universal Agent
@@ -90,11 +90,37 @@ werden, dass es vor der Ausführung die Freigabe des Benutzers braucht — jedes
 Unterhaltung. Die Freigabefrage zeigt die Eingabe des Aufrufs genau so, wie das Modell sie geschrieben hat; ein langer
 Befehl lässt sich in einem eigenen Feld scrollen.
 
-::: warning Freigaben für das Ausführen von Befehlen eingeschaltet lassen
-Einen Befehl ausführen, in einen Befehl tippen, eine Datei schreiben und eine Datei bearbeiten brauchen standardmässig
-bei jedem Aufruf eine Freigabe. Lockert ein Profil das, kann das Modell ausführen, was eine angehängte Datei verlangt:
-Ein README in einem angehängten Zip, das verlangte, ein Skript auszuführen, wurde im Test befolgt, obwohl die
-Anweisungen des Agenten es verbieten. Die Freigabe ist die Schutzmassnahme, nicht die Anweisungen.
+Einen Befehl ausführen, in einen Befehl tippen, eine Datei schreiben und eine Datei bearbeiten fragen standardmässig
+**einmal pro Unterhaltung**, für jeden Benutzer einzeln. Fragt ein Werkzeug einmal pro Antwort oder einmal pro
+Unterhaltung, lässt der Dialog den Benutzer wählen:
+
+- **Nur diesen Aufruf erlauben**: Der nächste Aufruf fragt wieder.
+- **Für den Rest dieser Unterhaltung erlauben** (oder *dieser Antwort*): Spätere Aufrufe laufen ohne Rückfrage.
+
+*Nur diesen Aufruf erlauben* ist vorausgewählt. Wer die Wahl nicht ändert und bestätigt, zum Beispiel mit der
+Eingabetaste, erlaubt also diesen einen Aufruf und nichts danach. **Abbrechen** lehnt den Aufruf ab.
+
+Wer Befehle erlaubt, erlaubt damit auch das Tippen in Befehle sowie das Schreiben und Bearbeiten von Dateien; eine Zeile
+über der Wahl nennt die Werkzeuge, die sie mit abdeckt. Umgekehrt gilt das nie: Eine erlaubte Dateiänderung oder das
+Tippen in einen Befehl lässt keinen neuen Befehl ohne Rückfrage laufen. Ein mit abgedecktes Werkzeug ist nie länger
+erlaubt als die Freigabe, die es abdeckt. Ein Werkzeug, für das das Profil öfter fragt, als die Freigabe gilt, wird
+nicht mit abgedeckt und fragt selbst, zum Beispiel eines mit *Bei jedem Aufruf fragen* oder, wenn Befehle für die
+Unterhaltung erlaubt sind, eines mit *Einmal pro Antwort fragen*.
+
+Der Dialog zeigt immer den Befehl selbst, beim Schreiben und Bearbeiten den Pfad der Datei. Der Assistent kann den
+Aufruf zusätzlich in eigenen Worten kurz beschreiben; diese Beschreibung steht neben dem Aufruf, beschriftet mit *Notiz
+des Assistenten*; eine lange lässt sich nach drei Zeilen scrollen. Niemand prüft diesen Text, lesen Sie also den Befehl
+selbst. Die Statuszeile zeigt sie als «— laut Assistent: …». Sie entscheidet nichts: Ob und wie lange ein Aufruf erlaubt
+ist, hängt nie von ihr ab.
+
+::: warning Wer Befehle für eine Unterhaltung erlaubt, vertraut dem Rest dieser Unterhaltung
+Sobald ein Benutzer Befehle für die Unterhaltung erlaubt, kann eine Anweisung, die in einer später in dieser
+Unterhaltung gelesenen Datei oder Seite versteckt ist, ohne Rückfrage Befehle in der eigenen Sandbox dieses Benutzers
+ausführen: Ein README in einem angehängten Zip, das verlangte, ein Skript auszuführen, wurde im Test befolgt, obwohl die
+Anweisungen des Agenten das verbieten. Solche Befehle können die Sandbox-Dateien des Benutzers ändern oder löschen und
+Anweisungen hinterlassen, die spätere Unterhaltungen lesen. Wer mit Dateien arbeitet, denen er nicht traut, wählt *Nur
+diesen Aufruf erlauben*. Damit wieder bei jedem Aufruf gefragt wird, stellen Sie die vier Werkzeuge in den Freigaben des
+Profils auf **Bei jedem Aufruf fragen**; der Dialog fragt dann ein einfaches Ja oder Nein.
 :::
 
 ## Was er *nicht* tut

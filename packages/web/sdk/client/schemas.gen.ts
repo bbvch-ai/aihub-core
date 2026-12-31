@@ -33171,6 +33171,27 @@ export const TokenResponseSchema = {
   title: "TokenResponse",
 } as const;
 
+export const ToolApprovalChoiceSchema = {
+  properties: {
+    label: {
+      type: "string",
+      title: "Label",
+      description: "The choice in the user's words, in the run's locale.",
+    },
+    remember: {
+      type: "boolean",
+      title: "Remember",
+      description:
+        "Whether choosing it lets later calls through, as the label says, without asking.",
+    },
+  },
+  type: "object",
+  required: ["label", "remember"],
+  title: "ToolApprovalChoice",
+  description:
+    "One way the user may approve a tool call, as the request offers it: for this call only, or for later calls\ntoo.",
+} as const;
+
 export const ToolApprovalRequestEventSchema = {
   properties: {
     event_id: {
@@ -33272,6 +33293,42 @@ export const ToolApprovalRequestEventSchema = {
       description: "Whether the tool tells the model to cite what it returns.",
       default: true,
     },
+    purpose: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Purpose",
+      description:
+        "What the call is for in the model's own words, labelled as such for the user, on one line; it decides nothing.",
+    },
+    choices: {
+      items: {
+        $ref: "#/components/schemas/ToolApprovalChoice",
+      },
+      type: "array",
+      title: "Choices",
+      description:
+        "The ways the user may approve the call when an approval can carry over to later calls; empty for a plain yes/no.",
+      default: [],
+    },
+    covers: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Covers",
+      description:
+        "The other tools the remembering choice also lets through, as a sentence in the run's locale for the client to show beside the choices; none when it covers no other tool.",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -33303,7 +33360,7 @@ export const ToolApprovalRequestEventSchema = {
   ],
   title: "ToolApprovalRequestEvent",
   description:
-    "Asks the user to approve a tool call before it runs; chat clients show it as a yes/no confirmation.",
+    "Asks the user to approve a tool call before it runs; chat clients show it as a yes/no confirmation, or let the\nuser pick one of its choices when it offers some.",
 } as const;
 
 export const ToolApprovalResponseEventSchema = {
@@ -33362,6 +33419,13 @@ export const ToolApprovalResponseEventSchema = {
       title: "Responded By",
       description:
         "The id of the user who answered. Set by the server from the authenticated sender, never taken from the client; none when no user answered.",
+    },
+    remember: {
+      type: "boolean",
+      title: "Remember",
+      description:
+        "Whether the user allowed later calls too, as one of the request's choices offered; false approves this call only.",
+      default: false,
     },
     _event_name: {
       type: "string",
@@ -33748,6 +33812,19 @@ export const ToolEventSchema = {
       ],
       title: "Parameters",
       description: "The parameters definition for invoking the tool",
+    },
+    purpose: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Purpose",
+      description:
+        "What this one call is for in the model's own words, labelled as such, for the status line only; unlike description, it is not the tool's, and it decides nothing",
     },
     _event_name: {
       type: "string",
@@ -56818,13 +56895,49 @@ export const ToolApprovalRequestEventWritableSchema = {
       description: "Whether the tool tells the model to cite what it returns.",
       default: true,
     },
+    purpose: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Purpose",
+      description:
+        "What the call is for in the model's own words, labelled as such for the user, on one line; it decides nothing.",
+    },
+    choices: {
+      items: {
+        $ref: "#/components/schemas/ToolApprovalChoice",
+      },
+      type: "array",
+      title: "Choices",
+      description:
+        "The ways the user may approve the call when an approval can carry over to later calls; empty for a plain yes/no.",
+      default: [],
+    },
+    covers: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Covers",
+      description:
+        "The other tools the remembering choice also lets through, as a sentence in the run's locale for the client to show beside the choices; none when it covers no other tool.",
+    },
   },
   additionalProperties: true,
   type: "object",
   required: ["question", "topic", "tool_call_id", "name", "kind"],
   title: "ToolApprovalRequestEvent",
   description:
-    "Asks the user to approve a tool call before it runs; chat clients show it as a yes/no confirmation.",
+    "Asks the user to approve a tool call before it runs; chat clients show it as a yes/no confirmation, or let the\nuser pick one of its choices when it offers some.",
 } as const;
 
 export const ToolApprovalResponseEventWritableSchema = {
@@ -56883,6 +56996,13 @@ export const ToolApprovalResponseEventWritableSchema = {
       title: "Responded By",
       description:
         "The id of the user who answered. Set by the server from the authenticated sender, never taken from the client; none when no user answered.",
+    },
+    remember: {
+      type: "boolean",
+      title: "Remember",
+      description:
+        "Whether the user allowed later calls too, as one of the request's choices offered; false approves this call only.",
+      default: false,
     },
   },
   additionalProperties: true,
@@ -57141,6 +57261,19 @@ export const ToolEventWritableSchema = {
       ],
       title: "Parameters",
       description: "The parameters definition for invoking the tool",
+    },
+    purpose: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Purpose",
+      description:
+        "What this one call is for in the model's own words, labelled as such, for the status line only; unlike description, it is not the tool's, and it decides nothing",
     },
   },
   additionalProperties: true,

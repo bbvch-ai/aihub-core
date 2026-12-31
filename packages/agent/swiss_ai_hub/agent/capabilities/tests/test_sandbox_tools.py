@@ -586,26 +586,71 @@ class TestOffer:
 
         assert {tool_set.options(name).chat_feature for name in tool_set.names()} == {ChatFeature.CODE_INTERPRETER}
 
-    def test_commands_their_input_and_file_writes_ask_on_every_call_by_default(self) -> None:
+    def test_commands_and_file_changes_ask_once_per_conversation_by_default(self) -> None:
         tool_set = ToolSet.of((SandboxTools,))
 
         asking = {
-            name
+            name: ToolApprovals.policy(name, tool_set.options(name), ToolLoopConfig())
             for name in tool_set.names()
             if ToolApprovals.policy(name, tool_set.options(name), ToolLoopConfig()) != ToolApprovalPolicy.NEVER
         }
 
-        assert asking == {"run_command", "send_process_input", "write_file", "replace_file_content"}
-
-    def test_a_profile_can_relax_the_default(self) -> None:
-        tool_set = ToolSet.of((SandboxTools,))
-        relaxed = ToolLoopConfig(
-            approvals=[ToolApprovalRule(tool="run_command", policy=ToolApprovalPolicy.ONCE_PER_RUN)]
+        assert asking == dict.fromkeys(
+            ["run_command", "send_process_input", "write_file", "replace_file_content"],
+            ToolApprovalPolicy.ONCE_PER_THREAD,
         )
 
-        policy = ToolApprovals.policy("run_command", tool_set.options("run_command"), relaxed)
+    def test_coverage_is_one_way_from_commands_to_input_and_file_changes(self) -> None:
+        tool_set = ToolSet.of((SandboxTools,))
 
-        assert policy == ToolApprovalPolicy.ONCE_PER_RUN
+        covers = {name: tool_set.options(name).approval_covers for name in tool_set.names()}
+
+        assert covers["run_command"] == ["send_process_input", "write_file", "replace_file_content"]
+        assert covers["send_process_input"] == ["write_file", "replace_file_content"]
+        assert covers["write_file"] == ["replace_file_content"]
+        assert covers["replace_file_content"] == ["write_file"]
+        assert not any("run_command" in covered for covered in covers.values())
+        assert {name for name, covered in covers.items() if covered} == {
+            "run_command",
+            "send_process_input",
+            "write_file",
+            "replace_file_content",
+        }
+
+    def test_a_profile_rule_overrides_the_default(self) -> None:
+        tool_set = ToolSet.of((SandboxTools,))
+        strict = ToolLoopConfig(approvals=[ToolApprovalRule(tool="run_command", policy=ToolApprovalPolicy.EVERY_CALL)])
+
+        policy = ToolApprovals.policy("run_command", tool_set.options("run_command"), strict)
+
+        assert policy == ToolApprovalPolicy.EVERY_CALL
+
+    @pytest.mark.asyncio
+    async def test_the_asking_tools_take_an_optional_purpose_the_sandbox_never_receives(self, sandbox: Any) -> None:
+        tool_set = ToolSet.of((SandboxTools,))
+        definitions = await tool_set.definitions(_context(), ToolLoopConfig())
+        asking = ["run_command", "send_process_input", "write_file", "replace_file_content"]
+
+        for name in asking:
+            assert tool_set.options(name).purpose_argument == "purpose"
+            assert "purpose" in definitions[name].parameters["properties"]
+            assert "purpose" not in definitions[name].parameters.get("required", [])
+        assert all(tool_set.options(name).purpose_argument is None for name in tool_set.names() if name not in asking)
+
+        sandbox.send_input = AsyncMock(return_value={})
+        sandbox.replace_file_content = AsyncMock(return_value={})
+        tools = SandboxTools(_context())
+        await tools.run_command("python3 sum.py", purpose="Sum the Q3 revenue")
+        await tools.send_process_input("p1", "yes\n", purpose="Confirm the prompt")
+        await tools.write_file("sum.py", "print(1)", purpose="Write the script")
+        await tools.replace_file_content("sum.py", "1", "2", purpose="Fix the script")
+
+        sandbox.execute.assert_awaited_once_with("python3 sum.py", cwd=f"conversations/{THREAD}", wait=60)
+        sandbox.send_input.assert_awaited_once_with("p1", "yes\n")
+        sandbox.write_file.assert_awaited_with(f"conversations/{THREAD}/sum.py", "print(1)")
+        sandbox.replace_file_content.assert_awaited_once_with(
+            f"conversations/{THREAD}/sum.py", [{"target": "1", "replacement": "2", "allow_multiple": False}]
+        )
 
 
 class TestUserFiles:

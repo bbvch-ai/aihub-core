@@ -60,13 +60,18 @@ class ToolApprovals:
         user: UserIdentity | None,
         family: str | None = None,
     ) -> bool:
+        """A tool asked once per conversation also runs on an approval kept for this run alone, which is how a
+        command allowed for the answer lets the tools it covers through for that answer."""
         match ToolApprovals.policy(name, options, config, family):
             case ToolApprovalPolicy.NEVER:
                 return False
             case ToolApprovalPolicy.ONCE_PER_RUN:
                 return not await run_context.get(ToolApprovals._key(name), False)
             case ToolApprovalPolicy.ONCE_PER_THREAD:
-                return not await thread_context.get(ToolApprovals._thread_key(name, user), False)
+                return not (
+                    await run_context.get(ToolApprovals._key(name), False)
+                    or await thread_context.get(ToolApprovals._thread_key(name, user), False)
+                )
         return True
 
     @staticmethod
@@ -78,8 +83,11 @@ class ToolApprovals:
         thread_context: ThreadContext,
         user: UserIdentity | None,
         family: str | None = None,
+        within: ToolApprovalPolicy | None = None,
     ) -> None:
-        match ToolApprovals.policy(name, options, config, family):
+        """Remember an approval as the tool's policy allows; a tool approved through another is remembered `within`
+        the scope of that approval instead, which `ToolApprovalCoverage` never lets outlast the tool's own policy."""
+        match within or ToolApprovals.policy(name, options, config, family):
             case ToolApprovalPolicy.ONCE_PER_RUN:
                 await run_context.set(ToolApprovals._key(name), True)
             case ToolApprovalPolicy.ONCE_PER_THREAD:

@@ -10,3 +10,12 @@ class ToolApprovalResponseEvent(HumanInTheLoopResponseEvent[ToolApprovalRequestE
     """The user's answer to a tool approval request: run the call, or tell the model it was declined."""
 
     response: Annotated[bool, Field(description="Whether the user approved the call.")]
+    remember: Annotated[
+        bool,
+        Field(
+            description=(
+                "Whether the user allowed later calls too, as one of the request's choices offered; false approves "
+                "this call only."
+            )
+        ),
+    ] = False

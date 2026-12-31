@@ -83,6 +83,14 @@ prompt:
 approval:
   question: "Der Assistent möchte «%{tool}» verwenden: %{summary}\nErlauben?"
   question_plain: Der Assistent möchte «%{tool}» verwenden. Erlauben?
+  purpose: 'Notiz des Assistenten: %{purpose}'
+  choices:
+    once: Nur diesen Aufruf erlauben
+    thread: Für den Rest dieser Unterhaltung erlauben
+    run: Für den Rest dieser Antwort erlauben
+  covers:
+    thread: '«Für den Rest dieser Unterhaltung erlauben» gilt auch für: %{tools}'
+    run: '«Für den Rest dieser Antwort erlauben» gilt auch für: %{tools}'
 config:
   approvals_help: Werkzeuge, deren Aufrufe der Benutzer vor der Ausführung freigeben
     muss; die Regel ersetzt die Voreinstellung des Werkzeugs. Nicht aufgeführte Werkzeuge
@@ -118,3 +126,4 @@ status:
   deciding: Entscheide, was nachzuschlagen ist
   gathered: Alles Nötige für die Antwort gesammelt
   stopped_early: Keine weitere Suche, die Grenze für diese Antwort ist erreicht
+  purpose: 'laut Assistent: %{purpose}'

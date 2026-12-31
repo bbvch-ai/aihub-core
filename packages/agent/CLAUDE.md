@@ -439,10 +439,12 @@ the model:
 - **LlamaIndex tool specs** (`BaseToolSpec` subclasses, built per run with a `ToolContext`) and **LlamaIndex tools**
   (`FunctionTool.from_defaults(...)`), run in `run_function_step`; a raising tool returns an error result instead of
   ending the run. `@ToolOptions.of(...)` on the function sets its label, approval summary, default approval, whether
-  every call needs approval, and the chat toggle it needs. `ToolContext.user_text` holds the conversation's user turns
-  and what the user typed into a form of this run (`UserText.in_run`), so a tool can tell the user's words from the
-  model's. `ToolContext.topic` is the run's `AgentInstanceTopic`; the dispatcher injects a topic only into a parameter
-  annotated exactly `AgentInstanceTopic`, never `AgentInstanceTopic | None`.
+  every call needs approval, the chat toggle it needs, the argument in which the model says what a call is for
+  (`purpose_argument`, shown labelled and never trusted) and the tools a remembered approval of it also lets through
+  (`approval_covers`, one-way). `ToolContext.user_text` holds the conversation's user turns and what the user typed into
+  a form of this run (`UserText.in_run`), so a tool can tell the user's words from the model's. `ToolContext.topic` is
+  the run's `AgentInstanceTopic`; the dispatcher injects a topic only into a parameter annotated exactly
+  `AgentInstanceTopic`, never `AgentInstanceTopic | None`.
 - **`SandboxTools`** (`capabilities/sandbox/`) is such a spec: open-terminal's own operations (`run_command`,
   `read_file`, `write_file`, `display_file`, …) behind Code Interpreter, run in the user's sandbox home as their
   OpenWebUI account (`OpenWebuiAccountEntity`, recorded by the group sync) in `~/conversations/<thread>/`, which holds
@@ -452,7 +454,9 @@ the model:
   `agent-files` and emits `SandboxFileDisplayedEvent`, which the pipe registers as an OpenWebUI file on the answer; an
   unchanged file is attached once per run. `SandboxWorkspace.for_user` serves steps that run code without a loop
   (`playground/minimal_workflow/code_execution_workflow`). Every write goes through the sandbox API (issue #2031 mirrors
-  the homes one way).
+  the homes one way). `run_command`, `send_process_input`, `write_file` and `replace_file_content` ask once per
+  conversation, take an optional `purpose` the sandbox never receives, and cover one-way: `run_command` covers the other
+  three, `send_process_input` the two file tools, and each file tool the other; nothing covers `run_command`.
 
 **Knowledge documents and table extraction** (#1888) are two more tool sources, both off unless the profile's
 `KnowledgeDocumentFields.knowledge_documents.enabled` is set:
@@ -737,7 +741,7 @@ the model:
     ones with a line.
 
 Every stage is an event: `ToolEvent` per call (with the localized `label`) and `ToolCallsDecidedEvent` (decide),
-`ToolApprovalRequestEvent` / `ToolApprovalResponseEvent` (a yes/no confirmation in the chat), `ToolCallApprovedEvent`,
+`ToolApprovalRequestEvent` / `ToolApprovalResponseEvent` (a confirmation in the chat), `ToolCallApprovedEvent`,
 `ToolResultEvent` (the pipe puts it into the tool's collapsible block), `ToolLoopIterationEvent` per round and
 `ToolLoopStatusEvent` while gathering decides. The loop's state travels on those events (`ToolLoopState`, carrying the
 set's name as `loop`), never in the run context, and the join fires once per iteration of its loop, because the
@@ -755,32 +759,42 @@ blank, since Kimi K2.6 now and then answers nothing without it; `join_step` drop
 in a form, and `EarlierToolTurns` does not keep it. Approval policies: never, every call, once per run, once per
 conversation (remembered per tool and, in the thread context, per user, so a shared thread's members each approve; a
 call let through by a remembered approval records that user as `approved_by`); `approve_every_call` never lets one carry
-over. `gate_step` keeps each request in the run context (`PendingToolApprovals`, by request id) and `approval_step`
-takes it back out, so only the stored request runs, once, never the copy the client returns. A run asks one approval at
-a time (`PendingToolApprovals.queue` / `next_to_ask`, a `set_if_absent` turn key): chat streams end at the first HITL
-request and only see later events, so a second request published beside it was never shown and the run waited forever.
-The rest wait in the run context, oldest first; `approval_step` asks the next after each answer, re-checking its policy
-so a just-remembered approval lets it run unasked and a just-declined tool is declined unasked. `approval_step` also
-requires `responded_by` (stamped by the distributor) to be the run's user, and re-checks `ToolAvailability` (declared,
-not disabled, toggle on), as `gate_step` does. A tool the profile disables is never built
-(`ToolSet.function_tools(context, config)`). `run_command`, `send_process_input`, `write_file` and
-`replace_file_content` default to `EVERY_CALL`; the approval picker labels tools by their non-`never` default. At the
-limits the model answers without tools and a fixed notice says it stopped early. The answering turn streams
-(`EventDisplayer.display_llm_stream(..., tools=...)`); text streamed before a tool call moves into a collapsed thought
-and is not in the run's answer, so `decide_step` takes the text written since the question out of the calling turns and
-gives it back in a closing user turn as text the user has not seen (`prompt.unseen_text`; the loop's own messages keep
-the turns as written, and `ask_again` does the same). Without it models that wrote the answer beside `display_file`
-ended with "the file is ready", or with nothing. Results are capped only by `max_result_tokens`. When the conversation
-and the tool schemas outgrow `ConversationFields.input_budget`, `start_step`/`join_step` set
-`ToolLoopState.needs_condensing`, and `condense_step` (precondition `outgrew_the_prompt`; `decide_step` waits on
-`fits_the_prompt`) runs `ToolLoopCondenser` with the task model: the thinking before the latest round dropped (no
-summary follows when that is enough), then earlier results summarised in place (every tool call keeps its answer), then
-the turns before the request as one summary, the oldest results dropped only as a last resort; the request is never
-touched, the latest round only when it alone is too long (its thinking goes before its results are cut), and
-`ToolLoopCondensedEvent` shows it. The loop also condenses when its serialized state passes `STATE_BYTES` (600,000;
-`ToolLoopCondenser.oversized`), because every iteration's event carries the whole state and NATS refuses an event above
-its payload limit silently; then the oldest results are dropped until it fits. Results that together pass `EVENT_BYTES`
-(900,000) are cut before that event, the longest first, with a note the model reads
+over. A once-per-run or once-per-conversation request offers choices (`ToolApprovalPrompt`: `ToolApprovalChoice`s, this
+call only or the rest of the answer/conversation; `covers` names the covered tools in a sentence of its own, which a
+closed select would cut off; the pipe preselects this call only); `_settle` remembers only when the answer says
+`remember` and the stored request offered a remembering choice, so a plain yes approves the call only. Coverage
+(`ToolApprovalCoverage`, one source for `covers` and the memory) remembers each covered tool the run may use and whose
+own policy lasts at least as long as the approval, for the approval's scope (`ToolApprovals.remember(..., within=)`; a
+once-per-conversation tool also runs on a run-scoped approval); a tool asked more often than that, or never, is neither
+named nor remembered. Declines stay per tool. The model's `purpose` argument (`ToolCallPurpose`: one line, at most 300
+characters, labelled) goes on the request, never among the arguments `summary_in` lists, and on `ToolEvent.purpose` for
+the status line; it never reaches the policy, `needs_approval` or the choices. ADR
+`2026_12_18_sandbox_approvals_last_the_conversation_at_the_users_choice`. `gate_step` keeps each request in the run
+context (`PendingToolApprovals`, by request id) and `approval_step` takes it back out, so only the stored request runs,
+once, never the copy the client returns. A run asks one approval at a time (`PendingToolApprovals.queue` /
+`next_to_ask`, a `set_if_absent` turn key): chat streams end at the first HITL request and only see later events, so a
+second request published beside it was never shown and the run waited forever. The rest wait in the run context, oldest
+first; `approval_step` asks the next after each answer, re-checking its policy so a just-remembered approval lets it run
+unasked and a just-declined tool is declined unasked. `approval_step` also requires `responded_by` (stamped by the
+distributor) to be the run's user, and re-checks `ToolAvailability` (declared, not disabled, toggle on), as `gate_step`
+does. A tool the profile disables is never built (`ToolSet.function_tools(context, config)`). `run_command`,
+`send_process_input`, `write_file` and `replace_file_content` default to `ONCE_PER_THREAD`; the approval picker labels
+tools by their non-`never` default. At the limits the model answers without tools and a fixed notice says it stopped
+early. The answering turn streams (`EventDisplayer.display_llm_stream(..., tools=...)`); text streamed before a tool
+call moves into a collapsed thought and is not in the run's answer, so `decide_step` takes the text written since the
+question out of the calling turns and gives it back in a closing user turn as text the user has not seen
+(`prompt.unseen_text`; the loop's own messages keep the turns as written, and `ask_again` does the same). Without it
+models that wrote the answer beside `display_file` ended with "the file is ready", or with nothing. Results are capped
+only by `max_result_tokens`. When the conversation and the tool schemas outgrow `ConversationFields.input_budget`,
+`start_step`/`join_step` set `ToolLoopState.needs_condensing`, and `condense_step` (precondition `outgrew_the_prompt`;
+`decide_step` waits on `fits_the_prompt`) runs `ToolLoopCondenser` with the task model: the thinking before the latest
+round dropped (no summary follows when that is enough), then earlier results summarised in place (every tool call keeps
+its answer), then the turns before the request as one summary, the oldest results dropped only as a last resort; the
+request is never touched, the latest round only when it alone is too long (its thinking goes before its results are
+cut), and `ToolLoopCondensedEvent` shows it. The loop also condenses when its serialized state passes `STATE_BYTES`
+(600,000; `ToolLoopCondenser.oversized`), because every iteration's event carries the whole state and NATS refuses an
+event above its payload limit silently; then the oldest results are dropped until it fits. Results that together pass
+`EVENT_BYTES` (900,000) are cut before that event, the longest first, with a note the model reads
 (`ToolLoopCondenser.within_an_event`). A model now and then ends its turn without text, Kimi K2.6 most often right after
 attaching its result files: a blueprint completing with the loop's reply takes it from `ToolLoop.written_answer(...)`,
 which asks once more (`ask_again`: no tools, thinking off) and raises `EmptyAnswerError` when that is empty too, so the

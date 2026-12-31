@@ -1,6 +1,6 @@
 ---
 title: Agents
-source_sha: 1f5cdee02feea71183c8c9d54a4ac5634a3799bbfac0bf7af7deac632bafca34
+source_sha: fc50151b24f9284f4382c58742f918db16eb302462a235832ad1b9234eaa323f
 ---
 
 # Agents
@@ -93,7 +93,8 @@ Die Schleife bleibt innerhalb von Kontrollen, die ein Administrator pro Profil f
   Benutzers es erlaubt und, bei Code Interpreter oder My Files, der Chat-Umschalter eingeschaltet ist. Ein Aufruf von
   etwas anderem wird abgelehnt.
 - **Freigaben.** Ein Werkzeug kann den Benutzer zuerst um Bestätigung bitten: bei jedem Aufruf, einmal pro Antwort oder
-  einmal pro Unterhaltung. Ein abgelehntes Werkzeug wird für diese Antwort nicht erneut angefragt.
+  einmal pro Unterhaltung. Fragt es einmal pro Antwort oder Unterhaltung, wählt der Benutzer, ob die Freigabe nur für
+  diesen Aufruf oder für den Rest davon gilt. Ein abgelehntes Werkzeug wird für diese Antwort nicht erneut angefragt.
 - **Grenzen.** Das Profil begrenzt die Anzahl der Entscheidungen und Werkzeugaufrufe. An der Grenze antwortet das Modell
   mit dem, was es hat, und der Chat zeigt an, dass es vorzeitig aufgehört hat.
 - **Transparenz.** Jeder Aufruf und jedes Ergebnis erscheint im Chat und in der Event-Historie, sodass der Weg zu einer

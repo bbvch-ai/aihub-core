@@ -1,6 +1,6 @@
 ---
 title: Human-in-the-Loop
-source_sha: 30913b915faa01d2376743103eb637f46df35e5bce64ffd82af521bf0a18435d
+source_sha: 84377d90f5289d05e44d739a03790dc840e7a26c8ae6d7e1de629ecd574ffc8a
 ---
 
 # Human-in-the-Loop
@@ -204,6 +204,27 @@ class HitlDemoAgent(Agent):
             result = f"Response: {event.response}"
         return StopEvent()
 ```
+
+## Werkzeugfreigaben
+
+Die Werkzeugschleife stellt ihre Freigaben als eigene Bestätigung, `ToolApprovalRequestEvent`, beantwortet mit
+`ToolApprovalResponseEvent`. Neben der Ja/Nein-Frage enthält sie:
+
+- `purpose`: die eigene Beschreibung des Aufrufs durch das Modell, bereits als solche beschriftet und auf eine Zeile
+  gekürzt, nur zur Anzeige.
+- `choices`: eine Liste von `ToolApprovalChoice` (`label`, `remember`), wenn eine Freigabe für spätere Aufrufe gelten
+  kann, zum Beispiel «Nur diesen Aufruf erlauben» und «Für den Rest dieser Unterhaltung erlauben». Bei einem Werkzeug,
+  das bei jedem Aufruf fragt, ist sie leer.
+- `covers`: ein Satz mit den weiteren Werkzeugen, die eine bleibende Freigabe ebenfalls durchlässt; `null`, wenn es
+  keine gibt. Zeigen Sie ihn ungekürzt neben der Wahl, denn der Benutzer erlaubt auch diese Werkzeuge.
+
+Wählen Sie nur eine Möglichkeit mit `remember` gleich `false` vor, wie der Dialog in OpenWebUI: Wer aus Gewohnheit
+bestätigt, würde sonst spätere Aufrufe erlauben, ohne zu lesen.
+
+`remember` in der Antwort sagt, ob der Benutzer auch spätere Aufrufe erlaubt hat; der Standardwert `false` erlaubt nur
+diesen Aufruf. Ein Client, der keine Wahl anzeigt, antwortet wie bisher mit Ja oder Nein, und nichts wird gemerkt. Wie
+sich die Schleife Freigaben merkt und was eine Freigabe mit abdeckt, steht unter
+[Capabilities und Werkzeuge](../12_capabilities_and_tools/).
 
 ## Bot-in-the-Loop (Teams/Slack-Integration)
 
