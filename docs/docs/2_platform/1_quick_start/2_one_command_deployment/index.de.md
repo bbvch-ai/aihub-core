@@ -152,7 +152,9 @@ Erzeugen Sie `.env` in einem Repository-Checkout aus dem Entwicklungs-Template. 
 ::: danger Eine Entwicklungs-.env nie auf einem Server verwenden
 Bevor setup-env.sh sie generierte, enthielt `.env.dev` feste Passwörter und Tokens, die in der Historie des Repositorys
 öffentlich bleiben. `./check-env-secrets.sh .env` weist jeden davon zurück, ebenso einen nie generierten Platzhalter,
-und der Installer führt die Prüfung vor jedem Upgrade aus. Rotieren Sie alles, was sie auflistet.
+und der Installer führt die Prüfung vor jedem Upgrade aus. Rotieren Sie, was sie als Fehler auflistet. Vor einem
+veröffentlichten `LITELLM_MASTER_KEY` warnt sie nur, denn ein laufendes Deployment muss ihn
+[vorerst behalten](../../3_deployment_guide/6_updates_and_maintenance/#geheimnisse-rotieren).
 :::
 
 ### Verbleibende Werte konfigurieren

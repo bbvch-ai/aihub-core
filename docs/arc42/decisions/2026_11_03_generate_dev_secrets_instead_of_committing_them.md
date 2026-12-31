@@ -36,7 +36,9 @@ random values.
    URL, must be empty, `XXX` or a `${VAR}` reference.
 4. **`check-env-secrets.sh` refuses published secrets.** It holds the SHA-256 of `NAME=value` for every secret
    `.env.dev` ever carried and fails on a match or on a generated placeholder left in place. The release bundle ships
-   it, and `install.sh` runs it before an upgrade and stops unless `AIHUB_ALLOW_PUBLISHED_SECRETS=true`.
+   it, and `install.sh` runs it before an upgrade and stops unless `AIHUB_ALLOW_PUBLISHED_SECRETS=true`. A published
+   `LITELLM_MASTER_KEY` only gets a warning: LiteLLM encrypts its stored credentials with it while the platform passes
+   no `LITELLM_SALT_KEY`, so rotating it would lose them.
 
 ## Consequences
 
@@ -47,6 +49,7 @@ random values.
 
 **Negative**
 
+- A deployment built on the published `LITELLM_MASTER_KEY` keeps it until LiteLLM gets a salt key of its own.
 - The dev login is no longer `admin`/`admin`; the password is `SUPERUSER_PASSWORD` in `.env`.
 - A regenerated `.env` no longer matches the passwords the dev databases were created with. Developers keep their `.env`
   (and copy it to other worktrees sharing one stack) or recreate the volumes.
