@@ -20,6 +20,7 @@ from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
 from swiss_ai_hub.core.topic_managers.agents.agent_topic_manager import AgentTopicManager
 from swiss_ai_hub.core.topics.agents import AgentInstanceTopic
 
+from swiss_ai_hub.api.persistance.events.event_persister import EventPersister
 from swiss_ai_hub.api.routes.event.event_controller import EventController
 from swiss_ai_hub.api.sockets.manager.web_socket_manager import WebSocketManager
 from swiss_ai_hub.api.sockets.sender import web_socket_sender
@@ -32,6 +33,10 @@ FULL_ACCESS_SCOPE = ["aihub.admin.>"]
 USER_ID = "user-1"
 MEMBER_MESSAGE = (PersistedAgentEventEntity.USER_AGENT_CLASS, USER_ID)
 THREAD_ID = str(ObjectId())
+
+
+def _sender(manager: WebSocketManager) -> WebSocketSender:
+    return WebSocketSender(manager, AsyncMock(spec=EventPersister))
 
 
 class _FakeWebSocket:
@@ -175,7 +180,7 @@ class TestSenderLooksUpSpeakers:
         scoped, unscoped = await _connected(manager, HR_BOT_SCOPE), await _connected(manager, None)
 
         with self._speakers(HR_BOT, FINANCE_BOT):
-            await self._send(WebSocketSender(manager))
+            await self._send(_sender(manager))
 
         assert (len(scoped.sent), len(unscoped.sent)) == (0, 1)
 
@@ -183,7 +188,7 @@ class TestSenderLooksUpSpeakers:
     async def test_an_agent_that_starts_speaking_holds_back_the_later_events_of_the_thread(self) -> None:
         manager = WebSocketManager()
         scoped = await _connected(manager, HR_BOT_SCOPE)
-        sender = WebSocketSender(manager)
+        sender = _sender(manager)
 
         with self._speakers(HR_BOT) as agents_by_thread:
             await self._send(sender)
@@ -196,7 +201,7 @@ class TestSenderLooksUpSpeakers:
     async def test_an_agent_that_spoke_while_no_scoped_connection_was_open_still_counts(self) -> None:
         """The speakers cached for an earlier scoped connection must not miss it when another one opens."""
         manager = WebSocketManager()
-        sender = WebSocketSender(manager)
+        sender = _sender(manager)
         earlier = await _connected(manager, HR_BOT_SCOPE)
 
         with self._speakers(HR_BOT) as agents_by_thread:
@@ -209,9 +214,26 @@ class TestSenderLooksUpSpeakers:
         assert (len(earlier.sent), len(later.sent), agents_by_thread.call_count) == (1, 0, 1)
 
     @pytest.mark.asyncio
+    async def test_an_agent_whose_event_is_not_stored_yet_still_counts(self) -> None:
+        """The lookup reads the stored events once and is cached, so an event still waiting would be missed."""
+        manager = WebSocketManager()
+        sender = _sender(manager)
+        scoped = await _connected(manager, HR_BOT_SCOPE)
+        stored = [HR_BOT]
+        sender.event_persister.wait_until_stored.side_effect = lambda: stored.append(FINANCE_BOT)
+
+        with patch.object(
+            PersistedAgentEventEntity, "agents_by_thread", side_effect=lambda _: {THREAD_ID: list(stored)}
+        ):
+            await self._send(sender)
+            await self._send(sender)
+
+        assert (scoped.sent, sender.event_persister.wait_until_stored.await_count) == ([], 1)
+
+    @pytest.mark.asyncio
     async def test_an_agent_that_speaks_during_the_lookup_still_counts(self) -> None:
         manager = WebSocketManager()
-        sender = WebSocketSender(manager)
+        sender = _sender(manager)
         speakers: list[tuple[str, str]] = [HR_BOT]
         web_socket_sender._SPEAKER_CACHE[THREAD_ID] = pending = asyncio.get_running_loop().create_future()
 
@@ -226,7 +248,7 @@ class TestSenderLooksUpSpeakers:
     @pytest.mark.asyncio
     async def test_a_members_message_does_not_hold_back_the_thread(self) -> None:
         manager = WebSocketManager()
-        sender = WebSocketSender(manager)
+        sender = _sender(manager)
         scoped = await _connected(manager, HR_BOT_SCOPE)
 
         with self._speakers(HR_BOT):
@@ -245,7 +267,7 @@ class TestSenderLooksUpSpeakers:
         full_access, unscoped = await _connected(manager, FULL_ACCESS_SCOPE), await _connected(manager, None)
 
         with self._speakers(HR_BOT, FINANCE_BOT) as agents_by_thread:
-            await self._send(WebSocketSender(manager), FINANCE_BOT)
+            await self._send(_sender(manager), FINANCE_BOT)
 
         assert (len(full_access.sent), len(unscoped.sent), agents_by_thread.called) == (1, 1, False)
 

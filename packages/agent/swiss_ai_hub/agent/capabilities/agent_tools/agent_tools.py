@@ -1,5 +1,6 @@
 import json
 import logging
+from http import HTTPStatus
 from typing import Any, ClassVar
 
 from swiss_ai_hub.core.agents import AgentConfig
@@ -94,6 +95,7 @@ class AgentTools(Capability):
             online = await context.callable_agents.online_agents()
         except TimeoutError:
             # Asked on every message: a slow or restarting API costs this turn its agent tools, not the whole answer.
+            context.unreachable_tools.append(ASK_AGENT_TOOL)
             logger.warning("[agent-tools] The API did not list the callable agents in time; offering none")
             return []
         chosen = OfferedAgents.choose(online, config, context.access, context.topic, ASK_AGENT_TOOL)
@@ -229,7 +231,8 @@ class AgentTools(Capability):
                 call.tool_call_id,
                 outcome.exception_event.message,
             )
-            content = t("agent.agent_tools.result.failed")
+            unavailable = outcome.exception_event.http_status_code == HTTPStatus.SERVICE_UNAVAILABLE
+            content = t(f"agent.agent_tools.result.{'unavailable' if unavailable else 'failed'}")
         return ToolResultEvent(tool_call_id=call.tool_call_id, name=call.tool_name, content=content, is_error=True)
 
     @staticmethod

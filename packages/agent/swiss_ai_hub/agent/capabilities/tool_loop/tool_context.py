@@ -54,3 +54,7 @@ class ToolContext(BaseModel):
             "store also reaches the thread's, for tools that find what an earlier turn made."
         ),
     ] = None
+    unreachable_tools: Annotated[
+        list[str],
+        Field(description="Tools left out because the service behind them did not answer, reported to the model."),
+    ] = []

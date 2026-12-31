@@ -4,6 +4,7 @@ answer, failure or silence back as the tool result."""
 import json
 import re
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -363,6 +364,22 @@ class TestOffered:
         context.callable_agents = _SilentAgents()
 
         assert await AgentTools.tool_definitions(context) == []
+        assert context.unreachable_tools == ["ask_agent"]
+
+    @pytest.mark.asyncio
+    async def test_the_model_is_told_the_agents_are_unreachable_and_not_turned_off(self):
+        run_context = _Context()
+        context = _tool_context(_config(), _Access(("RAGAgent", "law")), run_context, LAW)
+        context.callable_agents = _SilentAgents()
+        loop = SimpleNamespace(tool_loop=ToolLoopConfig())
+
+        offered, withheld = await ToolLoop._offered(
+            CallerAgent(), CallerAgent.tools.run([]), loop, context, run_context
+        )
+
+        assert offered == []
+        assert withheld.by_profile == []
+        assert "- Ask an Agent: switched on, but its service did not answer" in withheld.note(T)
 
 
 class TestFamilyInTheLoop:
@@ -539,6 +556,19 @@ class TestAnswer:
             "Yes.",
             False,
         )
+
+    @pytest.mark.asyncio
+    async def test_an_agent_that_could_not_start_is_reported_as_temporarily_unavailable(self):
+        context, request = await self._pending()
+        failure = AgentInTheLoop.exception(
+            exception_event=ExceptionEvent(message="no answer from db-internal", http_status_code=503),
+            request_event_id=request,
+        )
+
+        result = await _answered(failure, context)
+
+        assert result.is_error
+        assert result.content == T("agent.agent_tools.result.unavailable")
 
     @pytest.mark.asyncio
     async def test_a_failure_or_a_timeout_comes_back_as_an_error_and_the_run_continues(self):

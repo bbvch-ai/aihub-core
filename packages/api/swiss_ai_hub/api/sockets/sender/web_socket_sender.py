@@ -8,6 +8,7 @@ from swiss_ai_hub.core.persistence.messaging.entities.persisted_agent_event_enti
 from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import ThreadEntity
 from swiss_ai_hub.core.topics.agents import AgentInstanceTopic
 
+from swiss_ai_hub.api.persistance.events.event_persister import EventPersister
 from swiss_ai_hub.api.sockets.manager.web_socket_manager import WebSocketManager
 
 logger = logging.getLogger(__name__)
@@ -37,8 +38,9 @@ class WebSocketSender:
     immediately.
     """
 
-    def __init__(self, ws_manager: WebSocketManager):
+    def __init__(self, ws_manager: WebSocketManager, event_persister: EventPersister):
         self.ws_manager = ws_manager
+        self.event_persister = event_persister
 
     @staticmethod
     async def get_thread(thread_id: str) -> ThreadEntity:
@@ -116,6 +118,9 @@ class WebSocketSender:
         user_ids = [user.user_id for user in thread.users]
         thread_agents = None
         if self.ws_manager.has_scoped_connection(user_ids):
+            if topic.thread_id not in _SPEAKER_CACHE:
+                # The lookup reads the stored events once and is then cached, so it must not miss an agent that spoke.
+                await self.event_persister.wait_until_stored()
             thread_agents = await self.thread_agents(thread, topic)
         else:
             self.note_speaker(topic)
