@@ -1,4 +1,4 @@
-import type { OwuiMessage, OwuiSource } from './openwebui-api'
+import type { OwuiMessage, OwuiOutputItem, OwuiSource } from './openwebui-api'
 
 export type ToolName =
   | 'run_command'
@@ -86,8 +86,21 @@ export class ChatMessage {
     return this.message.id
   }
 
+  /**
+   * An answer being written, or stopped, holds its calls as blocks in the content; once it is finished the pipe moves
+   * them into the output items and leaves only the text. Both are read, and a call found in the output is not counted
+   * again from its block.
+   */
   get toolCalls(): ToolCall[] {
-    return [...this.message.content.matchAll(TOOL_BLOCK)].map(([tag]) => ChatMessage.toolCall(tag))
+    const output = this.message.output ?? []
+    const finished = output.flatMap((item, index) =>
+      item.type === 'function_call' ? [ChatMessage.finishedCall(item, output.slice(index + 1))] : [],
+    )
+    const finishedIds = new Set(output.filter((item) => item.type === 'function_call').map((item) => item.call_id))
+    const blocks = [...this.message.content.matchAll(TOOL_BLOCK)]
+      .map(([tag]) => tag)
+      .filter((tag) => !finishedIds.has(ChatMessage.attribute(tag, 'id')))
+    return [...finished, ...blocks.map((tag) => ChatMessage.toolCall(tag))]
   }
 
   callsOf(tool: ToolName): ToolCall[] {
@@ -129,18 +142,31 @@ export class ChatMessage {
     return this.answer.toLowerCase().includes(text.toLowerCase())
   }
 
-  private static toolCall(tag: string): ToolCall {
-    const attribute = (name: string): string | undefined => {
-      const match = new RegExp(`\\b${name}="([^"]*)"`).exec(tag)
-      return match ? ChatMessage.unescape(match[1]) : undefined
-    }
-    const result = attribute('result')
+  /** The pipe marks a call that never reported a result as incomplete and puts a placeholder text in its place. */
+  private static finishedCall(call: OwuiOutputItem, after: OwuiOutputItem[]): ToolCall {
+    const reported = after.find((item) => item.type === 'function_call_output' && item.call_id === call.call_id)
+    const done = reported !== undefined && reported.status !== 'incomplete'
     return {
-      label: attribute('name') ?? '',
-      done: attribute('done') === 'true',
-      arguments: JSON.parse(attribute('arguments') ?? '{}') as Record<string, unknown>,
+      label: call.name ?? '',
+      done,
+      arguments: JSON.parse(call.arguments || '{}') as Record<string, unknown>,
+      result: done ? (reported.output ?? []).map((part) => part.text ?? '').join('') : undefined,
+    }
+  }
+
+  private static toolCall(tag: string): ToolCall {
+    const result = ChatMessage.attribute(tag, 'result')
+    return {
+      label: ChatMessage.attribute(tag, 'name') ?? '',
+      done: ChatMessage.attribute(tag, 'done') === 'true',
+      arguments: JSON.parse(ChatMessage.attribute(tag, 'arguments') ?? '{}') as Record<string, unknown>,
       result: result === undefined ? undefined : (JSON.parse(result) as string),
     }
+  }
+
+  private static attribute(tag: string, name: string): string | undefined {
+    const match = new RegExp(`\\b${name}="([^"]*)"`).exec(tag)
+    return match ? ChatMessage.unescape(match[1]) : undefined
   }
 
   private static unescape(text: string): string {
