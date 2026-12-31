@@ -19,6 +19,8 @@ class BearerToken(Document):
 
     ``scope`` lists the access rules a user-issued token is limited to. A row from before scopes existed has none
     stored and loads with full access (``aihub.admin.>``), so existing tokens keep working. Static tokens ignore it.
+
+    Methods that take a token value stay untraced, because ``trace_fn`` records every argument on the span.
     """
 
     meta = {"collection": "tokens", "strict": False, "indexes": [{"fields": ["token"], "unique": True}]}
@@ -41,7 +43,6 @@ class BearerToken(Document):
         return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
     @classmethod
-    @trace_fn
     def verify_token(cls, token_str: str) -> Self:
         """Validates a bearer token by direct lookup and expiry check.
 
@@ -99,7 +100,6 @@ class BearerToken(Document):
         return token_obj
 
     @classmethod
-    @trace_fn
     def upsert_static_token(cls, name: str, token_value: str, expiry_date: datetime, user_oid: str) -> Self:
         """Upserts a fixed-value bearer token (used to materialize the superuser token from env).
 

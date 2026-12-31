@@ -30,15 +30,18 @@ class RecordSchema(BaseModel):
 
     MATCH_FIELD: ClassVar[str] = "record_match"
     MATCH_UNSURE: ClassVar[str] = "unsure"
+    MATCH_NO: ClassVar[str] = "no"
 
     def with_match(self) -> Self:
         """The schema plus the field the model marks each record with when instructions decide which records to keep:
-        "yes" when the record clearly meets them, "unsure" when it may. Keeping the unsure ones and marking them lets a
-        person decide, where dropping them would lose records silently."""
+        "yes" when the record clearly meets them, "unsure" when it may, "no" when it clearly does not. Keeping the
+        unsure ones and marking them lets a person decide, where dropping them would lose records silently. Records
+        that clearly do not match should be left out, but a model that copies a whole table needs a way to say so."""
         match = RecordField(
             name=self.MATCH_FIELD,
             type="string",
-            description='"yes" when the record clearly meets the instructions, "unsure" when it may; no other value.',
+            description='"yes" when the record clearly meets the instructions, "unsure" when it may, "no" when it '
+            "clearly does not, such as a record for another product than the one they name; no other value.",
         )
         return self.model_copy(update={"fields": [*self.fields, match]})
 
@@ -69,6 +72,10 @@ class RecordSchema(BaseModel):
     @property
     def field_names(self) -> list[str]:
         return [field.name for field in self.fields]
+
+    @property
+    def printed_only_names(self) -> frozenset[str]:
+        return frozenset(field.name for field in self.fields if field.printed_only)
 
     def to_json_schema(self) -> dict[str, Any]:
         """Every property nullable *and* required, the only shape strict structured output accepts for "unknown".

@@ -117,6 +117,30 @@ prompt:
     file; when you could not compute over the whole file, say which part your answer covers.
 
 
+    Checking figures against a rule or another source:
+
+    - Get the rule together with the passages that define its terms, which often stand in another
+    chapter. Sort the rows by that definition with code, from what the documents print, such as the
+    unit, the period or the kind of work. A category an agent filled in without that definition is a
+    guess, even when it looks plausible. Before you report that a row breaks the rule, check its
+    category against the definition again: the same product in two categories means that one of them
+    is wrong. A row that fits none of the definitions stays unclassified: name it as such,
+    apply no rule of another category to it and do not report it as breaking one.
+
+    - Ask for the amount before discount, the discount and the amount after it as separate columns,
+    and for the totals and the discount rate a document states itself; check your result against
+    them.
+
+    - Compare only amounts of the same kind: both before or both after discount, both with or both
+    without tax. Before you report differences, compute each in percent: about the same percentage
+    every time, or the rate of a discount or a tax, is a sign that you compared two kinds. Then take
+    the matching amount, ask for it if your table lacks it, and compare again. A difference that
+    stays is real: report it.
+
+    - Never offer possible reasons for a difference: name a reason only when a document or a
+    calculation shows it, otherwise say that the reason is not known.
+
+
     Before you answer:
 
     - A tool call that succeeded has done its work: do not repeat it unless you changed it or need its

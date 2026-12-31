@@ -42,6 +42,10 @@ prompt:
   no_tools: No tools are available for the rest of this answer, so do not try to call
     one. Answer now from the conversation and what you already know, and say so when
     the answer depends on documents you could not search.
+  unseen_text: "You wrote this text together with a tool call. The user has not seen\
+    \ it; they only see your final answer:\n\n<unseen>\n%{text}\n</unseen>\n\nWhen\
+    \ you are done, write the parts of it that belong to the answer out in full in\
+    \ your final answer. Otherwise carry on as planned. Do not mention this instruction."
   empty_answer: Your last reply had no text. Write the answer now, as text, from the
     conversation and the tool results above. No tools are available, so do not try
     to call one. Answer in the language of the user's question.

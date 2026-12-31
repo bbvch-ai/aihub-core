@@ -48,12 +48,25 @@ export class AccessRulesImportDraft {
     return record.name ?? TENANT_RULES_KEY
   }
 
+  static differs(record: AccessRulesRecord): boolean {
+    return record.status === 'new' || record.status === 'differs'
+  }
+
   static pickKey(record: AccessRulesRecord, rule = ''): string {
     return JSON.stringify([AccessRulesImportDraft.keyOf(record), rule])
   }
 
+  /** What the choice on a new role shows: added or skipped as a whole, or null while its rules differ. */
+  roleChoice(record: AccessRulesRecord): boolean | null {
+    const rules = record.rules_to_add ?? []
+    if (!rules.length) return this.picks[AccessRulesImportDraft.pickKey(record)] ?? true
+    const picked = new Set(rules.map(rule => this.isPicked(record, rule)))
+    return picked.size > 1 ? null : picked.has(true)
+  }
+
+  /** A new role comes with its rules, so skipping all of them skips the role instead of creating an empty one. */
   createsRole(record: AccessRulesRecord): boolean {
-    return record.status === 'new' && (this.picks[AccessRulesImportDraft.pickKey(record)] ?? true)
+    return record.status === 'new' && this.roleChoice(record) !== false
   }
 
   isPicked(record: AccessRulesRecord, rule: string): boolean {
@@ -62,7 +75,6 @@ export class AccessRulesImportDraft {
   }
 
   changesOf(record: AccessRulesRecord): Required<AccessRulesRecordChanges> {
-    if (record.status === 'new' && !this.createsRole(record)) return { add: [], remove: [] }
     return {
       add: (record.rules_to_add ?? []).filter(rule => this.isPicked(record, rule)),
       remove: (record.rules_to_remove ?? []).filter(rule => this.isPicked(record, rule)),

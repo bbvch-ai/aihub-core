@@ -24,6 +24,7 @@ from swiss_ai_hub.core.generative_ai.structured_extraction.record_extractor impo
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_field import RecordField
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema import RecordSchema
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema_builder import RecordSchemaBuilder
+from swiss_ai_hub.core.generative_ai.structured_extraction.vat_rate_check import VatRateCheck
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 
 pytestmark = [pytest.mark.integration, pytest.mark.external]
@@ -653,3 +654,130 @@ async def test_line_items_keep_every_detailed_line(model: str, locale: str, colu
 
     amounts = [value for record in result.records for value in record.values.values() if isinstance(value, float | int)]
     assert {368.00, 276.00, 736.00, 625.85} <= set(amounts)
+
+
+_INVOICE_WITH_HOSTING = """# Rechnung 2026-071
+
+Helvetic IT Supplies AG, Datum: 31.07.2026
+
+| Pos. | Beschreibung | Anz. | Preis CHF | % | Betrag CHF |
+|------|--------------|------|-----------|---|------------|
+| 1 | Webdomain helvetic.example | 1 | 5.60 | 12 | 4.93 |
+| 2 | Datenbank 1 GiB | 1 | 5.40 | 12 | 4.75 |
+| 3 | Monitoring Unit | 1 | 13.30 | 12 | 11.70 |
+| 4 | Managed Kubernetes 1 x 37.40 CHF = 37.40 CHF Loadbalancer 2 x 61.60 CHF = 123.20 CHF | 1 | 160.60 | 12 | 141.33 |
+| 5 | AI on Demand: olmOCR 0.0082 x 0.29 CHF = 0.0024 CHF bge-m3 10.334 x 0.10 CHF = 1.0334 CHF | 1 | 1.04 | 12 | 0.91 |
+
+| Zwischentotal | 163.62 |
+| MWST 8.1 % | 13.25 |
+| Rechnungsbetrag | 176.87 |
+"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["text-generation/gemma-4-31B-it", "text-generation/Kimi-K2.6"])
+@pytest.mark.parametrize(
+    "columns", ["Beschreibung der Position, Betrag", "invoice number, invoice date, description, amount, currency"]
+)
+@pytest.mark.parametrize(("product", "amount"), [("AI on Demand", 0.91), ("Managed Kubernetes", 141.33)])
+async def test_a_condition_on_one_product_keeps_only_its_line_with_its_amount(
+    model: str, columns: str, product: str, amount: float
+) -> None:
+    llm_config, t = LLMConfig(model_name=model), LocaleHandler("de")
+    llm, _ = llm_config.to_llama_index()
+    schema = await RecordSchemaBuilder.build(columns, llm, t, record_kind="Rechnungsposition")
+    result = await RecordExtractor.extract(
+        schema, _document(_INVOICE_WITH_HOSTING), llm, llm_config, t, f"Positionen für {product}"
+    )
+
+    amounts = [value for record in result.records for value in record.values.values() if isinstance(value, float | int)]
+    assert amounts == [amount]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["text-generation/gemma-4-31B-it", "text-generation/Kimi-K2.6"])
+async def test_a_line_item_without_an_amount_does_not_get_the_invoices_total(model: str) -> None:
+    llm_config, t = LLMConfig(model_name=model), LocaleHandler("en")
+    llm, _ = llm_config.to_llama_index()
+    schema = await RecordSchemaBuilder.build(
+        "invoice number, invoice date, description, amount, currency", llm, t, record_kind="line item"
+    )
+    invoice = _INVOICE_WITH_HOSTING.replace("| 1 | 1.04 | 12 | 0.91 |", "| | | | |")
+    result = await RecordExtractor.extract(
+        schema, _document(invoice), llm, llm_config, t, 'description contains "AI on Demand"'
+    )
+
+    assert len(result.records) == 1
+    assert not [value for value in result.records[0].values.values() if isinstance(value, float | int)]
+
+
+_POSITIONS_WITH_DISCOUNT = """# Rechnung T-260831-0001
+
+Muster Hosting AG, Beispielstrasse 1, 8000 Zürich
+Rechnungsdatum: 31.08.2026
+
+| Pos. | Beschreibung | Menge | Einzelpreis | {discount} | Betrag CHF |
+|---|---|---|---|---|---|
+| 1 | Webhosting | 1.00 | 5.60 | 13.0 | 4.87 |
+| 2 | Domain beispiel.ch | 1.00 | 5.40 | 13.0 | 4.70 |
+| 3 | Mailserver | 1.00 | 13.30 | 13.0 | 11.57 |
+
+| Zwischensumme | 21.14 |
+| MWST 8.1 % | 1.71 |
+| Total CHF | 22.85 |
+"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["text-generation/gemma-4-31B-it", "text-generation/Kimi-K2.6"])
+@pytest.mark.parametrize("discount", ["Rabatt", "%"])
+@pytest.mark.parametrize(
+    ("locale", "columns", "kind"),
+    [
+        ("de", "Position, Betrag (netto), MWST-Satz, MWST-Betrag", "Rechnungsposition"),
+        ("en", "position, net amount, VAT rate, VAT amount", "invoice line item"),
+        ("fr", "position, montant net, taux de TVA, montant de TVA", "ligne de facture"),
+        ("it", "posizione, importo netto, aliquota IVA, importo IVA", "posizione di fattura"),
+    ],
+)
+async def test_a_discount_is_never_a_vat_rate_and_no_vat_amount_is_computed(
+    model: str, discount: str, locale: str, columns: str, kind: str
+) -> None:
+    llm_config, t = LLMConfig(model_name=model), LocaleHandler(locale)
+    llm, _ = llm_config.to_llama_index()
+    schema = await RecordSchemaBuilder.build(columns, llm, t, record_kind=kind)
+    document = _document(_POSITIONS_WITH_DISCOUNT.format(discount=discount))
+    result = await RecordExtractor.extract(schema, document, llm, llm_config, t)
+
+    [rate] = [field.name for field in schema.fields if VatRateCheck.is_vat_rate(field)]
+    numbers = {value for record in result.records for value in record.values.values() if isinstance(value, float)}
+    assert len(result.records) == 3
+    assert {record.values[rate] for record in result.records} <= {8.1, None}
+    assert {4.87, 4.70, 11.57} <= numbers
+    assert not numbers & {0.63, 0.61, 1.50, 0.39, 0.38, 0.94}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("locale", "kinds", "meaning"),
+    [
+        (
+            "de",
+            "Art (Abonnement oder Auftrag, erkennbar am Positionstext oder an separater Kennzeichnung)",
+            "undefined",
+        ),
+        ("en", "type (covered or chargeable, identifiable from the item text)", "undefined"),
+        ("fr", "type (abonnement ou commande, reconnaissable au texte de la ligne)", "undefined"),
+        ("it", "tipo (abbonamento o ordine, riconoscibile dal testo della voce)", "undefined"),
+        ("de", "Art (Abonnement: pro Monat verrechnet, Auftrag: nach Stunden verrechnet)", "defined"),
+        ("en", "type (hardware or software)", "evident"),
+    ],
+)
+async def test_where_a_kind_can_be_recognised_explains_no_kind(locale: str, kinds: str, meaning: str) -> None:
+    """Told the kinds were recognisable from the item text, the model took them for self-evident and sorted the lines
+    of one subscription into orders."""
+    llm, _ = LLMConfig(model_name="text-generation/Kimi-K2.6").to_llama_index()
+
+    schema = await RecordSchemaBuilder.build(f"number, {kinds}, amount", llm, LocaleHandler(locale))
+
+    assert [field.meaning for field in schema.fields if field.meaning != "plain"] == [meaning]

@@ -4,12 +4,13 @@
       <p
         v-if="label"
         class="text-sm font-medium"
+        :class="muted ? 'text-surface-500 dark:text-surface-400' : ''"
       >
         {{ label }}
       </p>
       <code
         class="block w-fit max-w-full break-all rounded-md bg-surface-100 px-2 py-0.5 text-xs dark:bg-surface-800"
-        :class="label ? 'mt-1' : ''"
+        :class="[label ? 'mt-1' : '', muted ? 'text-surface-500 dark:text-surface-400' : '']"
       >{{ rule }}</code>
       <p
         v-if="note"
@@ -21,14 +22,20 @@
     <div class="pl-12 lg:pl-0">
       <template v-if="source">
         <span class="text-xs text-surface-500 lg:hidden">{{ t('tenant_admin.access_rules_transfer.source') }}</span>
-        <TenantAdminAccessRulesPresence :state="source" />
+        <TenantAdminAccessRulesPresence
+          :state="source"
+          :muted="muted"
+        />
       </template>
     </div>
     <div>
       <span class="text-xs text-surface-500 lg:hidden">{{ t('tenant_admin.access_rules_transfer.destination') }}</span>
-      <TenantAdminAccessRulesPresence :state="destination" />
+      <TenantAdminAccessRulesPresence
+        :state="destination"
+        :muted="muted"
+      />
     </div>
-    <div class="col-span-2 pl-12 text-sm text-surface-500 lg:col-span-1 lg:pl-0 dark:text-surface-400">
+    <div class="access-rules-action col-span-2 pl-12 text-sm text-surface-500 lg:pl-0 dark:text-surface-400">
       <TenantAdminAccessRulesChoice
         v-if="action"
         v-model="picked"
@@ -36,9 +43,10 @@
         :subject="[recordTitle, label ?? rule].filter(Boolean).join(', ')"
         class="text-surface-900 dark:text-surface-0"
       />
-      <template v-else-if="source">
-        {{ t('tenant_admin.access_rules_transfer.no_change') }}
-      </template>
+      <span
+        v-else-if="source"
+        class="col-span-2"
+      >{{ t('tenant_admin.access_rules_transfer.no_change') }}</span>
     </div>
   </div>
 </template>
@@ -46,7 +54,7 @@
 <script setup lang="ts">
 import type { AccessRulesPresenceState } from './AccessRulesPresence.vue'
 
-defineProps<{
+const props = defineProps<{
   rule: string
   label?: string
   note?: string
@@ -58,4 +66,5 @@ defineProps<{
 const picked = defineModel<boolean>({ default: false })
 
 const { t } = useI18n()
+const muted = computed(() => !props.action)
 </script>

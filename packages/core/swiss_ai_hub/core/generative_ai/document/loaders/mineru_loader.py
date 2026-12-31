@@ -29,6 +29,8 @@ from swiss_ai_hub.core.generative_ai.document.loaders.mineru_inline_latex import
 from swiss_ai_hub.core.generative_ai.document.loaders.mineru_page_breaks import MineruPageBreaks
 from swiss_ai_hub.core.generative_ai.document.loaders.mineru_page_margins import MineruPageMargins
 from swiss_ai_hub.core.generative_ai.document.loaders.mineru_parse_cache import MineruParseCache
+from swiss_ai_hub.core.generative_ai.document.loaders.mineru_text_layer_repair import MineruTextLayerRepair
+from swiss_ai_hub.core.generative_ai.document.loaders.pdf_text_layer import PdfTextLayer
 from swiss_ai_hub.core.generative_ai.document.tables.html_table_converter import HtmlTableConverter
 from swiss_ai_hub.core.generative_ai.document.tables.markdown_table import wrap_markdown_tables
 from swiss_ai_hub.core.generative_ai.utils.image_processor import embed_images_as_base64, extract_and_upload_images
@@ -221,8 +223,19 @@ class MineruLoader(BaseReader):
             return cached
         async with self.conversion_slots or nullcontext():
             result = await self._convert_uncached(file_bytes, filename, include_images)
+        result = await self._repaired_from_text_layer(result, file_bytes, filename)
         await self.parse_cache.put(file_bytes, filename, include_images, result)
         return result
+
+    @staticmethod
+    async def _repaired_from_text_layer(result: MineruFileResult, file_bytes: bytes, filename: str) -> MineruFileResult:
+        if os.path.splitext(filename)[1].lower() != ".pdf":
+            return result
+
+        def repaired() -> str:
+            return MineruTextLayerRepair.repair(result.md_content, PdfTextLayer.from_pdf(file_bytes, filename))
+
+        return result.model_copy(update={"md_content": await asyncio.to_thread(repaired)})
 
     async def _convert_uncached(
         self,

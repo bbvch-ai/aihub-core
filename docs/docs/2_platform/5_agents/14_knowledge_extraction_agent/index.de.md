@@ -58,6 +58,11 @@ flowchart LR
    [Discovery-Modus](#discovery-modus) sucht stattdessen das Modell nach den Dokumenten.
 4. **Spalten entwerfen.** Die Spalten werden aus den Worten des Benutzers entworfen, etwa *Datum, Position, Betrag,
    Währung*. Eine Bedingung wie *«nur Hardware»* entscheidet, welche Zeilen behalten werden, und wird nie zur Spalte.
+   Eine Kategorie, die nur ein Vertrag oder eine Regel unterscheidet, etwa *Abonnement oder Auftrag*, wird nur gefüllt,
+   wo das Dokument sie nennt, und bleibt sonst leer: Jedes Dokument wird für sich gelesen, und eine Vermutung fiele von
+   Dokument zu Dokument anders aus. Damit sie gefüllt wird, sagen Sie, was unter jeden Wert fällt: *«Typ (Abonnement:
+   jeden Monat verrechnet, Auftrag: der Rest)»*. Ein Datensatz, der zu keinem der erklärten Werte passt, bleibt leer,
+   ausser einer davon nimmt wie hier den Rest auf.
 5. **Extrahieren.** Jedes Dokument wird gelesen und seine passenden Datensätze werden extrahiert, viele Dokumente
    gleichzeitig. Dokumente werden in überlappenden Teilen gelesen, sodass eine Zeile auf der letzten Seite gefunden und
    eine Zeile an der Grenze zwischen zwei Teilen nicht doppelt gezählt wird. Eine Zeile, die die Bedingung vielleicht
@@ -66,7 +71,12 @@ flowchart LR
    er einen anderen Lieferanten nennt, wird nicht weiter gelesen: Es liefert keine Zeilen und wird mit seinem Grund
    unter «Übersprungen» aufgeführt. Ein Dokument, dessen Anfang es nicht entscheidet, wird ganz gelesen, und seine
    Zeilen werden mit *unsicher, bitte prüfen* markiert. Der Zeitraum gehört nur dort zu dieser Prüfung, wo der Pfad ihn
-   offenlässt: Ein Dokument, dessen Pfad es ganz innerhalb des Zeitraums datiert, wird nicht daran geprüft.
+   offenlässt: Ein Dokument, dessen Pfad es ganz innerhalb des Zeitraums datiert, wird nicht daran geprüft. Ein Betrag,
+   den das Dokument nicht druckt, bleibt leer und wird nicht ausgerechnet. Enthält eine Tabelle einen Betrag vor und
+   nach Rabatt und passen die beiden nicht zum Rabatt in Prozent, wird der Betrag vor Rabatt weggelassen, und die
+   Zusammenfassung nennt das Dokument mit den gelesenen Zahlen: Sie wurden falsch gelesen, es gibt einen weiteren Abzug,
+   oder das Dokument ist falsch. Auch Dokumente mit einer Zeile ohne Betrag nach Rabatt werden genannt, weil eine Summe
+   über sie zu tief sein kann.
 6. **Antworten.** Die Antwort zeigt die ersten Zeilen der Tabelle (bis zu 100), gefolgt von der Zusammenfassung, und die
    ganze Tabelle als CSV-Datei: im Chat an die Antwort angehängt, über die API als Download-Link. Ein Dokument, das
    nicht gelesen werden konnte, wird mit dem Grund unter der Tabelle aufgeführt; die Zeilen der anderen Dokumente sind
@@ -261,8 +271,9 @@ nach Pfad ohne Anzahlen auf, da der Rest nicht angesehen wurde.
 
 Das entscheidet die Anfrage, nicht die Spalten allein: *«Nummer, Datum und Betrag aller Rechnungen»* ergibt eine Zeile
 pro Rechnung mit ihrem Endbetrag inklusive Steuer, und *«alle Positionen der Rechnung 4711»* eine Zeile pro Position.
-Die Antwort nennt es unter **Anfrage, wie verstanden** als *Eine Zeile pro*. Ist etwas anderes gemeint, sagen Sie es in
-der Anfrage, zum Beispiel *«eine Zeile pro Position»*.
+Eine Frage nach einem Produkt, etwa *«was hat das Hosting auf den Rechnungen 2025 gekostet»*, ergibt die Positionen
+dafür, nicht die Totale der Rechnungen. Die Antwort nennt es unter **Anfrage, wie verstanden** als *Eine Zeile pro*. Ist
+etwas anderes gemeint, sagen Sie es in der Anfrage, zum Beispiel *«eine Zeile pro Position»*.
 
 ### Discovery-Modus
 

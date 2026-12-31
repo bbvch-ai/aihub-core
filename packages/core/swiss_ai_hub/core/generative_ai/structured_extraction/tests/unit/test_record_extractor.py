@@ -193,6 +193,136 @@ async def test_all_null_records_are_dropped() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("meaning", "text", "expected"),
+    [
+        ("undefined", "Position 1: Hosting", None),
+        ("undefined", "Subscription plans, see page 2. Position 1: Hosting", None),
+        ("undefined", "Position 1: Hosting, type SUBSCRIPTION\nplan", "Subscription plan"),
+        ("undefined", "| 1 | Hosting | **Subscription plan** |", "Subscription plan"),
+        ("defined", "Position 1: Hosting", "Subscription plan"),
+        ("evident", "Position 1: Hosting", "Subscription plan"),
+        ("plain", "Position 1: Hosting", "Subscription plan"),
+    ],
+)
+async def test_a_value_nobody_defined_is_kept_only_where_the_document_prints_it(
+    meaning: str, text: str, expected: str | None
+) -> None:
+    kind = RecordField(name="kind", type="string", description="Kind of item", meaning=meaning)
+    schema = RecordSchema(fields=[*_SCHEMA.fields, kind])
+    llm = Mock()
+    llm.astructured_predict = AsyncMock(
+        side_effect=lambda model, _prompt, **_kwargs: model(
+            records=[{"position": 1, "amount": 10.0, "kind": "Subscription plan"}]
+        )
+    )
+
+    result = await RecordExtractor.extract(schema, _document(text), llm, _llm_config(), LocaleHandler("en"))
+
+    assert [record.values for record in result.records] == [{"position": 1, "amount": 10.0, "kind": expected}]
+
+
+@pytest.mark.asyncio
+async def test_a_row_with_nothing_but_an_emptied_guess_is_still_a_row() -> None:
+    """Dropped, an invoice asked only for its kind read as a document without any invoice."""
+    schema = RecordSchema(fields=[RecordField(name="kind", type="string", description="Kind", meaning="undefined")])
+    llm = Mock()
+    llm.astructured_predict = AsyncMock(
+        side_effect=lambda model, _prompt, **_kwargs: model(records=[{"kind": "order"}, {"kind": None}])
+    )
+
+    result = await RecordExtractor.extract(schema, _document("Hosting"), llm, _llm_config(), LocaleHandler("en"))
+
+    assert [record.values for record in result.records] == [{"kind": None}]
+
+
+@pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+def test_only_a_value_nobody_defined_is_asked_for_in_the_documents_own_word(locale: str) -> None:
+    """Asked in English about a German invoice, the model answered "subscription" where "Abonnement" is printed, and
+    the value was emptied."""
+    prompt = RichPromptTemplate(LocaleHandler(locale)("lib.prompt.structured_extraction.extraction_prompt"))
+    fields = [
+        RecordField(name="kind", type="string", description="Kind.", meaning="undefined"),
+        RecordField(name="unit", type="string", description="Unit.", meaning="evident"),
+    ]
+
+    rendered = prompt.format(fields=fields, field_names="kind, unit", text="", position=1, total=1, opening="")
+
+    lines = [line for line in rendered.splitlines() if line.strip().startswith("<field name")]
+    assert "4711" in lines[0]
+    assert lines[1].strip() == '<field name="unit" type="string">Unit.</field>'
+
+
+@pytest.mark.parametrize(
+    ("locale", "nothing_fits", "the_rest"),
+    [
+        ("en", "belongs to none of the explained kinds", "explained as the rest"),
+        ("de", "zu keiner der erklärten Arten gehört", "als der Rest erklärt"),
+        ("fr", "à aucun des types expliqués", "expliqué comme le reste"),
+        ("it", "a nessuno dei tipi spiegati", "spiegato come il resto"),
+    ],
+)
+def test_a_record_outside_every_explained_kind_is_left_empty(locale: str, nothing_fits: str, the_rest: str) -> None:
+    """Asked for subscriptions and orders with a definition of both, the model sorted postage under "order"."""
+    prompt = RichPromptTemplate(LocaleHandler(locale)("lib.prompt.structured_extraction.extraction_prompt"))
+    fields = [
+        RecordField(name="kind", type="string", description="Kind.", meaning="defined"),
+        RecordField(name="item", type="string", description="Item.", meaning="plain"),
+    ]
+
+    rendered = prompt.format(fields=fields, field_names="kind, item", text="", position=1, total=1, opening="")
+
+    kind, item = [line for line in rendered.splitlines() if line.strip().startswith("<field name")]
+    assert nothing_fits in kind
+    assert the_rest in kind
+    assert nothing_fits not in item
+
+
+@pytest.mark.parametrize(
+    ("locale", "never_computed", "unit_price", "no_total"),
+    [
+        ("en", "Never work a value out", "With a quantity of one", "never the amount of a single line item"),
+        ("de", "Rechnen Sie nie einen Wert aus", "Bei Menge eins", "nie der Betrag einer einzelnen Position"),
+        ("fr", "Ne calculez jamais une valeur", "Avec une quantité de un", "jamais le montant d'une seule position"),
+        ("it", "Non calcolare mai un valore", "Con quantità uno", "mai l'importo di una singola voce"),
+    ],
+)
+def test_an_amount_the_document_does_not_print_is_left_empty(
+    locale: str, never_computed: str, unit_price: str, no_total: str
+) -> None:
+    """Invoices by the hour print no amount before discount: the model multiplied hours by rate and got it wrong, or
+    took the amount after discount, the rate or the invoice total instead."""
+    prompt = RichPromptTemplate(LocaleHandler(locale)("lib.prompt.structured_extraction.extraction_prompt"))
+
+    rendered = prompt.format(fields=[], field_names="", text="", position=1, total=1, opening="")
+
+    assert never_computed in rendered
+    assert unit_price in rendered
+    assert no_total in rendered
+
+
+@pytest.mark.parametrize(
+    ("locale", "only_one_amount"),
+    [
+        ("en", "180.00 after discount"),
+        ("de", "180.00 nach Rabatt"),
+        ("fr", "180.00 après remise"),
+        ("it", "180.00 dopo lo sconto"),
+    ],
+)
+def test_the_only_amount_of_a_discounted_line_is_told_apart_by_its_unit_price(
+    locale: str, only_one_amount: str
+) -> None:
+    """An hourly invoice prints hours, rate, discount and one amount, which the model filled in as the amount before
+    discount in one reading and as the amount after it in the next."""
+    prompt = RichPromptTemplate(LocaleHandler(locale)("lib.prompt.structured_extraction.extraction_prompt"))
+
+    rendered = prompt.format(fields=[], field_names="", text="", position=1, total=1, opening="")
+
+    assert only_one_amount in rendered
+
+
+@pytest.mark.asyncio
 async def test_empty_document_makes_no_model_call() -> None:
     llm = _reading_llm()
 
@@ -363,6 +493,25 @@ async def test_a_record_carrying_only_its_match_mark_is_dropped() -> None:
     assert [record.values for record in result.records] == [{"position": 1, "amount": 5.0, "record_match": "unsure"}]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("no", ["no", "No."])
+async def test_a_record_marked_as_not_matching_is_dropped(no: str) -> None:
+    llm = Mock()
+
+    def answer(records_model: type[BaseModel], _prompt: Any, **_window_args: Any) -> BaseModel:
+        other = {"position": 1, "amount": 4.93, "record_match": no}
+        asked = {"position": 2, "amount": 14.29, "record_match": "yes"}
+        return records_model(records=[other, asked])
+
+    llm.astructured_predict = AsyncMock(side_effect=answer)
+
+    result = await RecordExtractor.extract(
+        _SCHEMA, _document(_invoice(1)), llm, _llm_config(), LocaleHandler("en"), instructions="only hosting"
+    )
+
+    assert [record.values["position"] for record in result.records] == [2]
+
+
 def _rendered_prompt(locale: str, instructions: str, document_condition: str, record_kind: str = "") -> str:
     """Every message of the extraction prompt, as the fixtures captured from main hold it."""
     t = LocaleHandler(locale)
@@ -388,6 +537,13 @@ def test_the_prompt_without_a_condition_equals_main(locale: str, variant: str, i
     expected = (_FIXTURES / f"extraction_prompt_{locale}_{variant}.txt").read_text()
 
     assert _rendered_prompt(locale, instructions, document_condition="") == expected
+
+
+@pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+def test_the_prompt_for_a_part_with_a_condition_equals_its_fixture(locale: str) -> None:
+    expected = (_FIXTURES / f"extraction_prompt_{locale}_part_instructions.txt").read_text()
+
+    assert _rendered_prompt(locale, "only hosting", document_condition="", record_kind="line item") == expected
 
 
 @pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
@@ -638,4 +794,72 @@ async def test_the_verdict_and_reason_are_set_on_the_current_span(monkeypatch: p
         call("extraction.document.path", "invoices/2025/acme.pdf"),
         call("extraction.document_condition.verdict", "no"),
         call("extraction.document_condition.reason", "Supplier: Initech AG"),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("document_condition", [None, "only invoices from Acme"])
+async def test_a_discount_read_as_vat_rate_is_emptied_with_and_without_a_condition(
+    document_condition: str | None,
+) -> None:
+    schema = RecordSchema(fields=[RecordField(name="vat_rate", type="number", description="VAT rate"), *_SCHEMA.fields])
+    llm = Mock()
+
+    def answer(records_model: type[BaseModel], _prompt: Any, **_window_args: Any) -> BaseModel:
+        match = {"document_match": {"verdict": "yes", "reason": "Acme"}} if _judges(records_model) else {}
+        return records_model.model_validate({**match, "records": [{"vat_rate": 13.0, "position": 1, "amount": 4.87}]})
+
+    def _judges(records_model: type[BaseModel]) -> bool:
+        return "document_match" in records_model.model_fields
+
+    llm.astructured_predict = AsyncMock(side_effect=answer)
+    document = _document("Position 1: hosting, discount 13 %, 4.87 CHF. VAT 8.1 %.")
+
+    result = await RecordExtractor.extract(
+        schema, document, llm, _llm_config(), LocaleHandler("en"), document_condition=document_condition
+    )
+
+    assert [record.values for record in result.records] == [{"vat_rate": None, "position": 1, "amount": 4.87}]
+
+
+@pytest.mark.asyncio
+async def test_a_line_read_twice_with_a_wrong_and_a_right_vat_rate_is_one_record() -> None:
+    schema = RecordSchema(fields=[RecordField(name="vat_rate", type="number", description="VAT rate"), *_SCHEMA.fields])
+    llm = Mock()
+
+    def answer(records_model: type[BaseModel], _prompt: Any, **window_args: Any) -> BaseModel:
+        rate = 13.0 if window_args["position"] == 1 else 8.1
+        rows = [{**row, "vat_rate": rate} for row in _rows(window_args["text"])]
+        return records_model.model_validate({"records": rows})
+
+    llm.astructured_predict = AsyncMock(side_effect=answer)
+    document = _document(_invoice(400) + "\nDiscount 13 %. VAT 8.1 %.")
+
+    result = await RecordExtractor.extract(
+        schema, document, llm, _llm_config(max_output_tokens=600), LocaleHandler("en")
+    )
+
+    assert result.window_count > 1
+    positions = [record.values["position"] for record in result.records]
+    assert len(positions) == len(set(positions))
+    assert {record.values["vat_rate"] for record in result.records} == {None, 8.1}
+
+
+@pytest.mark.asyncio
+async def test_emptied_vat_rates_are_counted_on_the_current_span(monkeypatch: pytest.MonkeyPatch) -> None:
+    span = MagicMock()
+    monkeypatch.setattr(record_extractor, "trace", SimpleNamespace(get_current_span=lambda: span))
+    schema = RecordSchema(fields=[RecordField(name="vat_rate", type="number", description="VAT rate"), *_SCHEMA.fields])
+    llm = Mock()
+    llm.astructured_predict = AsyncMock(
+        side_effect=lambda model, _prompt, **_args: model.model_validate(
+            {"records": [{"vat_rate": 13.0, "position": 1, "amount": 4.87}]}
+        )
+    )
+
+    await RecordExtractor.extract(schema, _document("Discount 13 %"), llm, _llm_config(), LocaleHandler("en"))
+
+    assert span.set_attribute.call_args_list == [
+        call("extraction.document.path", "invoices/2025/acme.pdf"),
+        call("extraction.vat_rate.emptied", 1),
     ]
