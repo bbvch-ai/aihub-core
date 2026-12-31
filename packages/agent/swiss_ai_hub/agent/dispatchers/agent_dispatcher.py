@@ -348,11 +348,12 @@ class AgentDispatcher(BaseDispatcher):
 
     @classmethod
     def _config_failure_event(cls, cause: Annotated[Exception, "Why there is no usable config."]) -> ExceptionEvent:
-        """An API that could not hand out the config says nothing about it, so it is unavailable, not invalid."""
+        """An API that could not hand out the config says nothing about it, so it is unavailable, not invalid. The cause
+        may also last, such as a stored profile that cannot be read, so the text does not call it temporary."""
         if isinstance(cause, TimeoutError | RequestFailedError):
             return ExceptionEvent(
-                message="The agent could not load its configuration because the API is unavailable just now. This is "
-                "temporary, please try again.",
+                message="The agent could not load its configuration just now. Please try again in a moment. If it "
+                "keeps happening, contact your administrator.",
                 http_status_code=HTTPStatus.SERVICE_UNAVAILABLE,
             )
         return ExceptionEvent(message=f"The agent configuration is invalid: {cls._describe_config_failure(cause)}")

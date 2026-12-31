@@ -81,6 +81,13 @@ async def test_events_are_stored_in_the_order_they_arrived(store: _SlowStore):
 
 
 @pytest.mark.asyncio
+async def test_events_are_stored_on_one_thread_that_is_not_the_event_loops(store: _SlowStore):
+    await asyncio.gather(*_burst(EventPersister()))
+
+    assert len(store.threads - {threading.get_ident()}) == len(store.threads) == 1
+
+
+@pytest.mark.asyncio
 async def test_events_from_the_subscriber_are_stored_in_the_order_nats_delivered_them(store: _SlowStore):
     persister = EventPersister()
     subscriber = AgentNCSubscriber.for_all_agent_events(
@@ -120,6 +127,37 @@ async def test_closing_stores_the_events_still_waiting(store: _SlowStore):
 
     assert len(store.stored) == BURST
     await asyncio.gather(*writes)
+
+
+@pytest.mark.asyncio
+async def test_closing_says_how_many_events_a_kill_would_lose(caplog: pytest.LogCaptureFixture):
+    database_is_back = threading.Event()
+    persister = EventPersister()
+
+    with (
+        patch.object(PersistedAgentEventEntity, "persist_event", lambda *_: database_is_back.wait(5)),
+        patch.object(EventPersister, "CLOSE_LOG_INTERVAL_SECONDS", 0.01),
+    ):
+        writes = _burst(persister)
+        await asyncio.sleep(0)
+        closing = asyncio.create_task(persister.close())
+        await asyncio.sleep(0.1)
+        reported = [record.getMessage() for record in caplog.records]
+        database_is_back.set()
+        await asyncio.gather(closing, *writes)
+
+    assert len(reported) > 1
+    assert all(f"{BURST} events are not stored yet" in message for message in reported)
+
+
+@pytest.mark.asyncio
+async def test_closing_after_every_event_is_stored_reports_nothing(store: _SlowStore, caplog: pytest.LogCaptureFixture):
+    persister = EventPersister()
+    await asyncio.gather(*_burst(persister))
+
+    await persister.close()
+
+    assert caplog.records == []
 
 
 @pytest.mark.asyncio

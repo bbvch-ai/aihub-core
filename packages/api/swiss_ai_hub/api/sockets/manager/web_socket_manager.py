@@ -1,4 +1,5 @@
 import logging
+from typing import Annotated
 
 from fastapi import WebSocket
 from swiss_ai_hub.core.auth import AccessChecker
@@ -99,24 +100,37 @@ class WebSocketManager:
             for websocket in self.active_connections.get(user_id, set())
         )
 
-    async def send_agent_event(
+    async def send_agent_event(self, event: DisplayEvent, topic: AgentInstanceTopic, user_id: str) -> None:
+        """Send the event to every connection of the user that has no token scope. The scoped ones are served by
+        `send_agent_event_to_scoped`, once the thread's agents are known."""
+        connections = self.active_connections.get(user_id, set())
+        unscoped = [websocket for websocket in connections if websocket not in self.connection_token_scopes]
+        await self._send(event, topic, user_id, unscoped)
+
+    async def send_agent_event_to_scoped(
         self,
         event: DisplayEvent,
         topic: AgentInstanceTopic,
         user_id: str,
-        thread_agents: list[tuple[str, str]] | None,
+        thread_agents: Annotated[
+            list[tuple[str, str]], "The (agent_class, agent_id) stored on or speaking in the event's thread"
+        ],
     ) -> None:
-        """
-        Send a JSON-serialized version of the given event to all active connections of the specified user.
-        ``thread_agents`` are the ``(agent_class, agent_id)`` stored on or speaking in the event's thread, which a
-        scoped connection must cover with the event's own agent; ``None`` when they were not looked up, which a scoped
-        connection then refuses.
+        """Send the event to the user's scoped connections whose scope covers the event's own agent and every agent of
+        its thread."""
+        permitted = [
+            websocket
+            for websocket in self.active_connections.get(user_id, set())
+            if websocket in self.connection_token_scopes and self._scope_permits(websocket, topic, thread_agents)
+        ]
+        await self._send(event, topic, user_id, permitted)
 
-        If sending to a particular connection fails (e.g., due to a network error),
-        that connection is removed. If no connections remain for that user, their entry is removed.
-        """
+    async def _send(
+        self, event: DisplayEvent, topic: AgentInstanceTopic, user_id: str, connections: list[WebSocket]
+    ) -> None:
+        """A connection that cannot be sent to, e.g. due to a network error, is removed."""
         logger.debug(f"Sending event {event.model_dump()} to user {user_id}")
-        if user_id in self.active_connections:
+        if connections:
             locale = self.user_preferred_locale.get(user_id)
             locale_handler = LocaleHandler(locale=locale)
             contextualized_event = ContextualizedAgentEvent(
@@ -134,28 +148,19 @@ class WebSocketManager:
                 event_display_description=locale_handler.extract(event.display_description),
             )
             data = contextualized_event.model_dump()
-            for ws in list(self.active_connections[user_id]):
-                if not self._scope_permits(ws, topic, thread_agents):
-                    continue
+            for ws in connections:
                 try:
                     await ws.send_json(data)
                 except Exception:
                     logger.warning("Failed to send event to a connection, removing it.")
-                    self.active_connections[user_id].discard(ws)
-                    self.connection_token_scopes.pop(ws, None)
-            if not self.active_connections[user_id]:
-                del self.active_connections[user_id]
+                    await self.disconnect(ws, user_id)
 
     def _scope_permits(
-        self, websocket: WebSocket, topic: AgentInstanceTopic, thread_agents: list[tuple[str, str]] | None
+        self, websocket: WebSocket, topic: AgentInstanceTopic, thread_agents: list[tuple[str, str]]
     ) -> bool:
         """The event's own agent is checked on every event, so a thread's agents cached a minute ago cannot let an
         agent added since through."""
-        token_scope = self.connection_token_scopes.get(websocket)
-        if token_scope is None:
-            return True
-        if thread_agents is None:
-            return False
+        token_scope = self.connection_token_scopes[websocket]
         return AccessChecker.scope_permits_agents(token_scope, [*self.agents_of_event(topic), *thread_agents])
 
     @staticmethod
