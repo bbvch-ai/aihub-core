@@ -81,12 +81,20 @@ async def test_a_limit_per_minute_is_still_retried(stream: bool, monkeypatch: py
 @pytest.mark.asyncio
 async def test_a_users_copy_of_the_shared_client_does_not_retry_either(monkeypatch: pytest.MonkeyPatch):
     gateway = _rejecting_with(QUOTA_USED_UP, monkeypatch)
-    shared = GatewayAsyncOpenAI(api_key="k", base_url="http://litellm")
+    users_copy = GatewayAsyncOpenAI(api_key="k", base_url="http://litellm").with_options(api_key="user")
 
     with pytest.raises(ModelQuotaExhaustedError):
-        await _ask(shared.with_options(api_key="user"), stream=False)
+        await _ask(users_copy, stream=False)
 
     assert gateway.calls == 1
+
+
+async def _chat(llm: ResilientOpenAILike, stream: bool) -> None:
+    if stream:
+        async for _ in await llm.astream_chat(MESSAGES):
+            pass
+    else:
+        await llm.achat(MESSAGES)
 
 
 @pytest.mark.parametrize("stream", [False, True])
@@ -98,11 +106,7 @@ async def test_an_agents_model_call_fails_on_the_first_rejection(stream: bool, m
     )
 
     with pytest.raises(APIStatusError):
-        if stream:
-            async for _ in await llm.astream_chat(MESSAGES):
-                pass
-        else:
-            await llm.achat(MESSAGES)
+        await _chat(llm, stream)
     await llm.aclose()
 
     assert gateway.calls == 1
