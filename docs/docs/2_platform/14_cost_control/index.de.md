@@ -124,22 +124,22 @@ Modelle, die pro Sekunde Audio bepreist werden, etwa Transkription, werden in La
 
 Am 2026-11-17 mit den Preislisten der Provider abgeglichen. Preise pro Million Tokens, sofern nicht anders angegeben.
 
-| Modell                                          | Provider         | Eingabe            | Ausgabe | Quelle und Prüfung                                                                 |
-| ----------------------------------------------- | ---------------- | ------------------ | ------- | ---------------------------------------------------------------------------------- |
-| `text-generation/gemma-4-31B-it`                | Infomaniak       | 0.20               | 0.40    | Preisseite von Infomaniak; stimmt überein                                          |
-| `text-generation/gemma-4-31B-it` (stoney)       | stoney           | 0.25               | 1.00    | Aus dem Nutzungsbericht von stoney ermittelt, der keine öffentliche Preisliste hat |
-| `text-generation/GLM-5.3-Flash`                 | stoney           | 0.30               | 1.50    | Am 2026-11-27 aus dem Nutzungsbericht von stoney ermittelt                         |
-| `text-generation/DeepSeek-V4.1-Flash`           | stoney           | 0.47               | 1.95    | Am 2026-11-27 aus dem Nutzungsbericht von stoney ermittelt                         |
-| `text-generation/Ministral-3-14B-Instruct-2512` | Infomaniak       | 0.30               | 0.40    | Preisseite von Infomaniak; stimmt überein                                          |
-| `text-generation/Kimi-K2.6`                     | Infomaniak       | 0.60               | 3.00    | Preisseite von Infomaniak; stimmt überein                                          |
-| `text-generation/Apertus-70B-Instruct-2509`     | Infomaniak       | 0.70               | 2.50    | Die Preisseite führt nur Apertus-v1.5-70B, zu diesem Preis                         |
-| `text-generation/Qwen3.5-122B-A10B-FP8`         | Infomaniak       | 0.40               | 3.20    | Nicht mehr auf der Preisseite; nicht verifiziert                                   |
-| `embedding/bge-m3`                              | Phoeniqs         | 0.4309             | -       | Phoeniqs veröffentlicht keine Preisliste; nicht verifiziert                        |
-| `reranker/bge`                                  | Phoeniqs         | 0.0077             | -       | Phoeniqs veröffentlicht keine Preisliste; nicht verifiziert                        |
-| `transcription/whisper-large-v3`                | Phoeniqs         | 0.00245 pro Minute | -       | Phoeniqs veröffentlicht keine Preisliste; nicht verifiziert                        |
-| `text-generation/MinerU2.5-2509-1.2B` (OCR)     | stoney           | ohne Preis         |         | stoney veröffentlicht keinen Preis; kostet 0                                       |
-| `image-generation/flux`                         | nicht festgelegt | ohne Preis         |         | Standardmässig ist kein Provider konfiguriert; kostet 0                            |
-| Alle Modelle der `*.gpu`-Varianten              | Eigene GPUs      | 0                  | 0       | Bewusst mit 0 bepreist: Die Kosten liegen in der Hardware, nicht im Aufruf         |
+| Modell                                          | Provider    | Eingabe           | Ausgabe                       | Quelle und Prüfung                                                                  |
+| ----------------------------------------------- | ----------- | ----------------- | ----------------------------- | ----------------------------------------------------------------------------------- |
+| `text-generation/gemma-4-31B-it`                | Infomaniak  | 0.20              | 0.40                          | Preisseite von Infomaniak; stimmt überein                                           |
+| `text-generation/gemma-4-31B-it` (stoney)       | stoney      | 0.25              | 1.00                          | Aus dem Nutzungsbericht von stoney ermittelt, der keine öffentliche Preisliste hat  |
+| `text-generation/GLM-5.3-Flash`                 | stoney      | 0.30              | 1.50                          | Am 2026-11-27 aus dem Nutzungsbericht von stoney ermittelt                          |
+| `text-generation/DeepSeek-V4.1-Flash`           | stoney      | 0.47              | 1.95                          | Am 2026-11-27 aus dem Nutzungsbericht von stoney ermittelt                          |
+| `text-generation/Ministral-3-14B-Instruct-2512` | Infomaniak  | 0.30              | 0.40                          | Preisseite von Infomaniak; stimmt überein                                           |
+| `text-generation/Kimi-K2.6`                     | Infomaniak  | 0.60              | 3.00                          | Preisseite von Infomaniak; stimmt überein                                           |
+| `text-generation/Apertus-70B-Instruct-2509`     | Infomaniak  | 0.70              | 2.50                          | Die Preisseite führt nur Apertus-v1.5-70B, zu diesem Preis                          |
+| `text-generation/Qwen3.5-122B-A10B-FP8`         | Infomaniak  | 0.40              | 3.20                          | Nicht mehr auf der Preisseite; nicht verifiziert                                    |
+| `embedding/bge-m3`                              | stoney      | 0.10              | -                             | Am 2026-12-07 aus dem Nutzungsbericht von stoney ermittelt                          |
+| `reranker/bge`                                  | stoney      | 0.10              | -                             | Am 2026-12-07 aus dem Nutzungsbericht von stoney ermittelt                          |
+| `transcription/whisper-large-v3`                | stoney      | 0.0034 pro Minute | -                             | Am 2026-12-07 aus dem Nutzungsbericht von stoney ermittelt                          |
+| `text-generation/MinerU2.5-2509-1.2B` (OCR)     | stoney      | ohne Preis        |                               | stoney veröffentlicht keinen Preis; kostet 0                                        |
+| `image-generation/flux`                         | stoney      | -                 | 0.0031 pro Bild mit 1024x1024 | Am 2026-12-07 aus dem Nutzungsbericht von stoney ermittelt, der pro Pixel abrechnet |
+| Alle Modelle der `*.gpu`-Varianten              | Eigene GPUs | 0                 | 0                             | Bewusst mit 0 bepreist: Die Kosten liegen in der Hardware, nicht im Aufruf          |
 
 ### Preise aktuell halten
 

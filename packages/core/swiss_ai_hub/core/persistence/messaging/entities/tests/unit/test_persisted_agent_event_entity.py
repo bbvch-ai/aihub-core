@@ -61,6 +61,31 @@ def _persist_event(
     ).save()
 
 
+class TestAgentsByThread:
+    """A thread's own agent list misses agents a chat switched to and sub-agents; its events name them all."""
+
+    def test_lists_every_agent_with_an_event_once_per_thread(self):
+        _persist_event("t1", ["StartEvent"], "e1", agent_class="RAGAgent", agent_id="hr-bot")
+        _persist_event("t1", ["StopEvent"], "e2", agent_class="RAGAgent", agent_id="hr-bot")
+        _persist_event("t1", ["StartEvent"], "e3", agent_class="EmailAgent", agent_id="mail")
+        _persist_event("t2", ["StartEvent"], "e4", agent_class="RAGAgent", agent_id="finance")
+        _persist_event("t3", ["StartEvent"], "e5", agent_class="RAGAgent", agent_id="other")
+
+        agents_by_thread = PersistedAgentEventEntity.agents_by_thread(["t1", "t2", "t-without-events"])
+
+        assert sorted(agents_by_thread["t1"]) == [("EmailAgent", "mail"), ("RAGAgent", "hr-bot")]
+        assert agents_by_thread["t2"] == [("RAGAgent", "finance")]
+        assert set(agents_by_thread) == {"t1", "t2"}
+
+    def test_leaves_out_the_members_own_messages(self):
+        """A member's message is published as the UserAgent, which no token scope could name."""
+        _persist_event("t1", ["UserMessageEvent"], "e1", agent_class="UserAgent", agent_id="member-1")
+        _persist_event("t1", ["StartEvent"], "e2", agent_class="RAGAgent", agent_id="hr-bot")
+        _persist_event("t2", ["UserMessageEvent"], "e3", agent_class="UserAgent", agent_id="member-1")
+
+        assert PersistedAgentEventEntity.agents_by_thread(["t1", "t2"]) == {"t1": [("RAGAgent", "hr-bot")]}
+
+
 class TestThreadIdsByStatus:
     def test_exception_event_makes_thread_failed(self):
         _persist_event("t_fail", ["ExceptionEvent"], "e1")
@@ -500,6 +525,46 @@ class TestOpenHumanInTheLoopRequests:
     def test_requests_of_other_threads_are_not_open_here(self):
         _persist_request("t_other", "req1", 1)
         assert PersistedAgentEventEntity.open_human_in_the_loop_requests_for_thread("t_hitl") == []
+
+    def test_a_timed_out_request_is_not_open(self):
+        """Still open, it would take the next chat message as its answer, which the run drops."""
+        _persist_request("t_hitl", "req1", 1)
+        _persist_timeout("t_hitl", "tmo1", "req1", 2)
+        assert PersistedAgentEventEntity.open_human_in_the_loop_requests_for_thread("t_hitl") == []
+
+    def test_only_the_request_the_timeout_names_is_settled(self):
+        _persist_request("t_hitl", "req1", 1)
+        _persist_request("t_hitl", "req2", 2)
+        _persist_timeout("t_hitl", "tmo1", "req1", 3)
+        open_requests = PersistedAgentEventEntity.open_human_in_the_loop_requests_for_thread("t_hitl")
+        assert [request.event_id for request in open_requests] == ["req2"]
+
+    def test_a_timeout_of_another_thread_settles_nothing_here(self):
+        _persist_request("t_hitl", "req1", 1)
+        _persist_timeout("t_other", "tmo1", "req1", 2)
+        open_requests = PersistedAgentEventEntity.open_human_in_the_loop_requests_for_thread("t_hitl")
+        assert [request.event_id for request in open_requests] == ["req1"]
+
+
+_TIMEOUT = [
+    "HumanInTheLoopTimeoutEvent",
+    "InTheLoopTimeoutEvent",
+    "ControlAndDisplayEvent",
+    "DisplayEvent",
+    "ControlEvent",
+]
+
+
+def _persist_timeout(thread_id: str, event_id: str, request_id: str, created_at: int) -> None:
+    """A fired timeout as the platform persists it: only as a display event, since it is a scheduled message."""
+    _persist_event(
+        thread_id,
+        _TIMEOUT,
+        event_id,
+        AgentTopicManager.DISPLAY_EVENT,
+        created_at=created_at,
+        data={"event_id": event_id, "request_event_id": request_id},
+    )
 
 
 class TestUserIdOfRun:

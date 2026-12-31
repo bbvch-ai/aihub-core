@@ -3,6 +3,10 @@ from typing import ClassVar, Literal
 from swiss_ai_hub.core.events.agent.hitl.request.human_in_the_loop_request_event import (
     HumanInTheLoopRequestEvent,
 )
+from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_input_timeout_event import (
+    HumanInTheLoopInputTimeoutEvent,
+)
+from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_timeout_event import HumanInTheLoopTimeoutEvent
 from swiss_ai_hub.core.i18n.locale_string import LocaleString
 
 
@@ -15,3 +19,5 @@ class HumanInTheLoopInputRequestEvent(HumanInTheLoopRequestEvent):
     )
 
     hitl_type: Literal["input"] = "input"
+
+    timeout_event_class: ClassVar[type[HumanInTheLoopTimeoutEvent]] = HumanInTheLoopInputTimeoutEvent

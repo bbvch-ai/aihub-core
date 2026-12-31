@@ -69,6 +69,7 @@ def _tracer(spans: list[Span]) -> AgentRunTracer:
         get_user_input=AsyncMock(return_value=""),
         get_user_id=AsyncMock(return_value=""),
         get_tenant_id=AsyncMock(return_value=""),
+        get_token_scope=AsyncMock(return_value=None),
         get_output=AsyncMock(return_value=""),
         get_aitl_parent_context=AsyncMock(return_value=None),
     )
@@ -105,7 +106,9 @@ def dispatcher(spans: list[Span]) -> AgentDispatcher:
         locale_handler=Mock(spec=AgentLocaleHandler),
     )
     dispatcher.step_store = Mock(
-        was_called_with_events=AsyncMock(return_value=False), report_execution_context_with_events=AsyncMock()
+        was_called_with_events=AsyncMock(return_value=False),
+        report_execution_context_with_events=AsyncMock(),
+        is_execution_context_crashed=AsyncMock(return_value=False),
     )
     dispatcher.agent_run_tracer = _tracer(spans)
     dispatcher._build_method_kwargs = AsyncMock(return_value=EventsAndKwargs(events=[], kwargs={"event": StartEvent()}))
@@ -155,3 +158,13 @@ async def test_a_published_result_marks_the_step_succeeded(dispatcher, spans) ->
 
     assert [type(call.args[0]) for call in dispatcher.publish_event.await_args_list] == [StopEvent]
     assert spans[0].status.status_code == StatusCode.OK
+
+
+@pytest.mark.asyncio
+async def test_the_result_of_a_step_whose_run_was_stopped_meanwhile_is_dropped(dispatcher, spans) -> None:
+    dispatcher.publish_event = AsyncMock()
+    dispatcher.step_store.is_execution_context_crashed = AsyncMock(return_value=True)
+
+    await _execute(dispatcher, _AnsweringAgent.answer_step)
+
+    dispatcher.publish_event.assert_not_awaited()

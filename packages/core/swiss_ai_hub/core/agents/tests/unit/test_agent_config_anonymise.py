@@ -41,21 +41,14 @@ def test_should_not_be_on_the_base_form_before_discovery() -> None:
 
 
 def test_should_offer_the_toggle_on_a_blueprint_form_without_blueprint_code() -> None:
-    published = _BlueprintConfig.as_form().for_discovery(is_schedulable=False)
+    published = _BlueprintConfig.as_form().for_discovery()
 
     assert ANONYMISE_CONFIG_KEY in _form_names(published)
     assert isinstance(published.anonymise, Checkbox)
 
 
-def test_should_offer_the_toggle_on_schedulable_and_other_blueprints_alike() -> None:
-    for is_schedulable in (True, False):
-        assert ANONYMISE_CONFIG_KEY in _form_names(
-            _BlueprintConfig.as_form().for_discovery(is_schedulable=is_schedulable)
-        )
-
-
 def test_should_accept_the_toggle_in_the_submission_schema() -> None:
-    published = _BlueprintConfig.as_form().for_discovery(is_schedulable=False)
+    published = _BlueprintConfig.as_form().for_discovery()
 
     schema = published.to_configurable_submission_model().model_json_schema()
 

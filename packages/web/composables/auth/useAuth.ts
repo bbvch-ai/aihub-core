@@ -109,5 +109,6 @@ export const useAuth = () => {
     getToken,
     getBearer,
     getHeaders,
+    renewSession,
   }
 }

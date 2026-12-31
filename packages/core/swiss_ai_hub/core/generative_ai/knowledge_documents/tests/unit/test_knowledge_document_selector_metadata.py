@@ -114,3 +114,61 @@ async def test_the_limit_counts_what_the_filter_keeps() -> None:
 
     assert [document.path for document in result.documents] == ["2025/letter-d.pdf"]
     assert result.truncated
+
+
+@pytest.mark.asyncio
+async def test_the_callers_types_bound_the_selection_before_any_criterion() -> None:
+    """A profile limited to offers never selects the letter, whatever the selection asks for."""
+    result = await KnowledgeDocumentSelector.resolve(
+        [_FINANCE], _selection(None), limit=10, restricting_types=[DocumentType.OFFER]
+    )
+
+    assert "2025/letter-d.pdf" not in [document.path for document in result.documents]
+    assert "2025/unclassified-e.pdf" in [document.path for document in result.documents]
+    assert result.metadata is None
+
+
+@pytest.mark.asyncio
+async def test_a_request_filter_on_another_type_cannot_widen_the_callers_types() -> None:
+    """The request's filter is set aside when it leaves nothing, but the caller's types still hold."""
+    result = await KnowledgeDocumentSelector.resolve(
+        [_FINANCE],
+        _selection(DocumentMetadataFilter(types=[DocumentType.LETTER])),
+        limit=10,
+        restricting_types=[DocumentType.OFFER],
+    )
+
+    assert "2025/letter-d.pdf" not in [document.path for document in result.documents]
+
+
+def test_a_profiles_types_keep_related_and_unclassified_documents() -> None:
+    listing = KnowledgeDocumentListing.from_summaries([_summary(*document) for document in _DOCUMENTS])
+
+    by_order = listing.of_types([DocumentType.ORDER])
+    by_report = listing.of_types([DocumentType.REPORT])
+
+    assert "2025/letter-d.pdf" not in [document.path for document in by_order.documents]
+    assert "2024/offer-a.pdf" in [document.path for document in by_order.documents]
+    assert [document.path for document in by_report.documents] == ["2025/unclassified-e.pdf"]
+    assert listing.of_types([]) == listing
+
+
+def test_a_profile_holding_none_of_its_types_holds_nothing_rather_than_everything() -> None:
+    letters = KnowledgeDocumentListing.from_summaries([_summary("a/letter.pdf", "letter", None)])
+
+    assert letters.of_types([DocumentType.CONTRACT]).documents == []
+
+
+@pytest.mark.parametrize(
+    ("allowed", "kind", "expected"),
+    [
+        ([DocumentType.CONTRACT], DocumentType.CONTRACT, True),
+        ([DocumentType.CONTRACT], DocumentType.SERVICE_LEVEL_AGREEMENT, True),
+        ([DocumentType.CONTRACT], DocumentType.INVOICE, False),
+        ([DocumentType.INVOICE], DocumentType.CREDIT_NOTE, True),
+    ],
+)
+def test_a_type_is_allowed_when_wanted_or_next_to_a_wanted_one(
+    allowed: list[DocumentType], kind: DocumentType, expected: bool
+) -> None:
+    assert DocumentMetadataFilter(types=allowed).allows_type(kind) is expected

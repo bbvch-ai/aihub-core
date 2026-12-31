@@ -44,6 +44,12 @@ class TraceStore(StoreBase):
     async def get_tenant_id(self, execution_context_id: str) -> str:
         return await self.get_json_value(execution_context_id, "tenant_id", "")
 
+    async def store_token_scope(self, execution_context_id: str, token_scope: list[str] | None) -> bool:
+        return await self.put_json_value(execution_context_id, "token_scope", token_scope)
+
+    async def get_token_scope(self, execution_context_id: str) -> list[str] | None:
+        return await self.get_json_value(execution_context_id, "token_scope")
+
     async def store_output(self, execution_context_id: str, output: str) -> bool:
         return await self.put_json_value(execution_context_id, "output", output)
 

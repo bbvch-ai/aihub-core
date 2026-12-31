@@ -52,6 +52,7 @@ const { agentInstance, agentInstanceIsLoading } = useAgentInstance()
 const { updateAgentInstance } = useUpdateAgentInstance()
 const { exportAgentInstance } = useExportAgentInstance()
 const { t } = useI18n()
+const { showApiError } = useApiErrorToast()
 const toast = useToast()
 
 const exportAgent = () => {
@@ -117,14 +118,7 @@ const submitConfiguration = async (formData: Record<string, unknown>) => {
   }
   catch (error) {
     console.error('Failed to save agent configuration:', error)
-    // No `detail` here on purpose: the SDK's global onResponseError (app.vue) already toasts the
-    // backend's `detail`, and formats pydantic's array-shaped errors while doing it. Passing
-    // `error.message` would only add a second toast reading `[PUT] "<url>": 400 Bad Request`.
-    toast.add({
-      severity: 'error',
-      summary: t('agent.configuration.saveError'),
-      life: 5000,
-    })
+    showApiError(t('agent.configuration.saveError'), error)
   }
 }
 </script>

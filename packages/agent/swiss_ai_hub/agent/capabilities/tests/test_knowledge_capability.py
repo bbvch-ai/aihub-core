@@ -8,12 +8,13 @@ A turn without references answers with an empty block so a waiting step never ha
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from swiss_ai_hub.core.events.agent import KnowledgeReference, KnowledgeSearchedEvent
+from swiss_ai_hub.core.events.agent import KnowledgeReference, KnowledgeSearchedEvent, NoticeKind
 from swiss_ai_hub.core.generative_ai import IngestedNode
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 
 from swiss_ai_hub.agent.agents.llm_wrapping_agent.llm_wrapping_agent import LLMWrappingAgent
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge import Knowledge
+from swiss_ai_hub.agent.capabilities.knowledge.knowledge_config import KnowledgeConfig
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_fields import KnowledgeFields
 
 MODULE = "swiss_ai_hub.agent.capabilities.knowledge.knowledge"
@@ -50,7 +51,9 @@ async def _search(
     nodes: list[IngestedNode],
     reranked: list[IngestedNode] | Exception | None = None,
     cite_sources: bool = True,
+    displayer: MagicMock | None = None,
 ) -> tuple[KnowledgeSearchedEvent, AsyncMock]:
+    displayer = displayer or MagicMock(display_notice=AsyncMock())
     rerank = AsyncMock(side_effect=reranked) if isinstance(reranked, Exception) else AsyncMock(return_value=reranked)
     with (
         patch(f"{MODULE}.UserScopedRetrievers.namespaces_of", return_value=["policies", "reports"]),
@@ -67,6 +70,8 @@ async def _search(
             request=Knowledge.search(references, "How many vacation days?", cite_sources),
             knowledge=KnowledgeFields(),
             t=LocaleHandler("en"),
+            displayer=displayer,
+            run_context=None,
             user=None,
             access=access,
         )
@@ -116,6 +121,27 @@ async def test_a_collection_the_user_may_not_read_is_named_and_not_searched():
 
 
 @pytest.mark.asyncio
+async def test_the_user_sees_the_collections_left_out_as_a_notice_beside_the_answer():
+    displayer = MagicMock(display_notice=AsyncMock())
+
+    await _search([POLICIES, REPORTS], _access({"policies"}), [], displayer=displayer)
+
+    kind, message = displayer.display_notice.await_args.args
+    assert kind == NoticeKind.SKIPPED_KNOWLEDGE
+    assert message == "Not searched, because you do not have access:"
+    assert displayer.display_notice.await_args.kwargs["items"] == ["SFTP Live / Reports"]
+
+
+@pytest.mark.asyncio
+async def test_no_notice_when_every_referenced_collection_is_readable():
+    displayer = MagicMock(display_notice=AsyncMock())
+
+    await _search([POLICIES], _access({"policies"}), [], displayer=displayer)
+
+    displayer.display_notice.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_a_deleted_collection_is_named_as_gone_not_as_inaccessible():
     archive = KnowledgeReference(database="sftplive", namespace="archive")
 
@@ -154,3 +180,57 @@ async def test_nothing_found_tells_the_model_so():
 
     assert event.grounding_nodes == []
     assert "Nothing in the searched" in event.block[0].content
+
+
+@pytest.mark.asyncio
+async def test_each_document_gives_at_most_as_many_sections_as_the_reranker_keeps():
+    with (
+        patch(f"{MODULE}.ReferencedKnowledge.retrievers", return_value=["retriever"]) as retrievers,
+        patch(f"{MODULE}.retrieve_from_all_sources", new=AsyncMock(return_value=[])),
+    ):
+        await Knowledge._find([POLICIES], "How many vacation days?", KnowledgeConfig(), LocaleHandler("en"), None)
+
+    config = KnowledgeConfig()
+    retrievers.assert_called_once_with([POLICIES], config.retrieve_k, config.reranking_model.top_n)
+
+
+@pytest.mark.asyncio
+async def test_a_figure_found_by_the_search_reaches_the_block_as_an_image():
+    """The block is a system message, which llama-index sends as text only; `Conversation.fit` moves its images onto
+    the question (`ContextFigures`). A figure the template rendered as nothing never got there."""
+    figure = _node("![Savings Account card, 1.8% per year](s3://prdemo/demo/__figures__/figure_1.png)", "glossary", 0.9)
+    figure = figure.model_copy(update={"content_type": "figure"})
+    signed = "http://seaweedfs-s3:9000/prdemo/demo/__figures__/figure_1.png?X-Amz-Signature=x"
+
+    with patch("swiss_ai_hub.core.generative_ai.retrieval.combine_nodes_in_order.create_s3_service") as s3:
+        s3.return_value.generate_sas_url.return_value = signed
+        event, _ = await _search([POLICIES], _access({"policies"}), [figure], reranked=[figure])
+
+    images = [block for block in event.block[0].blocks if block.block_type == "image"]
+    assert [str(image.url) for image in images] == [signed]
+
+
+@pytest.mark.asyncio
+async def test_references_the_tool_passes_on_as_refused_are_never_searched():
+    """The knowledge tool hands the profile's unreadable collections to this search so the answer can name them;
+    only the search's own access check keeps them from being read, so a change to it must not let them through."""
+    with (
+        patch(f"{MODULE}.UserScopedRetrievers.namespaces_of", return_value=["policies", "reports"]),
+        patch(f"{MODULE}.ReferencedKnowledge.retrievers", return_value=["retriever"]) as retrievers,
+        patch(f"{MODULE}.retrieve_from_all_sources", new=AsyncMock(return_value=[])),
+        patch(f"{MODULE}.rerank_nodes", new=AsyncMock(return_value=[])),
+        patch(f"{MODULE}.KnowledgeCollectionLabel.of_reference", side_effect=lambda reference, _locale: "label"),
+    ):
+        event = await Knowledge.search_step(
+            LLMWrappingAgent(),
+            request=Knowledge.search([POLICIES, REPORTS], "How many vacation days?", True),
+            knowledge=KnowledgeFields(),
+            t=LocaleHandler("en"),
+            displayer=MagicMock(display_notice=AsyncMock()),
+            run_context=None,
+            user=None,
+            access=_access({"policies"}),
+        )
+
+    assert [call.args[0] for call in retrievers.call_args_list] == [[POLICIES]]
+    assert event.refused == [REPORTS]

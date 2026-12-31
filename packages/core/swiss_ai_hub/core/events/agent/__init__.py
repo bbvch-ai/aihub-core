@@ -3,14 +3,18 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from swiss_ai_hub.core.events.agent.aitl.agent_delegation import AgentDelegation
+    from swiss_ai_hub.core.events.agent.aitl.agent_delegation_deadline import AgentDelegationDeadline
     from swiss_ai_hub.core.events.agent.aitl.agent_in_the_loop import AgentInTheLoop
     from swiss_ai_hub.core.events.agent.aitl.exception.agent_in_the_loop_exception_event import (
         AgentInTheLoopExceptionEvent,
     )
+    from swiss_ai_hub.core.events.agent.aitl.progress.delegated_progress_event import DelegatedProgressEvent
     from swiss_ai_hub.core.events.agent.aitl.request.agent_in_the_loop_request_event import AgentInTheLoopRequestEvent
     from swiss_ai_hub.core.events.agent.aitl.response.agent_in_the_loop_response_event import (
         AgentInTheLoopResponseEvent,
     )
+    from swiss_ai_hub.core.events.agent.aitl.timeout.agent_in_the_loop_timeout_event import AgentInTheLoopTimeoutEvent
     from swiss_ai_hub.core.events.agent.attached_file.attached_file_event import AttachedFileEvent
     from swiss_ai_hub.core.events.agent.attached_file.attached_file_status import AttachedFileStatus
     from swiss_ai_hub.core.events.agent.attached_file.attached_files_read_event import AttachedFilesReadEvent
@@ -25,6 +29,7 @@ if TYPE_CHECKING:
         BotInTheLoopResponderInfo,
         BotInTheLoopResponseEvent,
     )
+    from swiss_ai_hub.core.events.agent.bitl.timeout.bot_in_the_loop_timeout_event import BotInTheLoopTimeoutEvent
     from swiss_ai_hub.core.events.agent.common.language_event import LanguageEvent
     from swiss_ai_hub.core.events.agent.common.limit_chat_history_event import LimitChatHistoryEvent
     from swiss_ai_hub.core.events.agent.common.standalone_question_condenser_event import (
@@ -42,6 +47,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.control.stop.refusal_reason import RefusalReason
     from swiss_ai_hub.core.events.agent.control.stop.refusal_stop_event import RefusalStopEvent
     from swiss_ai_hub.core.events.agent.control.stop.stop_event import StopEvent
+    from swiss_ai_hub.core.events.agent.control.timeout.in_the_loop_timeout_event import InTheLoopTimeoutEvent
     from swiss_ai_hub.core.events.agent.control_and_display_event import ControlAndDisplayEvent
     from swiss_ai_hub.core.events.agent.conversation.complete_conversation_event import CompleteConversationEvent
     from swiss_ai_hub.core.events.agent.conversation.compose_context_event import ComposeContextEvent
@@ -61,6 +67,9 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.display.conversation_title_event import ConversationTitleEvent
     from swiss_ai_hub.core.events.agent.display.display_event import DisplayEvent
     from swiss_ai_hub.core.events.agent.display.follow_up_questions_event import FollowUpQuestionsEvent
+    from swiss_ai_hub.core.events.agent.display.notice_event import NoticeEvent
+    from swiss_ai_hub.core.events.agent.display.notice_kind import NoticeKind
+    from swiss_ai_hub.core.events.agent.display.notice_severity import NoticeSeverity
     from swiss_ai_hub.core.events.agent.display.thought_event import ThoughtEvent
     from swiss_ai_hub.core.events.agent.guard.agent_suitability_accept_event import AgentSuitabilityAcceptEvent
     from swiss_ai_hub.core.events.agent.guard.agent_suitability_reject_event import AgentSuitabilityRejectEvent
@@ -106,6 +115,16 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.hitl.response.human_in_the_loop_response_event import (
         HumanInTheLoopResponseEvent,
     )
+    from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_chat_timeout_event import (
+        HumanInTheLoopChatTimeoutEvent,
+    )
+    from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_confirmation_timeout_event import (
+        HumanInTheLoopConfirmationTimeoutEvent,
+    )
+    from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_input_timeout_event import (
+        HumanInTheLoopInputTimeoutEvent,
+    )
+    from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_timeout_event import HumanInTheLoopTimeoutEvent
     from swiss_ai_hub.core.events.agent.imap.drafted_reply_ref import DraftedReplyRef
     from swiss_ai_hub.core.events.agent.imap.mail_attachment_ref import MailAttachmentRef
     from swiss_ai_hub.core.events.agent.imap.mail_batch_classified_event import MailBatchClassifiedEvent
@@ -116,6 +135,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.imap.mail_moved_event import MailMovedEvent
     from swiss_ai_hub.core.events.agent.imap.unread_mail_listed_event import UnreadMailListedEvent
     from swiss_ai_hub.core.events.agent.imap.unread_mail_summary import UnreadMailSummary
+    from swiss_ai_hub.core.events.agent.knowledge.knowledge_document_read_event import KnowledgeDocumentReadEvent
     from swiss_ai_hub.core.events.agent.knowledge.knowledge_searched_event import KnowledgeSearchedEvent
     from swiss_ai_hub.core.events.agent.knowledge.search_knowledge_event import SearchKnowledgeEvent
     from swiss_ai_hub.core.events.agent.memory.history.add_memory_to_chat_history_event import (
@@ -144,6 +164,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.memory.store.store_organization_memory_event import StoreOrganizationMemoryEvent
     from swiss_ai_hub.core.events.agent.memory.store.store_user_memory_event import StoreUserMemoryEvent
     from swiss_ai_hub.core.events.agent.record_extraction.extract_records_event import ExtractRecordsEvent
+    from swiss_ai_hub.core.events.agent.record_extraction.handed_back_table import HandedBackTable
     from swiss_ai_hub.core.events.agent.record_extraction.records_extracted_event import RecordsExtractedEvent
     from swiss_ai_hub.core.events.agent.router.route_options import RouteOptions
     from swiss_ai_hub.core.events.agent.router.router_event import RouterEvent
@@ -181,6 +202,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.user.inline_image_settings import InlineImageSettings
     from swiss_ai_hub.core.events.agent.user.knowledge_reference import KnowledgeReference
     from swiss_ai_hub.core.events.agent.user.response_schema import ResponseSchema
+    from swiss_ai_hub.core.events.agent.user.response_schema_validator import ResponseSchemaValidator
     from swiss_ai_hub.core.events.agent.user.response_schema_violation import ResponseSchemaViolation
     from swiss_ai_hub.core.events.agent.user.stored_image import StoredImage
     from swiss_ai_hub.core.events.agent.user.user_message_event import UserMessageEvent
@@ -194,6 +216,16 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.web_search.web_searched_event import WebSearchedEvent
 
 __all__ = [
+    "DelegatedProgressEvent",
+    "AgentDelegation",
+    "AgentDelegationDeadline",
+    "AgentInTheLoopTimeoutEvent",
+    "BotInTheLoopTimeoutEvent",
+    "HumanInTheLoopChatTimeoutEvent",
+    "HumanInTheLoopConfirmationTimeoutEvent",
+    "HumanInTheLoopInputTimeoutEvent",
+    "HumanInTheLoopTimeoutEvent",
+    "InTheLoopTimeoutEvent",
     "CompleteConversationEvent",
     "ComposeContextEvent",
     "ContextComposedEvent",
@@ -275,6 +307,9 @@ __all__ = [
     "Message",
     "MetaQuestionDetectedEvent",
     "NotAMetaQuestionEvent",
+    "NoticeEvent",
+    "NoticeKind",
+    "NoticeSeverity",
     "RAGFailureReason",
     "RefusalReason",
     "RefusalStopEvent",
@@ -328,7 +363,9 @@ __all__ = [
     "ToolResultEvent",
     "KnowledgeReference",
     "ResponseSchema",
+    "ResponseSchemaValidator",
     "ResponseSchemaViolation",
+    "KnowledgeDocumentReadEvent",
     "KnowledgeSearchedEvent",
     "SearchKnowledgeEvent",
     "FetchWebPagesEvent",
@@ -339,10 +376,21 @@ __all__ = [
     "WebSearchResult",
     "WebSearchedEvent",
     "ExtractRecordsEvent",
+    "HandedBackTable",
     "RecordsExtractedEvent",
 ]
 
 _LAZY_IMPORTS: dict[str, str] = {
+    "DelegatedProgressEvent": "swiss_ai_hub.core.events.agent.aitl.progress.delegated_progress_event",
+    "AgentDelegation": "swiss_ai_hub.core.events.agent.aitl.agent_delegation",
+    "AgentDelegationDeadline": "swiss_ai_hub.core.events.agent.aitl.agent_delegation_deadline",
+    "AgentInTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.aitl.timeout.agent_in_the_loop_timeout_event",
+    "BotInTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.bitl.timeout.bot_in_the_loop_timeout_event",
+    "HumanInTheLoopChatTimeoutEvent": "swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_chat_timeout_event",
+    "HumanInTheLoopConfirmationTimeoutEvent": "swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_confirmation_timeout_event",
+    "HumanInTheLoopInputTimeoutEvent": "swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_input_timeout_event",
+    "HumanInTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_timeout_event",
+    "InTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.control.timeout.in_the_loop_timeout_event",
     "CompleteConversationEvent": "swiss_ai_hub.core.events.agent.conversation.complete_conversation_event",
     "ComposeContextEvent": "swiss_ai_hub.core.events.agent.conversation.compose_context_event",
     "ContextComposedEvent": "swiss_ai_hub.core.events.agent.conversation.context_composed_event",
@@ -389,6 +437,9 @@ _LAZY_IMPORTS: dict[str, str] = {
     "FewShotAcceptEvent": "swiss_ai_hub.core.events.agent.guard.few_shot_accept_event",
     "FewShotRejectEvent": "swiss_ai_hub.core.events.agent.guard.few_shot_reject_event",
     "FollowUpQuestionsEvent": "swiss_ai_hub.core.events.agent.display.follow_up_questions_event",
+    "NoticeEvent": "swiss_ai_hub.core.events.agent.display.notice_event",
+    "NoticeKind": "swiss_ai_hub.core.events.agent.display.notice_kind",
+    "NoticeSeverity": "swiss_ai_hub.core.events.agent.display.notice_severity",
     "GuardAcceptEvent": "swiss_ai_hub.core.events.agent.guard.guard_accept_event",
     "GuardEvent": "swiss_ai_hub.core.events.agent.semantic.guard.guard_event",
     "GuardRejectionEvent": "swiss_ai_hub.core.events.agent.guard.guard_rejection_event",
@@ -479,7 +530,9 @@ _LAZY_IMPORTS: dict[str, str] = {
     "ToolResultEvent": "swiss_ai_hub.core.events.agent.tool_loop.tool_result_event",
     "KnowledgeReference": "swiss_ai_hub.core.events.agent.user.knowledge_reference",
     "ResponseSchema": "swiss_ai_hub.core.events.agent.user.response_schema",
+    "ResponseSchemaValidator": "swiss_ai_hub.core.events.agent.user.response_schema_validator",
     "ResponseSchemaViolation": "swiss_ai_hub.core.events.agent.user.response_schema_violation",
+    "KnowledgeDocumentReadEvent": "swiss_ai_hub.core.events.agent.knowledge.knowledge_document_read_event",
     "KnowledgeSearchedEvent": "swiss_ai_hub.core.events.agent.knowledge.knowledge_searched_event",
     "SearchKnowledgeEvent": "swiss_ai_hub.core.events.agent.knowledge.search_knowledge_event",
     "FetchWebPagesEvent": "swiss_ai_hub.core.events.agent.web_fetch.fetch_web_pages_event",
@@ -490,6 +543,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "WebSearchResult": "swiss_ai_hub.core.events.agent.web_search.web_search_result",
     "WebSearchedEvent": "swiss_ai_hub.core.events.agent.web_search.web_searched_event",
     "ExtractRecordsEvent": "swiss_ai_hub.core.events.agent.record_extraction.extract_records_event",
+    "HandedBackTable": "swiss_ai_hub.core.events.agent.record_extraction.handed_back_table",
     "RecordsExtractedEvent": "swiss_ai_hub.core.events.agent.record_extraction.records_extracted_event",
 }
 

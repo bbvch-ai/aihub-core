@@ -6,12 +6,10 @@ from typing import Self, override
 from fastapi import FastAPI
 from fastmcp import FastMCP
 from fastmcp.server.providers.openapi import MCPType, RouteMap
-from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-from opentelemetry.metrics import NoOpMeterProvider
 from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Mount
-from swiss_ai_hub.core.infrastructure import AIHubSettings
+from swiss_ai_hub.core.infrastructure import AIHubSettings, FastApiInstrumentationService
 from swiss_ai_hub.core.routes import Controller
 from swiss_ai_hub.core.runners import OpenApiSchemaService, Runner
 
@@ -23,14 +21,10 @@ from swiss_ai_hub.api.routes.agent.agent_controller import AgentController
 from swiss_ai_hub.api.routes.openai.openai_error_handler import OpenaiErrorHandler
 from swiss_ai_hub.api.routes.parsing.parsing_controller import ParsingController
 from swiss_ai_hub.api.routes.process.process_controller import ProcessController
+from swiss_ai_hub.api.routes.user_knowledge.user_knowledge_controller import UserKnowledgeController
 from swiss_ai_hub.api.runners.lifetime.lifetime_manager import lifetime_manager
 
 logger = logging.getLogger(__name__)
-
-# Bounded allowlist of request headers captured as span attributes. Capturing every
-# header ([".*"]) added high-cardinality attributes (user-agent, traceparent, cookie,
-# content-length) that inflated trace/metric cardinality — see issue #1496.
-CAPTURED_REQUEST_HEADERS = ["content-type", "accept", "accept-language"]
 
 
 class ApiRunner(Runner):
@@ -120,7 +114,7 @@ class ApiRunner(Runner):
         self._api_app.state = app.state
         mcp_app.state = app.state
 
-        self._configure_opentelemetry()
+        FastApiInstrumentationService.instrument(self._api_app)
 
         return app
 
@@ -144,10 +138,12 @@ class ApiRunner(Runner):
         app.openapi = custom_openapi  # type: ignore[method-assign]
 
         # Added first so it runs innermost: CORS still wraps its 413, which a browser could not read otherwise.
+        limits = ApiRequestLimitSettings()
         app.add_middleware(
             BodySizeLimitMiddleware,
-            max_bytes=ApiRequestLimitSettings().MAX_BODY_BYTES,
+            max_bytes=limits.MAX_BODY_BYTES,
             exempt_path_suffixes=(ParsingController.STREAMED_UPLOAD_PATH,),
+            form_upload_limits={UserKnowledgeController.UPLOAD_PATH: limits.my_files_max_upload_bytes},
         )
 
         origins = self.origins or ["http://localhost:8080"]
@@ -199,30 +195,3 @@ class ApiRunner(Runner):
                 self._api_app.state.process_controller = controller
 
         return self
-
-    def _configure_opentelemetry(self) -> None:
-        """
-        Configure FastAPI-specific OpenTelemetry instrumentation.
-        """
-        from swiss_ai_hub.core.infrastructure import OpenTelemetrySettings
-
-        otel_settings = OpenTelemetrySettings()
-
-        if not otel_settings.ENABLED:
-            logger.info("OpenTelemetry instrumentation disabled: OTEL_ENABLED=False")
-            return
-
-        # Metrics are a separate opt-in from tracing (OTEL_METRICS_ENABLED, default off): the
-        # FastAPI/ASGI auto-instrumentation's request-count/duration histograms were the
-        # unbounded, high-cardinality metric source behind issue #1496. configure_metrics()
-        # returns None (NoOpMeterProvider fallback) unless explicitly enabled.
-        meter_provider = otel_settings.configure_metrics() or NoOpMeterProvider()
-
-        FastAPIInstrumentor.instrument_app(
-            self._api_app,
-            exclude_spans=["receive", "send"],
-            http_capture_headers_server_request=CAPTURED_REQUEST_HEADERS,
-            meter_provider=meter_provider,
-        )
-        logger.info("FastAPI application instrumented with OpenTelemetry")
-        logger.info("Note: Core OpenTelemetry, MongoDB, and HTTP client configuration handled in lifetime_manager")

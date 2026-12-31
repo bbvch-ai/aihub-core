@@ -815,7 +815,10 @@
       "serviceAccountsEnabled": true,
       "clientAuthenticatorType": "client-secret",
       "secret": "$(env:KEYCLOAK_API_SERVICE_CLIENT_SECRET)",
-      "protocol": "openid-connect"
+      "protocol": "openid-connect",
+      "defaultClientScopes": [
+        "kc-admin-api"
+      ]
     },
     {
       "clientId": "$(env:KEYCLOAK_KNOWLEDGE_WRITER_CLIENT_ID)",

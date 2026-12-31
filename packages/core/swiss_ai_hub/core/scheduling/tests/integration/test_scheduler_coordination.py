@@ -23,6 +23,7 @@ import pytest_asyncio
 from redis.asyncio import Redis
 
 from swiss_ai_hub.core.infrastructure.redis.redis_settings import RedisSettings
+from swiss_ai_hub.core.persistence.scheduling.schedule_kind import ScheduleKind
 from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
 from swiss_ai_hub.core.scheduling.cron_scheduler import CronScheduler, _SchedulableSnapshot
 from swiss_ai_hub.core.scheduling.scheduler_settings import SchedulerSettings
@@ -32,8 +33,16 @@ _NOW = datetime(2026, 8, 11, 12, 0, 30, tzinfo=UTC)
 _EVERY_MINUTE = CronSchedule(minute="*", hour="*", day_of_month="*", month="*", day_of_week="*", timezone="UTC")
 
 
-def _profile() -> tuple[CronSchedule, SimpleNamespace]:
-    return _EVERY_MINUTE, SimpleNamespace(agent_class="CronDemoAgent", agent_id="demo", config_data={})
+def _schedule() -> tuple[CronSchedule, SimpleNamespace]:
+    return _EVERY_MINUTE, SimpleNamespace(
+        id="schedule-1",
+        kind=ScheduleKind.SYSTEM,
+        name="Every minute",
+        agent_class="CronDemoAgent",
+        agent_id="demo",
+        effective_since=datetime(2026, 1, 1, tzinfo=UTC),
+        thread_id="thread-1",
+    )
 
 
 @pytest_asyncio.fixture
@@ -79,7 +88,7 @@ def _scheduler(redis: Redis, key_prefix: str, distributor: MagicMock) -> CronSch
 
     # Only Redis is real here — the point is the coordination, not the persistence reads.
     async def load_snapshot(now: datetime, watermark: datetime) -> _SchedulableSnapshot:
-        return _SchedulableSnapshot(online=[_profile()], window_start=scheduler._clamp_window_start(watermark, now))
+        return _SchedulableSnapshot(online=[_schedule()], window_start=scheduler._clamp_window_start(watermark, now))
 
     scheduler._load_schedulable_snapshot = load_snapshot
     return scheduler
@@ -95,7 +104,8 @@ def _distributor() -> MagicMock:
 def frozen_thread():
     with (
         patch(f"{_MODULE}.datetime", **{"now.return_value": _NOW}),
-        patch(f"{_MODULE}.ThreadEntity.get_or_create_scheduled_thread", return_value=SimpleNamespace(id="thread-1")),
+        patch(f"{_MODULE}.ThreadEntity.get_or_create_thread_with_id", return_value=SimpleNamespace(id="thread-1")),
+        patch(f"{_MODULE}.ScheduleEntity.record_run", new=AsyncMock()),
     ):
         yield
 

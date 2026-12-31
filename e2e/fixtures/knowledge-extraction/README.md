@@ -8,7 +8,7 @@ expects.
 | Part                                      | What it exercises                                                                        |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------- |
 | ACME, Globex, Initech invoices            | One table across many files, the path filter, follow-ups, the same path in two databases |
-| `invoices/{2023,2024,2025}/hooli/…` (150) | A selection too large for one answer: sample, facets, parts, narrowing, the ceiling      |
+| `invoices/{2023,2024,2025}/hooli/…` (150) | A selection larger than one answer shows: read at once, the preview and the whole file |
 | `invoices/2025/q2/vandelay-2025-001.md`   | A document longer than the full-read limit (600,000 characters): partial read            |
 | `invoices/2025/q3/initrode-2025-0*.pdf`   | Hardware lines that never say "hardware", and borderline items                           |
 | `legal/contracts/`                        | Supplier contracts: notice period, liability cap, governing law; one long contract       |

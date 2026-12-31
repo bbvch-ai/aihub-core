@@ -16,6 +16,7 @@ from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn 
 from swiss_ai_hub.core.persistence.agents.event_spec import EventSpec
 from swiss_ai_hub.core.persistence.discovery.discovery_round_entity import DiscoveryRoundEntity
 from swiss_ai_hub.core.persistence.form.stored_config_specs import StoredConfigSpecs
+from swiss_ai_hub.core.persistence.scheduling.schedule_kind import ScheduleKind
 
 if TYPE_CHECKING:
     from swiss_ai_hub.core.form.base.formkit_element import FormkitElement
@@ -149,6 +150,19 @@ class AgentClassEntity(Document):
 
     @classmethod
     @trace_fn
+    async def remove_form_elements_of_type(cls, formkit_type: str) -> int:
+        """Removes every stored form element of a type the platform no longer has, returning how many classes changed.
+
+        `form_elements` validates against the element types that exist, so one stored element of a removed type makes
+        every read of that class's form raise until its agent is discovered again.
+        """
+        result = await cls.get_pymongo_collection().update_many(
+            {"form.formkit": formkit_type}, {"$pull": {"form": {"formkit": formkit_type}}}
+        )
+        return result.modified_count
+
+    @classmethod
+    @trace_fn
     async def get_all(cls) -> list[Self]:
         """Get all registered agent classes."""
         return await cls.find().to_list()
@@ -182,6 +196,22 @@ class AgentClassEntity(Document):
         why there is no online-only or offline-only query to reach for here.
         """
         return await cls.find({"is_schedulable": True}).to_list()
+
+    @classmethod
+    @trace_fn
+    async def get_all_runnable_by_schedules(cls) -> list[Self]:
+        """Every class some kind of schedule can start, online or not: schedulable ones for system schedules, chat
+        agents for personal ones (#2656). One query for the same reason as `get_all_schedulable`."""
+        return await cls.find({"$or": [{"is_schedulable": True}, {"is_conversational": True}]}).to_list()
+
+    def runs_schedules_of(self, kind: ScheduleKind) -> bool:
+        """Whether a schedule of this kind can start the class: a system one needs it to handle the scheduled start
+        event, a personal one to take a chat message."""
+        match kind:
+            case ScheduleKind.SYSTEM:
+                return self.is_schedulable
+            case ScheduleKind.PERSONAL:
+                return self.is_conversational
 
     @classmethod
     @trace_fn

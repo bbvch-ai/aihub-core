@@ -2,7 +2,6 @@
 JetStream server reap a short-lived consumer even if its client is killed (SIGKILL/OOM), and the
 fetch-error handling of `poll`, which must keep idle timeouts out of the error log."""
 
-import asyncio
 import logging
 from unittest.mock import AsyncMock, MagicMock
 
@@ -80,7 +79,7 @@ class TestPollFetchErrors:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "timeout",
-        [asyncio.TimeoutError(), NatsTimeoutError(), FetchTimeoutError()],
+        [TimeoutError(), NatsTimeoutError(), FetchTimeoutError()],
         ids=["bare_asyncio_timeout", "nats_timeout", "fetch_timeout"],
     )
     async def test_idle_fetch_timeout_is_not_logged(

@@ -1,52 +1,33 @@
 <template>
   <NuxtLayout>
     <NuxtPage />
-    <Toast />
+    <Toast>
+      <template #message="{ message }">
+        <AppToastMessage :message="message" />
+      </template>
+    </Toast>
     <ConfirmDialog />
   </NuxtLayout>
 </template>
 
 <script setup lang="ts">
 import 'primeicons/primeicons.css'
-import { createHtmlResponseGuard } from '@core/utils/apiResponseGuard'
 
 import { client } from './sdk/client/client.gen'
 
-const { getToken } = useAuth()
-const { t, locale } = useI18n()
+const { t, te } = useI18n()
 const toast = useToast()
-const nuxtApp = useNuxtApp()
 
-// The sysadmin-web SDK talks to sysadmin-api at /api/v1 (same origin —
-// sysadmin.${DOMAIN}/api/v1 — proxied to localhost:8001 in dev).
 client.setConfig({
-  baseURL: '/api/v1',
-  auth: async () => {
-    return await getToken()
-  },
-  onRequest: ({ options }) => {
-    options.headers.set('lang', locale.value)
-  },
-  // The layer plugin installs this on the @swiss-ai-hub/web client only. This
-  // is a separate client instance generated from the sysadmin-api spec, and
-  // sysadmin.${DOMAIN}/api/v1 falls through to the same SPA shell when
-  // sysadmin-api is down.
-  onResponse: createHtmlResponseGuard(nuxtApp),
   onResponseError: async ({ response }) => {
     console.error('Sysadmin API error', response.status, response._data?.detail)
 
-    // The sysadmin.global middleware is authoritative for role gating, so a
-    // 403 here only fires in narrow defence-in-depth cases (role revoked
-    // mid-session). Surface it as a toast and let the user navigate; no
-    // implicit cross-origin redirect.
-    const rawDetail = response._data?.detail
-    const message = typeof rawDetail === 'object' && rawDetail?.message
-      ? rawDetail.message
-      : rawDetail
+    // Route middleware handles role gating; response errors only show a toast.
+    const statusKey = `http_error.code.${response.status}`
     toast.add({
       severity: 'error',
-      summary: t(`http_error.code.${response.status}`),
-      detail: message,
+      summary: te(statusKey) ? t(statusKey) : t('http_error.unknown'),
+      detail: apiErrorToastDetail(response._data?.detail, response.status, { t, te }),
       life: 10_000,
     })
   },

@@ -17,6 +17,7 @@
       :aria-label="t('support.report_bug')"
       icon="pi pi-exclamation-circle"
       variant="text"
+      :class="NEUTRAL_TEXT_BUTTON_CLASSES"
       size="large"
       @click="open"
     />

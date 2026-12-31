@@ -91,32 +91,33 @@ class TestClaimOccurrence:
     async def test_claims_an_unclaimed_occurrence(self, mock_redis: MagicMock) -> None:
         mock_redis.set = AsyncMock(return_value=True)
 
-        assert await _make_store(mock_redis).claim_occurrence("Demo", "one", _OCCURRENCE)
+        assert await _make_store(mock_redis).claim_occurrence("schedule-1", _OCCURRENCE)
 
     @pytest.mark.asyncio
     async def test_refuses_an_already_claimed_occurrence(self, mock_redis: MagicMock) -> None:
         """This is what makes a failover mid-tick safe: the takeover replica loses the SET NX race."""
         mock_redis.set = AsyncMock(return_value=None)
 
-        assert not await _make_store(mock_redis).claim_occurrence("Demo", "one", _OCCURRENCE)
+        assert not await _make_store(mock_redis).claim_occurrence("schedule-1", _OCCURRENCE)
 
     @pytest.mark.asyncio
     async def test_claim_is_atomic_and_expiring(self, mock_redis: MagicMock) -> None:
-        await _make_store(mock_redis).claim_occurrence("Demo", "one", _OCCURRENCE)
+        await _make_store(mock_redis).claim_occurrence("schedule-1", _OCCURRENCE)
 
         _, kwargs = mock_redis.set.call_args
         assert kwargs["nx"] is True
         assert kwargs["ex"] == 3600
 
     @pytest.mark.asyncio
-    async def test_claim_key_separates_instances_and_occurrences(self, mock_redis: MagicMock) -> None:
+    async def test_claim_key_separates_schedules_and_occurrences(self, mock_redis: MagicMock) -> None:
+        """Keyed per schedule, so two schedules of one profile due in the same minute both fire."""
         store = _make_store(mock_redis)
         keys: list[str] = []
         mock_redis.set = AsyncMock(side_effect=lambda key, *_, **__: keys.append(key) or True)
 
-        await store.claim_occurrence("Demo", "one", _OCCURRENCE)
-        await store.claim_occurrence("Demo", "two", _OCCURRENCE)
-        await store.claim_occurrence("Demo", "one", datetime(2026, 8, 11, 13, tzinfo=UTC))
+        await store.claim_occurrence("schedule-1", _OCCURRENCE)
+        await store.claim_occurrence("schedule-2", _OCCURRENCE)
+        await store.claim_occurrence("schedule-1", datetime(2026, 8, 11, 13, tzinfo=UTC))
 
         assert len(set(keys)) == 3
 
@@ -160,7 +161,7 @@ class TestKeyPrefix:
         await store.set_watermark(_OCCURRENCE)
         assert mock_redis.set.call_args[0][0] == "itest:abc:watermark"
 
-        await store.claim_occurrence("CronDemoAgent", "demo", _OCCURRENCE)
+        await store.claim_occurrence("schedule-1", _OCCURRENCE)
         assert mock_redis.set.call_args[0][0].startswith("itest:abc:fired:")
 
         await store.claim_retention_window(3600)

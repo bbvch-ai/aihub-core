@@ -15,24 +15,30 @@
         :for="overrideCheckboxId"
         class="cursor-pointer"
       >
-        {{ overrideLabelText }}
+        {{ props.context.overrideLabel }}
       </label>
     </div>
-    <InputNumber
-      :model-value="hasOverride && !overriding ? null : (props.context.value ?? null)"
-      :input-id="props.context.id"
-      :min="min"
-      :max="effectiveMax"
-      :step="step"
-      :min-fraction-digits="minFractionDigits"
-      :max-fraction-digits="maxFractionDigits"
-      :use-grouping="useGrouping"
-      :locale="numberLocale"
-      :placeholder="placeholder"
-      :disabled="props.context.disabled || (hasOverride && !overriding)"
-      class="w-full"
-      @update:model-value="value => props.context.node.input(value ?? null)"
-    />
+    <!-- Capture phase, so the ceiling clamps a digit before PrimeVue's own keypress and paste handlers insert it. -->
+    <div
+      @keypress.capture="onKeypress"
+      @paste.capture="onPaste"
+    >
+      <InputNumber
+        :model-value="hasOverride && !overriding ? null : (props.context.value ?? null)"
+        :input-id="props.context.id"
+        :min="min"
+        :max="effectiveMax"
+        :step="step"
+        :min-fraction-digits="minFractionDigits"
+        :max-fraction-digits="maxFractionDigits"
+        :use-grouping="useGrouping"
+        :locale="numberLocale"
+        :placeholder="placeholder"
+        :disabled="props.context.disabled || (hasOverride && !overriding)"
+        class="w-full"
+        @update:model-value="value => props.context.node.input(value ?? null)"
+      />
+    </div>
     <!-- FormKit's own help class: each form styles .formkit-help differently, and the hint must match the help text
          below it wherever it renders. -->
     <!-- eslint-disable tailwindcss/no-custom-classname -->
@@ -118,6 +124,15 @@ const effectiveMax = computed(() => {
   return staticMax === undefined ? filledMaximum.value : Math.min(staticMax, filledMaximum.value)
 })
 
+const { onKeypress, onPaste } = useNumberInputCeiling({
+  maximum: () => effectiveMax.value,
+  locale: () => numberLocale.value,
+  minFractionDigits: () => minFractionDigits.value,
+  maxFractionDigits: () => maxFractionDigits.value,
+  useGrouping: () => useGrouping.value,
+  setValue: value => props.context.node.input(value),
+})
+
 // With an override label the unset state is this component's own: the checkbox decides whether the field holds a
 // value, and while it is off the disabled input shows what applies instead (the model's default, the platform's
 // fallback, or the provider's choice), so the admin sees it before deciding to override.
@@ -129,7 +144,6 @@ const appliedDefault = computed(() => modelDefault.value ?? filledBudget.value ?
 const appliedDefaultText = computed(() => appliedDefault.value === null
   ? t('lib.modelBound.providerDefault')
   : formatDefault(appliedDefault.value))
-const overrideLabelText = computed(() => `${props.context.overrideLabel} (${appliedDefaultText.value})`)
 
 // Kept apart from the value: ticking the box for a field whose default is unknown leaves it empty until the admin
 // types one, and it must stay ticked meanwhile.

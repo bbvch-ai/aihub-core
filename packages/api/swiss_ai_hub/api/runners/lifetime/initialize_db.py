@@ -6,15 +6,18 @@ including tenants, roles, permissions, and other essential entities needed for t
 """
 
 import logging
+import os
 from datetime import UTC, datetime, timedelta
 
 from keycloak import KeycloakGetError
 from mongoengine import DoesNotExist
 from redis.asyncio import Redis
+from swiss_ai_hub.core.auth import AccessLevel
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
 from swiss_ai_hub.core.auth.realm_roles import SYS_ADMIN_ROLE
 from swiss_ai_hub.core.auth.superuser_settings import SuperuserSettings
 from swiss_ai_hub.core.infrastructure import AIHubSettings, StartupTenantSettings, UserSignupSettings, no_trace
+from swiss_ai_hub.core.persistence import DefaultTenantAgentGrant
 from swiss_ai_hub.core.persistence.access.entities.bearer_token import BearerToken
 from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
@@ -23,6 +26,7 @@ from swiss_ai_hub.core.persistence.rag.datalake.entities import BucketEntity, In
 
 from swiss_ai_hub.api.i18n.api_locale_handler import ApiLocaleHandler
 from swiss_ai_hub.api.routes.access.default_tenant_access_rules_service import DefaultTenantAccessRulesService
+from swiss_ai_hub.api.runners.lifetime.agent_admin_schedule_rule_migration import AgentAdminScheduleRuleMigration
 from swiss_ai_hub.api.runners.lifetime.default_role_definition import DefaultRoleDefinition
 from swiss_ai_hub.api.runners.lifetime.empty_namespace_scope_migration import EmptyNamespaceScopeMigration
 from swiss_ai_hub.api.runners.lifetime.knowledge_root_rule_migration import KnowledgeRootRuleMigration
@@ -36,6 +40,8 @@ from swiss_ai_hub.api.runners.lifetime.pre_pair_knowledge_collection_migration i
     PrePairKnowledgeCollectionMigration,
 )
 from swiss_ai_hub.api.runners.lifetime.process_root_rule_migration import ProcessRootRuleMigration
+from swiss_ai_hub.api.runners.lifetime.profile_cron_schedule_migration import ProfileCronScheduleMigration
+from swiss_ai_hub.api.runners.lifetime.retired_cron_element_migration import RetiredCronElementMigration
 from swiss_ai_hub.api.runners.lifetime.stale_role_name_migration import StaleRoleNameMigration
 
 logger = logging.getLogger(__name__)
@@ -69,63 +75,37 @@ _DEFAULT_ROLE_DEFINITIONS: list[DefaultRoleDefinition] = [
         access_rules=["aihub.admin.>"],
     ),
     DefaultRoleDefinition(
-        name="AIHubModelUser",
-        description=(
-            "Grants chat with the tenant's models and the services around it, but no assistants, knowledge databases "
-            "or processes"
-        ),
-        access_rules=[
-            "aihub.user.service.openai",
-            "aihub.user.service.i18n",
-            "aihub.user.service.token",
-            "aihub.user.service.file",
-            "aihub.user.service.myaccount",
-            "aihub.user.service.notification",
-            "aihub.user.service.suite",
-            "aihub.user.service.translation",
-            "aihub.user.service.event",
-            "aihub.user.service.agent",
-            "aihub.user.model.text-generation.>",
-            "aihub.user.model.embedding.>",
-            "aihub.user.model.image-generation.>",
-            "aihub.user.model.reranker.>",
-        ],
-    ),
-    DefaultRoleDefinition(
         name="AIHubTenantUser",
         description=(
-            "Grants use of the standard assistant types (Instructed, Teachable and Document Intelligence assistants), "
-            "knowledge databases, processes and models; unlike AIHubUser, no other assistant types such as Universal, "
-            "Retrieval, MCP, expert or mail agents"
+            "Grants chat with the tenant's standard models and its default assistant, the conversation panels, the "
+            "user's own files and memories, but no knowledge databases, processes or other assistants until an admin "
+            "grants them"
         ),
+        # The thread, knowledge, user-knowledge and user-memory services open the panels behind the icons under an
+        # assistant's reply in Open WebUI (tracing, sources, my files, memories). Models are named literally as their
+        # access-rule tokens: a model a deployment does not serve matches nothing and grants nothing. The tenant's
+        # default assistant is added per tenant, as aihub.user.agent.UniversalAgent.<id>, when the tenant is created.
         access_rules=[
             "aihub.user.service.openai",
-            "aihub.user.service.parsing",
-            "aihub.user.service.i18n",
-            "aihub.user.service.token",
             "aihub.user.service.file",
-            "aihub.user.service.knowledge",
             "aihub.user.service.myaccount",
             "aihub.user.service.notification",
             "aihub.user.service.suite",
-            "aihub.user.service.translation",
             "aihub.user.service.event",
             "aihub.user.service.agent",
             "aihub.user.service.thread",
-            "aihub.user.service.dataset",
-            "aihub.user.service.model",
+            "aihub.user.service.knowledge",
             "aihub.user.service.userknowledge",
-            "aihub.user.service.organizationmemory",
             "aihub.user.service.usermemory",
-            "aihub.user.service.process",
-            "aihub.user.agent.LLMWrappingAgent.>",
-            "aihub.user.agent.FewShotAgent.>",
-            "aihub.user.agent.RAGAgent.>",
-            "aihub.user.model.>",
-            "aihub.user.knowledge.>",
-            "aihub.user.process.>",
             "aihub.user.memory.user",
-            "aihub.user.memory.organization",
+            "aihub.user.model.embedding.bge-m3",
+            "aihub.user.model.image-generation.flux",
+            "aihub.user.model.reranker.bge",
+            "aihub.user.model.text-generation.Kimi-K2_6",
+            "aihub.user.model.text-generation.Ministral-3-14B-Instruct-2512",
+            "aihub.user.model.text-generation.Qwen3_5-122B-A10B-FP8",
+            "aihub.user.model.text-generation.gemma-4-31B-it",
+            "aihub.user.model.transcription.whisper-large-v3",
         ],
     ),
     DefaultRoleDefinition(
@@ -135,8 +115,8 @@ _DEFAULT_ROLE_DEFINITIONS: list[DefaultRoleDefinition] = [
     ),
     DefaultRoleDefinition(
         name="AIHubAgentAdmin",
-        description="Grants admin access to all agents but to nothing else",
-        access_rules=["aihub.admin.agent.>"],
+        description="Grants admin access to all agents and their schedules, but to nothing else",
+        access_rules=["aihub.admin.agent.>", "aihub.admin.service.schedule"],
     ),
     DefaultRoleDefinition(
         name="AIHubKnowledgeUser",
@@ -191,6 +171,13 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
     # return above covers every later start — so an unreachable gateway costs a container restart, not an
     # outage, and naming the rules explicitly opts out of the lookup altogether.
     access_rules = settings.access_rules_list or await DefaultTenantAccessRulesService.derive()
+    default_agent_id = None
+    default_agent_level = DefaultTenantAgentGrant.ceiling_level(access_rules)
+    if default_agent_level != AccessLevel.ACCESS_DENIED:
+        default_agent_id = DefaultTenantAgentGrant.new_agent_id()
+        access_rules = DefaultTenantAgentGrant.ceiling_with_instance(
+            access_rules, default_agent_level, default_agent_id
+        )
 
     tenant = TenantMetadataEntity.ensure_startup_tenant_metadata_exists(
         tenant_id=settings.ID,
@@ -198,6 +185,7 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
         description=settings.DESCRIPTION,
         access_rules=access_rules,
         later_member_roles=UserSignupSettings().later_member_roles_for_new_tenant(AIHubSettings().CREATE_DEFAULT_ROLES),
+        default_agent_id=default_agent_id,
     )
     logger.info(f"Successfully created startup tenant '{tenant.name}' (id={tenant.id})")
 
@@ -213,6 +201,9 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
         )
 
     await initialize_default_roles_for_tenant(str(tenant.id))
+    # From the stored row: a replica that stored the startup tenant first chose the id the ceiling names.
+    if tenant.default_agent_id:
+        DefaultTenantAgentGrant.ensure_role_rule(str(tenant.id), tenant.default_agent_id)
     return tenant
 
 
@@ -488,6 +479,55 @@ def add_knowledge_root_rule() -> None:
     migrated = KnowledgeRootRuleMigration.run()
     if migrated:
         logger.info(f"Added the knowledge root rule next to the knowledge wildcard in: {', '.join(migrated)}")
+
+
+# Transitional: the Schedules page (#2655) is guarded on `aihub.admin.service.schedule`, which `AIHubAgentAdmin` roles
+# seeded before it lack. Delete it and `AgentAdminScheduleRuleMigration` one release after it ships.
+def add_agent_admin_schedule_rule() -> None:
+    """Adds the schedule rule to every agent admin role still exactly as seeded before #2655."""
+    migrated = AgentAdminScheduleRuleMigration.run()
+    if migrated:
+        logger.info(f"Added the schedule rule to the agent admin role in: {', '.join(migrated)}")
+
+
+# Transitional: the `cronInput` form element is gone (#2655), and a class form stored before still lists it, which makes
+# every read of that form raise. Runs right after the Mongo connection, before the first read of stored forms. Delete it
+# and `RetiredCronElementMigration` once deployments have upgraded past it.
+async def remove_retired_cron_form_elements() -> None:
+    """Strips the retired `cronInput` element from every stored agent class form."""
+    changed = await RetiredCronElementMigration.run()
+    if changed:
+        logger.info(f"Removed the retired cron form element from {changed} agent class form(s)")
+
+
+_RENAMED_SCHEDULER_SETTINGS = {
+    "SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH": "SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH",
+}
+
+
+# Transitional: the per-profile run ceiling became a per-schedule one (#2655) and kept no alias. Settings ignore unknown
+# variables, so a deployment still setting the old name would lose its ceiling without a word. Delete it once
+# deployments have upgraded past it.
+def warn_about_renamed_scheduler_settings() -> None:
+    """Logs a warning for every renamed scheduler variable still set under its old name."""
+    for old_name, new_name in _RENAMED_SCHEDULER_SETTINGS.items():
+        if old_name in os.environ:
+            logger.warning(
+                f"{old_name} is set but no longer read: it was renamed to {new_name}, which is what now limits each "
+                f"schedule. Rename it in this deployment's configuration, or the ceiling it set does not apply."
+            )
+
+
+# Transitional: a profile's schedule moved from its `cron` field into a schedule record of its own (#2655). Runs before
+# the scheduler starts. Delete it and `ProfileCronScheduleMigration` once deployments have upgraded past it.
+async def move_profile_crons_to_schedules() -> None:
+    """Moves each profile's `cron` into a system schedule in the profile's tenant, then drops the key.
+
+    The startup tenant takes the schedules of profiles whose tenant cannot be told.
+    """
+    migrated = await ProfileCronScheduleMigration(StartupTenantSettings().ID).run()
+    if migrated:
+        logger.info(f"Moved the profile schedule into a system schedule for: {', '.join(migrated)}")
 
 
 # Transitional: deleting a role now removes its name from every user, but names left by deletions before that would

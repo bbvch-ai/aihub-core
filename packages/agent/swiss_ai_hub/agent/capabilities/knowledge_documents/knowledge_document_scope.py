@@ -1,8 +1,9 @@
 import asyncio
+from typing import Annotated
 
 from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.events.agent import KnowledgeReference
-from swiss_ai_hub.core.generative_ai import KnowledgeCollectionLabel, KnowledgeCollectionResolver
+from swiss_ai_hub.core.generative_ai import DocumentType, KnowledgeCollectionLabel, KnowledgeCollectionResolver
 
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_scope import KnowledgeToolScope
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_collection import (
@@ -13,6 +14,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_
     KnowledgeDocumentRunScope,
 )
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
+from swiss_ai_hub.agent.rag.inaccessible_knowledge import InaccessibleKnowledge
 
 
 class KnowledgeDocumentScope:
@@ -38,17 +40,32 @@ class KnowledgeDocumentScope:
         return KnowledgeDocumentRunScope(
             collections=[KnowledgeDocumentScope._collection(reference, locale) for reference in chosen],
             restricting_glob=settings.path_glob or None,
+            restricting_types=KnowledgeDocumentScope.types_of(settings.document_types),
+            strict_types=settings.strict_types,
             ignored=ignored,
+            refused=[
+                KnowledgeCollectionLabel.of_reference(reference, locale)
+                for reference in KnowledgeToolScope.refused(config.knowledge_tool, access)
+            ],
         )
+
+    @staticmethod
+    def types_of(names: Annotated[object, "The profile's stored `document_types`"]) -> list[DocumentType]:
+        """The profile's types the catalog holds; `OTHER` stands for none of them, so it restricts nothing."""
+        if not isinstance(names, list):
+            return []
+        return [DocumentType(name) for name in names if name in DocumentType and name != DocumentType.OTHER]
 
     @staticmethod
     async def for_tool(context: ToolContext) -> KnowledgeDocumentRunScope:
         config = context.agent_config
         if not isinstance(config, KnowledgeDocumentFields):
             raise TypeError(f"{type(config).__name__} lacks KnowledgeDocumentFields, which the document tools need")
-        return await asyncio.to_thread(
+        scope = await asyncio.to_thread(
             KnowledgeDocumentScope.of, config, context.knowledge_references, context.access, context.t.locale
         )
+        await InaccessibleKnowledge.note_labels(scope.refused, context.displayer, context.t, context.run_context)
+        return scope
 
     @staticmethod
     def _collection(reference: KnowledgeReference, locale: str) -> KnowledgeDocumentCollection:

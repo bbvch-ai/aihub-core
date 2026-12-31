@@ -150,3 +150,36 @@ async def test_cancel_is_still_sent_back_to_the_agent(pipe: Any) -> None:
 
     name, payload, display_id, *_ = context.stream_service.send_hitl_response.await_args.args
     assert (name, payload["response"], display_id) == ("ToolApprovalResponseEvent", False, "d1")
+
+
+async def _answer_to_approval(pipe: Any, caller: AsyncMock) -> tuple[Any, Any]:
+    context = _context(pipe, None)
+    context.caller = caller
+    await pipe.EventProcessorFactory.create_chain().process(_approval(_run_command_question("ls")), context)
+    return context.stream_service.send_hitl_response.await_args.args[1]["response"], context
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "caller",
+    [
+        AsyncMock(return_value={"error": "Client session disconnected."}),
+        AsyncMock(return_value=None),
+        AsyncMock(return_value=""),
+        AsyncMock(side_effect=RuntimeError("socket gone")),
+    ],
+    ids=["error", "none", "empty", "raises"],
+)
+async def test_a_failed_dialog_declines_and_says_so_in_the_answer(pipe: Any, caller: AsyncMock) -> None:
+    response, context = await _answer_to_approval(pipe, caller)
+
+    assert response is False
+    assert pipe.HumanInTheLoopHandler.UNANSWERED_CONFIRMATION_NOTICE in context.state_manager.serialize_to_html()
+
+
+@pytest.mark.asyncio
+async def test_an_approved_dialog_is_sent_without_a_notice(pipe: Any) -> None:
+    response, context = await _answer_to_approval(pipe, AsyncMock(return_value=True))
+
+    assert response is True
+    assert pipe.HumanInTheLoopHandler.UNANSWERED_CONFIRMATION_NOTICE not in context.state_manager.serialize_to_html()

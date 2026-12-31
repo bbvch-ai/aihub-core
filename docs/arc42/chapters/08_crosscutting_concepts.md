@@ -34,8 +34,9 @@ refused signature ends the chain with a 401: the next bearer handler would accep
 belongs to the superuser. For tests and interactive playground servers, `TestAuthHandler` (in
 `swiss_ai_hub.core.testing.auth_utils` — not in `core.auth`) skips token validation and returns a fixed test identity;
 it is not reachable from the production auth public interface. The static superuser bearer token (`SUPERUSER_TOKEN`) is
-materialized into the `bearer_tokens` collection at API startup, bound to the seeded Keycloak superuser, and validated
-by `TokenAuthHandler` like any other bearer token — there is no dedicated superuser auth handler.
+materialized into the `bearer_tokens` collection at API startup, bound to the seeded Keycloak superuser and marked
+static (`BearerToken.is_static`). `TokenAuthHandler` validates it like any other bearer token — there is no dedicated
+superuser auth handler — and the static mark is what lets it carry the sysadmin bypass described below.
 
 The production handler, `TokenAndOauth2Handler`, composes these strategies dynamically based on environment settings. It
 tries OAuth2 handlers first (for browser-based SSO), then bearer token handlers (for API tokens and OpenWebUI pipeline
@@ -43,9 +44,11 @@ calls). The first handler that succeeds determines the user's identity.
 
 After token validation, user data (name, email) is read from JWT claims for OAuth2 flows or fetched via
 `KeycloakAdminService` for bearer tokens. No local user record is created — Keycloak is the sole store for user profile
-data. The `AIHubSysAdmin` realm role carried on the JWT (or resolved via `KeycloakAdminService` for bearer tokens)
-populates `UserIdentity.is_sys_admin`, which short-circuits `AccessChecker.access_level()` to `ACCESS_ADMIN` for
-platform administrators.
+data. The `AIHubSysAdmin` realm role populates `UserIdentity.is_sys_admin`, which short-circuits
+`AccessChecker.access_level()` to `ACCESS_ADMIN` for platform administrators. A login carries the role on its JWT. Of
+the bearer tokens, only the static superuser token resolves it via `KeycloakAdminService`. A token a user issues never
+sets the flag, so a sysadmin's script token is held to its owner's tenant roles (ADR
+`2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass`).
 
 ## Authorization
 
@@ -80,8 +83,9 @@ Translation files are YAML-based, organized by scope and topic: `lib/agents.de.y
 exists in all four locale variants.
 
 Locale resolution in the API follows a priority order. The `I18nMiddleware` checks the `lang` header, then the `locale`
-header, then `Accept-Language`, then path parameters, then query parameters, and finally falls back to German. The
-resolved locale is stored in `request.state.locale` and injected into endpoints via `Depends(use_locale)`.
+header, then `Accept-Language`, then path parameters, then query parameters. It takes the first supported language of
+the value it finds and falls back to German when there is none. The resolved locale is stored in `request.state.locale`
+and injected into endpoints via `Depends(use_locale)`.
 
 Display events carry localized display names and descriptions as `ClassVar[LocaleString]` on the event class. The
 `WebSocketSender` resolves these to the user's locale when wrapping events in `ContextualizedAgentEvent` for WebSocket
@@ -108,7 +112,13 @@ the current span context into NATS message headers on publish and extracts it on
 `JSPublisher.publish_event()` call creates a span with semantic messaging attributes (`messaging.system`,
 `messaging.destination`, `messaging.operation`) and injects trace context into the message headers. On the subscriber
 side, `JSSubscriber` extracts the trace context before dispatching to the handler, creating a continuous trace from HTTP
-request through NATS to agent step execution.
+request through NATS to agent step execution. The extracted context is passed as the parent of the consumer span and is
+never attached to the subscription task, so unrelated spans started later in that task do not join the message's trace.
+
+Every FastAPI service (API, SysAdmin API, bot) gets server spans from `FastApiInstrumentationService`, so an incoming
+request is the root of its trace. Console log lines written inside a span carry `[trace_id=… span_id=…]` (added by
+`TraceContextLogFilter` in `enable_logging()`), which lets a log store that only sees container stdout link a line to its
+trace.
 
 The OTEL Collector serves as the central telemetry hub. It receives traces from all instrumented services via OTLP (gRPC
 on port 4317, HTTP on port 4318) and routes them through two processing pipelines. A noise filter drops health check

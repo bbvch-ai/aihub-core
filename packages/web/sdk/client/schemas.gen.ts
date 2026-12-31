@@ -88,6 +88,284 @@ export const AccessLevelSchema = {
   description: "Defines the possible outcomes of a permission check.",
 } as const;
 
+export const AccessMatrixCellSchema = {
+  properties: {
+    level: {
+      $ref: "#/components/schemas/AccessMatrixLevel",
+      description: "Effective level, after the service gates.",
+    },
+    rule_level: {
+      $ref: "#/components/schemas/AccessMatrixLevel",
+      description:
+        "What the rules grant, capped at the row's maximum, before the gates.",
+    },
+    closed_gates: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Closed Gates",
+      description:
+        "Service names whose closed gate lowered `level` below `rule_level`.",
+      default: [],
+    },
+  },
+  type: "object",
+  required: ["level", "rule_level"],
+  title: "AccessMatrixCell",
+  description: "One subject's access to one resource.",
+} as const;
+
+export const AccessMatrixLevelSchema = {
+  type: "string",
+  enum: ["none", "user", "admin"],
+  title: "AccessMatrixLevel",
+  description:
+    "A cell's access level as a string, because ``AccessLevel`` is an int enum and would reach the generated\nTypeScript client as bare numbers.",
+} as const;
+
+export const AccessMatrixResourceTypeSchema = {
+  type: "string",
+  enum: ["service", "agent", "process", "knowledge", "model"],
+  title: "AccessMatrixResourceType",
+  description: "The kinds of resource an access-matrix row stands for.",
+} as const;
+
+export const AccessMatrixResponseSchema = {
+  properties: {
+    tenants: {
+      items: {
+        $ref: "#/components/schemas/AccessMatrixTenant",
+      },
+      type: "array",
+      title: "Tenants",
+      description:
+        "The evaluated tenants, sorted by name: those requested that are active, or the first `max_tenants` active tenants when none were requested.",
+    },
+    rows: {
+      items: {
+        $ref: "#/components/schemas/AccessMatrixRow",
+      },
+      type: "array",
+      title: "Rows",
+      description:
+        "Service sections in label order; each row is followed by its whole subtree, siblings sorted by label.",
+    },
+    unavailable_types: {
+      items: {
+        $ref: "#/components/schemas/AccessMatrixResourceType",
+      },
+      type: "array",
+      title: "Unavailable Types",
+      description:
+        "Resource types that could not be enumerated, so their rows are missing.",
+      default: [],
+    },
+    max_tenants: {
+      type: "integer",
+      title: "Max Tenants",
+      description: "The most tenants one request may name in `tenant_ids`.",
+    },
+  },
+  type: "object",
+  required: ["tenants", "rows", "max_tenants"],
+  title: "AccessMatrixResponse",
+  description:
+    "The selected active tenants' effective access to every resource of the deployment.",
+} as const;
+
+export const AccessMatrixRowSchema = {
+  properties: {
+    key: {
+      type: "string",
+      title: "Key",
+      description:
+        "Stable row id: `<type>:<name>` for a top-level row, `<type>:<parent>:<name>` for a child (`service:<name>:<template>`, `agent:<class>:<id>`, `knowledge:<db>:<ns>`, `model:<cap>:<name>`).",
+    },
+    type: {
+      $ref: "#/components/schemas/AccessMatrixResourceType",
+      description:
+        "The kind of resource; the page groups by section (the top-level service row), not by type.",
+    },
+    label: {
+      type: "string",
+      title: "Label",
+      description: "Localised display name.",
+    },
+    technical_name: {
+      type: "string",
+      title: "Technical Name",
+      description:
+        "Service name, class, id, database, namespace, or `capability/model`.",
+    },
+    icon: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Icon",
+      description: "Iconify icon, if the resource has one.",
+    },
+    description: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Description",
+      description:
+        "The capability catalogue's description of the row: set for a service's resource-wide capabilities and for a model that does more than answer chats.",
+    },
+    user_capability: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "User Capability",
+      description:
+        "What user access grants on this row, in the capability catalogue's words; null if none.",
+    },
+    admin_capability: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Admin Capability",
+      description:
+        "What admin access grants on this row, in the capability catalogue's words; null if none.",
+    },
+    parent_key: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Parent Key",
+      description: "Key of the parent row; null for top-level rows.",
+    },
+    depth: {
+      type: "integer",
+      title: "Depth",
+      description:
+        "0 for a service section, 1 for its capabilities and resource classes/databases/model capabilities, 2 for instances/namespaces/models.",
+      default: 0,
+    },
+    rule: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Rule",
+      description:
+        "The permission this row checks, in user form, except on a knowledge database, which checks its admin rule because managing is all a rule grants on a whole database. Null for a header row (no rule exists at that level) or for a resource whose identifier cannot be named in a rule.",
+    },
+    visibility_rule: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Visibility Rule",
+      description:
+        "An existence query that lifts no access to user access. Only agent classes have one: a class is shown to a tenant that holds any rule beneath it.",
+    },
+    user_gates: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "User Gates",
+      description:
+        "Services through which the resource can be used; any one open grants use. Empty: none.",
+      default: [],
+    },
+    admin_gate: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Admin Gate",
+      description:
+        "The service whose routes administer the resource; null when there is none.",
+    },
+    max_level: {
+      $ref: "#/components/schemas/AccessMatrixLevel",
+      description:
+        "The highest level the row can show, because no route of it acts on admin access.",
+      default: "admin",
+    },
+    unaddressable: {
+      type: "boolean",
+      title: "Unaddressable",
+      description:
+        "The identifier (or its parent's) cannot be named in an access rule, so no cell is shown.",
+      default: false,
+    },
+    cells: {
+      additionalProperties: {
+        $ref: "#/components/schemas/AccessMatrixCell",
+      },
+      type: "object",
+      title: "Cells",
+      description:
+        "Keyed by subject id (tenant id). Empty for header rows and unaddressable rows.",
+    },
+  },
+  type: "object",
+  required: ["key", "type", "label", "technical_name", "cells"],
+  title: "AccessMatrixRow",
+  description:
+    "A resource with its evaluated cells. A subclass rather than a wrapper so the generated client type stays\nflat.",
+} as const;
+
+export const AccessMatrixTenantSchema = {
+  properties: {
+    id: {
+      type: "string",
+      title: "Id",
+      description: "Tenant id (slug), the key of each row's cells.",
+    },
+    name: {
+      type: "string",
+      title: "Name",
+      description: "Tenant display name.",
+    },
+  },
+  type: "object",
+  required: ["id", "name"],
+  title: "AccessMatrixTenant",
+  description: "A column of the access matrix.",
+} as const;
+
 export const AccessPresetDTOSchema = {
   properties: {
     rule: {
@@ -412,10 +690,13 @@ export const AgentClassDTOSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
+            $ref: "#/components/schemas/DatePicker",
           },
           {
-            $ref: "#/components/schemas/DatePicker",
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -662,10 +943,13 @@ export const AgentConfigDTOSchema = {
                 $ref: "#/components/schemas/ColorPicker",
               },
               {
-                $ref: "#/components/schemas/CronInput",
+                $ref: "#/components/schemas/DatePicker",
               },
               {
-                $ref: "#/components/schemas/DatePicker",
+                $ref: "#/components/schemas/DocumentTypeSelect",
+              },
+              {
+                $ref: "#/components/schemas/ColumnSelect",
               },
               {
                 $ref: "#/components/schemas/Group",
@@ -768,6 +1052,134 @@ export const AgentConfigDTOSchema = {
   title: "AgentConfigDTO",
   description:
     "Encapsulates the data transfer object for an agent INSTANCE's configuration.\n\nContains instance-level data (agent_id, name, description, icon) and the\nconfiguration form. Values come from both:\n- AgentClassEntity: class-level form schema\n- AgentConfigEntityDocument: instance-specific name, description, icon, agent_id\n\nNOTE: This represents config for an INSTANCE (with agent_id), not an agent CLASS.",
+} as const;
+
+export const AgentDelegationSchema = {
+  properties: {
+    caller: {
+      $ref: "#/components/schemas/AgentInstanceTopic",
+      description: "The delegating run, where the answer is published.",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the caller's `AgentInTheLoopRequestEvent`.",
+    },
+    depth: {
+      type: "integer",
+      minimum: 1,
+      title: "Depth",
+      description:
+        "1 for a run delegated to by a run nobody delegated to, and so on.",
+    },
+    response_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      minItems: 1,
+      title: "Response Event Names",
+      description:
+        "The caller's response event and its parents, most specific first: the delegate publishes its answer under them, as the caller's steps match answers by class and the delegate need not know it.",
+    },
+    exception_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      minItems: 1,
+      title: "Exception Event Names",
+      description: "The same for the caller's exception event.",
+    },
+    tool_call_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Tool Call Id",
+      description:
+        "The caller's tool call, under which this run's progress is shown.",
+    },
+    deadline: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegationDeadline",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The caller's deadline, when this run's progress pushes it back; None when it is fixed.",
+    },
+  },
+  type: "object",
+  required: [
+    "caller",
+    "request_event_id",
+    "depth",
+    "response_event_names",
+    "exception_event_names",
+  ],
+  title: "AgentDelegation",
+  description:
+    "Who started a run through `AgentInTheLoop`, carried on the delegated run's start event.\n\nThe delegated run's dispatcher answers the caller from it when the run stops or fails, through JetStream, so the\nanswer survives a restart of either side. Its `depth` lets a caller stop a chain of delegations from growing;\nnothing here enforces a limit, so a step that delegates by hand bounds its own chain.",
+} as const;
+
+export const AgentDelegationDeadlineSchema = {
+  properties: {
+    subject: {
+      type: "string",
+      title: "Subject",
+      description:
+        "Schedule subject of the deadline; a new message on it replaces it.",
+    },
+    target_subject: {
+      type: "string",
+      title: "Target Subject",
+      description: "Control subject of the caller the timeout is delivered to.",
+    },
+    timeout_event: {
+      additionalProperties: true,
+      type: "object",
+      title: "Timeout Event",
+      description: "The serialized timeout event of the request.",
+    },
+    timeout_seconds: {
+      type: "number",
+      exclusiveMinimum: 0,
+      title: "Timeout Seconds",
+      description: "How long the run may go without progress.",
+    },
+    max_timeout_seconds: {
+      type: "number",
+      exclusiveMinimum: 0,
+      title: "Max Timeout Seconds",
+      description: "How long the caller waits in total.",
+    },
+    latest_at: {
+      type: "string",
+      format: "date-time",
+      title: "Latest At",
+      description: "When the wait ends whatever the progress.",
+    },
+  },
+  type: "object",
+  required: [
+    "subject",
+    "target_subject",
+    "timeout_event",
+    "timeout_seconds",
+    "max_timeout_seconds",
+    "latest_at",
+  ],
+  title: "AgentDelegationDeadline",
+  description:
+    "The caller's deadline on a delegated run that may push it back while it makes progress.\n\nCarried to the delegated run because only that run knows it is progressing. The timeout event travels as data, since\nits class may be the caller's own and unknown to the delegate.",
 } as const;
 
 export const AgentEventSchema = {
@@ -1168,17 +1580,25 @@ export const AgentInTheLoopRequestEventSchema = {
         "Whether to share the display context with the other agent for UI consistency.",
       default: true,
     },
-    share_run_id: {
-      type: "boolean",
-      title: "Share Run Id",
+    tool_call_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Tool Call Id",
       description:
-        "Whether to share the run context with the other agent. Warning: In almost all cases, you will not want to share the run! The response subscription is scoped to the delegated run id, so sharing it makes every subscriber of a fan-out fire on every delegate.",
-      default: false,
+        "The tool call the delegation answers, when a model chose it in a tool loop.",
     },
     timeout_seconds: {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
         },
         {
           type: "null",
@@ -1186,7 +1606,22 @@ export const AgentInTheLoopRequestEventSchema = {
       ],
       title: "Timeout Seconds",
       description:
-        "How long to wait for the delegated agent before synthesizing a failure. `None` (the default) waits forever, which is what a delegate that never starts — an offline agent, a mistyped agent_id — costs the caller: no stop event is ever published, so the caller's run never resumes. Set it when the caller cannot tolerate that, and note it only covers a delegate that does not answer: the timer lives in the caller's dispatcher process, so it dies with the response subscription it guards.",
+        "How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.",
+    },
+    max_timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Max Timeout Seconds",
+      description:
+        "When set, everything the delegated agent shows while it works starts `timeout_seconds` anew, up to this long in total: an agent with much to do is waited for, one that hangs is not. `None` (the default) keeps `timeout_seconds` fixed.",
     },
     _event_name: {
       type: "string",
@@ -1293,6 +1728,94 @@ export const AgentInTheLoopResponseEventSchema = {
   title: "AgentInTheLoopResponseEvent",
   description:
     "A response from an agent after completing a delegated task.\n\n### Why AgentInTheLoopResponseEvent?\nWhen an agent completes a task delegated through an `AgentInTheLoopRequestEvent`, the response:\n- Influences the workflow (since it's a `ControlEvent`), allowing the original agent to resume based on the result\n- Is visible to the UI (since it's also a `DisplayEvent`), enabling monitoring of agent interactions",
+} as const;
+
+export const AgentInTheLoopTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    max_timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Max Timeout Seconds",
+      description:
+        "The request's maximum, when that ended the wait rather than a lack of progress.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "AgentInTheLoopTimeoutEvent",
+  description:
+    "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.\n\nWith a `max_timeout_seconds` on the request, it showed no progress for that long, or was still working when that\nmaximum was reached.",
 } as const;
 
 export const AgentInstanceTopicSchema = {
@@ -2804,6 +3327,162 @@ export const Body_upload_user_fileSchema = {
   title: "Body_upload_user_file",
 } as const;
 
+export const BotInTheLoopTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "BotInTheLoopTimeoutEvent",
+  description:
+    "Nobody answered the question a `BotInTheLoopRequestEvent` posted to Slack or Teams in time.",
+} as const;
+
+export const BrandingDTOSchema = {
+  properties: {
+    app_title: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "App Title",
+      description: "Browser tab title and the logo's alternative text",
+    },
+    primary_color: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Primary Color",
+      description: "Hex colour (#rrggbb) of buttons and links",
+    },
+    accent_color: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Accent Color",
+      description: "Hex colour (#rrggbb) of selected list and menu items",
+    },
+    font_family: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Font Family",
+      description: "Font tried before the platform fonts",
+    },
+    logo_image_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Logo Image Id",
+      description: "Logo, served at /branding/images/{image_id}",
+    },
+    favicon_image_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Favicon Image Id",
+      description: "Favicon, served at /branding/images/{image_id}",
+    },
+  },
+  type: "object",
+  title: "BrandingDTO",
+  description:
+    "A tenant's branding. A null field means the platform default, which the UI supplies itself.",
+} as const;
+
 export const BucketMetadataFiltersSchema = {
   properties: {
     bucket_name: {
@@ -4267,6 +4946,19 @@ export const ChatCompletionRequestSchema = {
         },
       ],
       title: "User",
+    },
+    locale: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Locale",
+      description:
+        "Language of the texts AI Hub adds to the answer, in the format of `Accept-Language`. For clients that cannot send that header; it takes precedence over it.",
     },
     audio: {
       anyOf: [
@@ -5806,6 +6498,251 @@ export const ColorPickerSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/ColorPicker",
 } as const;
 
+export const ColumnSelectSchema = {
+  properties: {
+    is_formkit_element: {
+      type: "boolean",
+      const: true,
+      title: "Is Formkit Element",
+      description: "Indicates that this element is a FormKit element",
+      default: true,
+    },
+    if: {
+      anyOf: [
+        {
+          type: "string",
+          pattern: "^\\$.+",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "If",
+      description: "Conditional expression to show this element",
+    },
+    id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Id",
+      description: "Unique identifier for this element",
+    },
+    nullable: {
+      type: "boolean",
+      title: "Nullable",
+      description:
+        "Render with a sibling toggle that sets this field to null when off",
+      default: false,
+    },
+    defaultEnabled: {
+      anyOf: [
+        {
+          type: "boolean",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Defaultenabled",
+      description:
+        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
+    },
+    toggleLabel: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglelabel",
+      description:
+        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
+    },
+    toggleHelp: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglehelp",
+      description:
+        "For a nullable element, the help text shown under its toggle.",
+    },
+    formkit: {
+      type: "string",
+      const: "columnSelect",
+      title: "Formkit",
+      description: "Column select element.",
+      default: "columnSelect",
+    },
+    name: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Name",
+      description: "Name of this field",
+    },
+    label: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+      ],
+      title: "Label",
+      description: "Label of this field",
+    },
+    help: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Help",
+      description: "Help text of this field",
+    },
+    value: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "integer",
+        },
+        {
+          type: "number",
+        },
+        {
+          type: "boolean",
+        },
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          additionalProperties: {
+            type: "string",
+          },
+          type: "object",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Value",
+      description: "Default value for this field",
+    },
+    required: {
+      type: "boolean",
+      title: "Required",
+      description: "Whether this field is required",
+      default: false,
+    },
+    additional_validation_rules: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Additional Validation Rules",
+      description: "Validation expression",
+    },
+    typeRef: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Typeref",
+      description:
+        "Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.",
+    },
+    columnsByType: {
+      additionalProperties: {
+        items: {
+          anyOf: [
+            {
+              $ref: "#/components/schemas/LocaleString",
+            },
+            {
+              type: "string",
+            },
+          ],
+        },
+        type: "array",
+      },
+      type: "object",
+      title: "Columnsbytype",
+      description:
+        "The columns offered for each type, by the type's name, in table order.",
+      default: {},
+    },
+    placeholder: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Placeholder",
+      description: "Placeholder for the select",
+    },
+    validation: {
+      type: "string",
+      title: "Validation",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["label", "validation"],
+  title: "ColumnSelect",
+  description:
+    'A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another\nfield of the same form, plus any the admin types in.\n\nPicking a type fills in its columns while none are picked yet or the previous type\'s are still all there, so a\ntype change never throws away columns the admin chose. The value is the list of column names in the admin\'s\nlanguage, as a table\'s header shows them.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            columns=ColumnSelect(\n                label=LocaleString(en="Columns"),\n                type_ref="instruction.document_type",\n                columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},\n            ),\n        )\n```',
+} as const;
+
 export const CompleteConversationEventSchema = {
   properties: {
     event_id: {
@@ -6333,7 +7270,7 @@ export const ContextualizeConversationEventSchema = {
       ],
       title: "User Query",
       description:
-        "The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.",
+        "The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.",
     },
     attached_file_names: {
       items: {
@@ -6466,6 +7403,27 @@ export const ContextualizedAgentEventSchema = {
           $ref: "#/components/schemas/AgentInTheLoopExceptionEvent",
         },
         {
+          $ref: "#/components/schemas/AgentInTheLoopTimeoutEvent",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopChatTimeoutEvent",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopConfirmationTimeoutEvent",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopInputTimeoutEvent",
+        },
+        {
+          $ref: "#/components/schemas/DelegatedProgressEvent",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopTimeoutEvent",
+        },
+        {
+          $ref: "#/components/schemas/BotInTheLoopTimeoutEvent",
+        },
+        {
           $ref: "#/components/schemas/HumanInTheLoopInputResponseEvent",
         },
         {
@@ -6596,6 +7554,9 @@ export const ContextualizedAgentEventSchema = {
         },
         {
           $ref: "#/components/schemas/FollowUpQuestionsEvent",
+        },
+        {
+          $ref: "#/components/schemas/NoticeEvent",
         },
         {
           $ref: "#/components/schemas/GuardEvent",
@@ -7165,13 +8126,28 @@ export const CreateTokenRequestSchema = {
       description: "Expiry date in ISO format (must be in the future)",
       example: "2025-12-31T23:59:59Z",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      minItems: 1,
+      title: "Scope",
+      description:
+        "Access rules the token is limited to, written like a role's rules. A request is allowed only where the owner's roles, the tenant and this scope all allow it. Include the service rule of every API the token calls, such as aihub.user.service.agent. Defaults to full access, aihub.admin.>.",
+      default: ["aihub.admin.>"],
+      examples: [
+        ["aihub.user.service.agent", "aihub.user.agent.RAGAgent.hr-bot"],
+      ],
+    },
   },
   type: "object",
   required: ["name", "expiry_date"],
   title: "CreateTokenRequest",
   example: {
     expiry_date: "2027-12-31T23:59:59Z",
-    name: "My API Token",
+    name: "HR bot script",
+    scope: ["aihub.user.service.agent", "aihub.user.agent.RAGAgent.hr-bot"],
   },
 } as const;
 
@@ -7195,6 +8171,15 @@ export const CreateTokenResponseSchema = {
       title: "Expiry Date",
       description: "Expiry date",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Scope",
+      description:
+        "Access rules the token is limited to; aihub.admin.> is full access",
+    },
     token: {
       type: "string",
       title: "Token",
@@ -7202,7 +8187,7 @@ export const CreateTokenResponseSchema = {
     },
   },
   type: "object",
-  required: ["id", "name", "expiry_date", "token"],
+  required: ["id", "name", "expiry_date", "scope", "token"],
   title: "CreateTokenResponse",
 } as const;
 
@@ -7233,222 +8218,46 @@ export const CreatedIncidentDTOSchema = {
     "What the reporter is shown after submitting.\n\nCarries the issue number so support and reporter can name the same report, but no issue\nURL: the reporter has no GitHub account and a link they cannot open reads as a broken\npromise rather than a receipt.",
 } as const;
 
-export const CronInputSchema = {
+export const CronScheduleSchema = {
   properties: {
-    is_formkit_element: {
-      type: "boolean",
-      const: true,
-      title: "Is Formkit Element",
-      description: "Indicates that this element is a FormKit element",
-      default: true,
-    },
-    if: {
-      anyOf: [
-        {
-          type: "string",
-          pattern: "^\\$.+",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "If",
-      description: "Conditional expression to show this element",
-    },
-    id: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Id",
-      description: "Unique identifier for this element",
-    },
-    nullable: {
-      type: "boolean",
-      title: "Nullable",
-      description:
-        "Render with a sibling toggle that sets this field to null when off",
-      default: false,
-    },
-    defaultEnabled: {
-      anyOf: [
-        {
-          type: "boolean",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Defaultenabled",
-      description:
-        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
-    },
-    toggleLabel: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Togglelabel",
-      description:
-        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
-    },
-    toggleHelp: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Togglehelp",
-      description:
-        "For a nullable element, the help text shown under its toggle.",
-    },
-    formkit: {
+    minute: {
       type: "string",
-      const: "cronInput",
-      title: "Formkit",
-      description: "Cron schedule input element.",
-      default: "cronInput",
+      title: "Minute",
+      description: "Cron minute position (0-59).",
     },
-    name: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Name",
-      description: "Name of this field",
-    },
-    label: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-      ],
-      title: "Label",
-      description: "Label of this field",
-    },
-    help: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Help",
-      description: "Help text of this field",
-    },
-    value: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "integer",
-        },
-        {
-          type: "number",
-        },
-        {
-          type: "boolean",
-        },
-        {
-          items: {
-            type: "string",
-          },
-          type: "array",
-        },
-        {
-          additionalProperties: {
-            type: "string",
-          },
-          type: "object",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Value",
-      description: "Default value for this field",
-    },
-    required: {
-      type: "boolean",
-      title: "Required",
-      description: "Whether this field is required",
-      default: false,
-    },
-    additional_validation_rules: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Additional Validation Rules",
-      description: "Validation expression",
-    },
-    timezonePlaceholder: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Timezoneplaceholder",
-      description: "Placeholder for the timezone select",
-    },
-    filter: {
-      type: "boolean",
-      title: "Filter",
-      description: "Whether to enable filtering/search on the timezone select",
-      default: true,
-    },
-    validation: {
+    hour: {
       type: "string",
-      title: "Validation",
-      readOnly: true,
+      title: "Hour",
+      description: "Cron hour position (0-23).",
+    },
+    day_of_month: {
+      type: "string",
+      title: "Day Of Month",
+      description: "Cron day-of-month position (1-31).",
+    },
+    month: {
+      type: "string",
+      title: "Month",
+      description: "Cron month position (1-12).",
+    },
+    day_of_week: {
+      type: "string",
+      title: "Day Of Week",
+      description: "Cron day-of-week position (0-6, Sunday is 0).",
+    },
+    timezone: {
+      type: "string",
+      title: "Timezone",
+      description:
+        "IANA timezone the cron positions are interpreted in, e.g. 'Europe/Zurich'.",
+      default: "UTC",
     },
   },
-  additionalProperties: true,
   type: "object",
-  required: ["label", "validation"],
-  title: "CronInput",
+  required: ["minute", "hour", "day_of_month", "month", "day_of_week"],
+  title: "CronSchedule",
   description:
-    'A FormKit element for editing the cron schedule of a schedulable agent profile.\n\nThe element renders the five cron positions plus a timezone selector, and the submitted value\nmatches the fields of `CronSchedule`:\n{\n    "minute": str,\n    "hour": str,\n    "day_of_month": str,\n    "month": str,\n    "day_of_week": str,\n    "timezone": str,\n}\n\nPresets and the plain-language summary of the current schedule are delivered by the Admin UI\n(see the cron schedule configuration UI issue); this element only declares the contract.\n\n### Form Duality\n```python\nfrom swiss_ai_hub.core.form.elements.cron_input import CronInput\nfrom swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule\n\nclass MyAgentConfig(AgentConfig):\n    schedule: Annotated[\n        CronSchedule | CronInput | None,\n        Field(description="When this profile runs automatically"),\n    ] = None\n\n# Form mode - for rendering:\nconfig = MyAgentConfig(schedule=CronInput(label=LocaleString(en="Schedule")))\n\n# Data mode - from submission (Pydantic validates into CronSchedule):\nconfig = MyAgentConfig(schedule=CronSchedule(hour="12", timezone="Europe/Zurich"))\n```',
+    'The cron schedule of one schedule record: the five standard cron positions plus a timezone.\n\nThe positions are kept as separate fields rather than a single "0 12 * * *" string so the Schedules\npage can offer per-position editing and presets without parsing, and so a malformed position is\nrejected at the field that caused it.\n\nThe timezone is what makes "every day at 12:00" mean the same wall-clock time year-round: cron\noccurrences are computed in this zone and converted to UTC, so a daily schedule survives DST shifts.',
 } as const;
 
 export const CronStartEventSchema = {
@@ -7485,12 +8294,17 @@ export const CronStartEventSchema = {
       ],
       description: "Display description for the event",
     },
-    locale: {
-      type: "string",
-      title: "Locale",
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
       description:
-        "The locale the scheduled run reports its display output in.",
-      default: "de",
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
     user: {
       anyOf: [
@@ -7504,12 +8318,32 @@ export const CronStartEventSchema = {
       description:
         "Always None — scheduled runs are system-initiated and carry no execution identity.",
     },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description:
+        "The locale the scheduled run reports its display output in.",
+      default: "de",
+    },
     scheduled_for: {
       type: "string",
       format: "date-time",
       title: "Scheduled For",
       description:
         "The cron occurrence this run fires for, in UTC. Distinct from `created_at`, which records when the scheduler published the event — the two differ by the scheduler's tick latency.",
+    },
+    schedule_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Schedule Id",
+      description:
+        "The schedule that fired this run. None for a run started by hand through the agent's CronStartEvent endpoint, which no schedule stands behind.",
     },
     _event_name: {
       type: "string",
@@ -8357,6 +9191,105 @@ export const DatePickerSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/DatePicker",
 } as const;
 
+export const DelegatedProgressEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the delegating `AgentInTheLoopRequestEvent`.",
+    },
+    tool_call_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Tool Call Id",
+      description: "The tool call the delegation answers, if any.",
+    },
+    agent_class: {
+      type: "string",
+      title: "Agent Class",
+      description: "The delegated agent's class.",
+    },
+    agent_id: {
+      type: "string",
+      title: "Agent Id",
+      description: "The delegated agent's profile.",
+    },
+    step: {
+      type: "string",
+      title: "Step",
+      description: "The step that started, in the run's locale.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "agent_class",
+    "agent_id",
+    "step",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "DelegatedProgressEvent",
+  description:
+    "A step a delegated agent started, shown in the delegating run.\n\nA delegation a model chose as a tool runs on a thread and display of its own, so its answer reaches the model\nand not the user. This is what the user sees of it instead: each step as it starts, under the tool call.",
+} as const;
+
 export const DeleteAllMemoriesResponseSchema = {
   properties: {
     status: {
@@ -8479,6 +9412,12 @@ export const DisplayStatisticsSchema = {
       type: "boolean",
       title: "Has Errors",
       description: "Has error events",
+      default: false,
+    },
+    has_timeouts: {
+      type: "boolean",
+      title: "Has Timeouts",
+      description: "A human, agent or bot did not answer a request in time",
       default: false,
     },
     has_pending: {
@@ -8793,6 +9732,25 @@ export const DocumentDTOSchema = {
       title: "Is Ingested",
       description: "Whether the document has been fully ingested.",
     },
+    ingestion_state: {
+      $ref: "#/components/schemas/DocumentIngestionState",
+      description:
+        "Ingested; processing (waiting for or running an attempt); retrying (an attempt failed and another is scheduled); or failed (no further attempt until the file changes or the pipeline is updated).",
+      default: "ingested",
+    },
+    ingestion_failed_attempts: {
+      anyOf: [
+        {
+          type: "integer",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Ingestion Failed Attempts",
+      description:
+        "Failed ingestion attempts so far, while retrying or failed.",
+    },
     content: {
       anyOf: [
         {
@@ -8863,6 +9821,14 @@ export const DocumentDeletionResultSchema = {
   description: "Outcome of a single document deletion within a batch request.",
 } as const;
 
+export const DocumentIngestionStateSchema = {
+  type: "string",
+  enum: ["ingested", "processing", "retrying", "failed"],
+  title: "DocumentIngestionState",
+  description:
+    "Where a document stands in ingestion, as the knowledge list shows it.\n\n`processing` covers both waiting for and running an attempt: the pipeline records nothing when a run starts,\nbecause a successful parse rewrites the whole record. Only a failure is written, by the pipeline's retry sensor.",
+} as const;
+
 export const DocumentMetadataFilterSchema = {
   properties: {
     types: {
@@ -8874,6 +9840,13 @@ export const DocumentMetadataFilterSchema = {
       description:
         "The document is one of these types; empty when any type counts.",
       default: [],
+    },
+    strict: {
+      type: "boolean",
+      title: "Strict",
+      description:
+        "Only documents classified as one of `types`; no related or unclassified document.",
+      default: false,
     },
     conditions: {
       items: {
@@ -8888,7 +9861,7 @@ export const DocumentMetadataFilterSchema = {
   type: "object",
   title: "DocumentMetadataFilter",
   description:
-    "The documents a request wants by the type and attributes ingestion classified them with (#2348).\n\nMatched by code against the stored values, never by a model, and never narrowing on doubt: a document that was not\nclassified, whose value is empty, whose type is next to a wanted one or whose text only resembles the wanted one is\nunknown and kept, so the judge reads it. A document counts as a type when that is its primary or one of its\nsecondary types.",
+    "The documents a request wants by the type and attributes ingestion classified them with (#2348).\n\nMatched by code against the stored values, never by a model, and never narrowing on doubt: a document that was not\nclassified, whose value is empty, whose type is next to a wanted one or whose text only resembles the wanted one is\nunknown and kept, so the judge reads it. A document counts as a type when that is its primary or one of its\nsecondary types.\n\n`strict` is a profile's choice of exactly its types: a related type, an unclassified document and `OTHER` are then\nexcluded instead of unknown, so nothing is opened only to judge its type.",
 } as const;
 
 export const DocumentParsingMetadataSchema = {
@@ -8954,6 +9927,285 @@ export const DocumentTypeSchema = {
   title: "DocumentType",
   description:
     "The closed set of document types ingestion classifies into.\n\nClosed on purpose: a filter over a fixed vocabulary is reliable, an open one the model invents per document is not.\n`OTHER` is everything outside the set: adding a type raises `OTHER`'s version in `DocumentTypeCatalog`, so a\nbackfill re-classifies only the documents marked `OTHER`.",
+} as const;
+
+export const DocumentTypeCountDTOSchema = {
+  properties: {
+    document_type: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Document Type",
+      description:
+        "The type ingestion classified the documents as; None for documents without one.",
+    },
+    count: {
+      type: "integer",
+      title: "Count",
+      description:
+        "How many fully ingested documents of the collections have it.",
+    },
+  },
+  type: "object",
+  required: ["document_type", "count"],
+  title: "DocumentTypeCountDTO",
+} as const;
+
+export const DocumentTypeCountsRequestSchema = {
+  properties: {
+    collections: {
+      items: {
+        $ref: "#/components/schemas/BucketNamespacePair",
+      },
+      type: "array",
+      maxItems: 100,
+      title: "Collections",
+      description: "The collections whose documents are counted by type.",
+    },
+  },
+  type: "object",
+  required: ["collections"],
+  title: "DocumentTypeCountsRequest",
+} as const;
+
+export const DocumentTypeSelectSchema = {
+  properties: {
+    is_formkit_element: {
+      type: "boolean",
+      const: true,
+      title: "Is Formkit Element",
+      description: "Indicates that this element is a FormKit element",
+      default: true,
+    },
+    if: {
+      anyOf: [
+        {
+          type: "string",
+          pattern: "^\\$.+",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "If",
+      description: "Conditional expression to show this element",
+    },
+    id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Id",
+      description: "Unique identifier for this element",
+    },
+    nullable: {
+      type: "boolean",
+      title: "Nullable",
+      description:
+        "Render with a sibling toggle that sets this field to null when off",
+      default: false,
+    },
+    defaultEnabled: {
+      anyOf: [
+        {
+          type: "boolean",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Defaultenabled",
+      description:
+        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
+    },
+    toggleLabel: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglelabel",
+      description:
+        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
+    },
+    toggleHelp: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglehelp",
+      description:
+        "For a nullable element, the help text shown under its toggle.",
+    },
+    formkit: {
+      type: "string",
+      const: "documentTypeSelect",
+      title: "Formkit",
+      description: "Document type select element.",
+      default: "documentTypeSelect",
+    },
+    name: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Name",
+      description: "Name of this field",
+    },
+    label: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+      ],
+      title: "Label",
+      description: "Label of this field",
+    },
+    help: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Help",
+      description: "Help text of this field",
+    },
+    value: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "integer",
+        },
+        {
+          type: "number",
+        },
+        {
+          type: "boolean",
+        },
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          additionalProperties: {
+            type: "string",
+          },
+          type: "object",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Value",
+      description: "Default value for this field",
+    },
+    required: {
+      type: "boolean",
+      title: "Required",
+      description: "Whether this field is required",
+      default: false,
+    },
+    additional_validation_rules: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Additional Validation Rules",
+      description: "Validation expression",
+    },
+    collectionsRef: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Collectionsref",
+      description:
+        "Dot path, from the form root, of the list of knowledge sources whose collections supply the options, e.g. 'knowledge_tool.sources'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. While no collection is chosen there is nothing to offer.",
+    },
+    placeholder: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Placeholder",
+      description: "Placeholder for the select",
+    },
+    options: {
+      items: {
+        additionalProperties: true,
+        type: "object",
+      },
+      type: "array",
+      title: "Options",
+      description: "Every offered type: `value` (its name) and `label`.",
+      default: [],
+    },
+    validation: {
+      type: "string",
+      title: "Validation",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["label", "validation"],
+  title: "DocumentTypeSelect",
+  description:
+    'A FormKit element for picking one document type among those ingestion classified in the collections chosen\nelsewhere on the same form.\n\nThe options come from the documents rather than from the whole type catalogue, each with how many documents of\nthe chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a\ntype are counted apart. The value is the type\'s name, as `DocumentType` stores it.\n\n`options` name every type the blueprint offers, each with its label: the counts come from the documents at\nruntime, the words from the blueprint, so the platform needs no translation of either.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            document_type=DocumentTypeSelect(\n                label=LocaleString(en="Document type"),\n                options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],\n                collections_ref="knowledge_tool.sources",\n            ),\n        )\n```',
 } as const;
 
 export const DocumentUploadRequestSchema = {
@@ -9749,6 +11001,19 @@ export const ExtractRecordsEventSchema = {
       description:
         "What each row holds, in the user's words, e.g. 'date, item, amount'.",
     },
+    record_kind: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Record Kind",
+      description:
+        "What one row stands for, e.g. 'invoice' or 'invoice line item'; none when it is left open.",
+    },
     instructions: {
       anyOf: [
         {
@@ -10314,9 +11579,14 @@ export const FolderListingDTOSchema = {
       description:
         "The title of the chat, when the folder is a conversation's own.",
     },
+    max_upload_bytes: {
+      type: "integer",
+      title: "Max Upload Bytes",
+      description: "Largest file an upload to this file space takes, in bytes.",
+    },
   },
   type: "object",
-  required: ["folder", "entries"],
+  required: ["folder", "entries", "max_upload_bytes"],
   title: "FolderListingDTO",
 } as const;
 
@@ -10588,10 +11858,13 @@ export const FullProcessInstanceDTOSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
+            $ref: "#/components/schemas/DatePicker",
           },
           {
-            $ref: "#/components/schemas/DatePicker",
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -10930,10 +12203,13 @@ export const GroupSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
+            $ref: "#/components/schemas/DatePicker",
           },
           {
-            $ref: "#/components/schemas/DatePicker",
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -11256,6 +12532,90 @@ export const HTTPValidationErrorSchema = {
   title: "HTTPValidationError",
 } as const;
 
+export const HandedBackTableSchema = {
+  properties: {
+    extraction_id: {
+      type: "string",
+      title: "Extraction Id",
+      description: "The extraction that made the table.",
+    },
+    columns: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Columns",
+      description: "The table's columns, the source columns first.",
+      default: [],
+    },
+    table: {
+      type: "string",
+      title: "Table",
+      description:
+        "The first rows as a markdown table, as the extraction previewed them.",
+    },
+    file: {
+      $ref: "#/components/schemas/ExtractedTableFile",
+      description: "The whole table as a CSV file.",
+    },
+    summary: {
+      type: "string",
+      title: "Summary",
+      description:
+        "The extraction's summary: what was read, found, left out and why.",
+    },
+    sums: {
+      type: "string",
+      title: "Sums",
+      description:
+        "The sum of every numeric column over all rows, for a model only.",
+      default: "",
+    },
+    unit_columns: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Unit Columns",
+      description:
+        "The columns naming the currency or unit, when the rows hold several of them.",
+      default: [],
+    },
+    file_count: {
+      type: "integer",
+      minimum: 0,
+      title: "File Count",
+      description: "Documents extracted from.",
+      default: 0,
+    },
+    row_count: {
+      type: "integer",
+      minimum: 0,
+      title: "Row Count",
+      description: "Rows in the preview.",
+      default: 0,
+    },
+    total_row_count: {
+      type: "integer",
+      minimum: 0,
+      title: "Total Row Count",
+      description: "Rows in the file.",
+      default: 0,
+    },
+    sample: {
+      type: "boolean",
+      title: "Sample",
+      description: "Whether the table holds only a sample of the selection.",
+      default: false,
+    },
+  },
+  type: "object",
+  required: ["extraction_id", "table", "file", "summary"],
+  title: "HandedBackTable",
+  description:
+    "The table a run extracted, handed to the run that asked it as a tool, next to its answer text.\n\nThe asking run keeps it as if it had extracted the table itself: its model reads the summary and the first rows,\nits aggregation tool computes over the stored file, and its user sees the preview with the file to download. Every\nrow stays in object storage; this carries the reference and the preview the extraction already made.",
+} as const;
+
 export const HealthResponseSchema = {
   properties: {
     status: {
@@ -11501,10 +12861,13 @@ export const HumanInDTOSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
+            $ref: "#/components/schemas/DatePicker",
           },
           {
-            $ref: "#/components/schemas/DatePicker",
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -11662,10 +13025,13 @@ export const HumanInSpecsSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
+            $ref: "#/components/schemas/DatePicker",
           },
           {
-            $ref: "#/components/schemas/DatePicker",
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -11831,6 +13197,21 @@ export const HumanInTheLoopChatRequestEventSchema = {
       title: "Hitl Type",
       default: "chat",
     },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -11937,6 +13318,81 @@ export const HumanInTheLoopChatResponseEventSchema = {
   required: ["response", "request_event", "_event_name", "_parent_event_names"],
   title: "HumanInTheLoopChatResponseEvent",
   description: "Response containing chat-style input from a human operator.",
+} as const;
+
+export const HumanInTheLoopChatTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "HumanInTheLoopChatTimeoutEvent",
+  description:
+    "A chat question went unanswered. Its own class, like its response, so a step waiting for it does not also fire\nwhen an input or confirmation question of the same run times out.",
 } as const;
 
 export const HumanInTheLoopChoiceOptionSchema = {
@@ -12067,6 +13523,21 @@ export const HumanInTheLoopConfirmationRequestEventSchema = {
       title: "Hitl Type",
       default: "confirmation",
     },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -12175,6 +13646,81 @@ export const HumanInTheLoopConfirmationResponseEventSchema = {
   description: "Response containing yes/no confirmation from a human operator.",
 } as const;
 
+export const HumanInTheLoopConfirmationTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "HumanInTheLoopConfirmationTimeoutEvent",
+  description:
+    "A yes/no question went unanswered. Its own class, like its response, so a step waiting for it does not also fire\nwhen an input or chat question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopInputRequestEventSchema = {
   properties: {
     event_id: {
@@ -12232,6 +13778,21 @@ export const HumanInTheLoopInputRequestEventSchema = {
       const: "input",
       title: "Hitl Type",
       default: "input",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
     _event_name: {
       type: "string",
@@ -12341,6 +13902,81 @@ export const HumanInTheLoopInputResponseEventSchema = {
     "Response containing free-form text input from a human operator.",
 } as const;
 
+export const HumanInTheLoopInputTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "HumanInTheLoopInputTimeoutEvent",
+  description:
+    "A free-text question went unanswered. Its own class, like its response, so a step waiting for it does not also\nfire when a confirmation or chat question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopQuestionsRequestEventSchema = {
   properties: {
     event_id: {
@@ -12398,6 +14034,21 @@ export const HumanInTheLoopQuestionsRequestEventSchema = {
       const: "chat",
       title: "Hitl Type",
       default: "chat",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
     questions: {
       items: {
@@ -12499,6 +14150,21 @@ export const HumanInTheLoopRequestEventSchema = {
       title: "Hitl Type",
       description:
         "HITL type: 'input' (free-form text), 'confirmation' (yes/no), 'chat' (chat-style).",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
     _event_name: {
       type: "string",
@@ -12620,6 +14286,81 @@ export const HumanInTheLoopResponseEventSchema = {
   title: "HumanInTheLoopResponseEvent",
   description:
     "Base response from a human operator after a HITL request.\n\nUse the specific subclasses:\n- `HumanInTheLoopInputResponseEvent` for text input responses (popup dialog)\n- `HumanInTheLoopConfirmationResponseEvent` for yes/no confirmation responses (popup dialog)\n- `HumanInTheLoopChatResponseEvent` for chat-style responses (regular message)",
+} as const;
+
+export const HumanInTheLoopTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "HumanInTheLoopTimeoutEvent",
+  description:
+    "The person asked by a `HumanInTheLoopRequestEvent` did not answer within its `timeout_seconds`.",
 } as const;
 
 export const HumanProcessStepDTOSchema = {
@@ -13619,10 +15360,13 @@ export const IncidentFormDTOSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
+            $ref: "#/components/schemas/DatePicker",
           },
           {
-            $ref: "#/components/schemas/DatePicker",
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -14148,10 +15892,13 @@ export const IngestorDTOSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
+            $ref: "#/components/schemas/DatePicker",
           },
           {
-            $ref: "#/components/schemas/DatePicker",
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -15481,6 +17228,8 @@ export const JSONSchemaSchema = {
   description:
     "Structured Outputs configuration options, including a JSON Schema.",
 } as const;
+
+export const JsonValueSchema = {} as const;
 
 export const KnobSchema = {
   properties: {
@@ -16828,6 +18577,19 @@ export const LLMEventSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -16965,6 +18727,18 @@ export const LLMStopEventSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     input_messages: {
       anyOf: [
@@ -17121,6 +18895,19 @@ export const LLMStopEventSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -17151,6 +18938,16 @@ export const LLMStopEventSchema = {
       title: "Structured Output",
       description:
         "The answer parsed and validated against the `response_schema` the run was started with. The answer text holds the same JSON, so clients that read text only keep working.",
+    },
+    notes: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Notes",
+      description:
+        "What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.",
+      default: [],
     },
     _event_name: {
       type: "string",
@@ -19081,6 +20878,19 @@ export const MessageSchema = {
       ],
       title: "Tool Call Id",
       description: "The ID of the tool call, if applicable.",
+    },
+    reasoning_content: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Reasoning Content",
+      description:
+        "The model's thinking behind its tool calls, sent back to it while the tool loop runs.",
     },
     contents: {
       anyOf: [
@@ -21692,6 +23502,56 @@ export const MultiSelectSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/MultiSelect",
 } as const;
 
+export const MyAccessLevelsRequestSchema = {
+  properties: {
+    permission_templates: {
+      items: {
+        type: "string",
+        maxLength: 255,
+      },
+      type: "array",
+      maxItems: 100,
+      minItems: 1,
+      title: "Permission Templates",
+      description:
+        "Permission templates to resolve, each naming concrete resources or ending in the `?*`/`?>` existence wildcards. Fill in every placeholder such as `{bucket_id}` before sending.",
+      examples: [
+        ["aihub.user.service.knowledge", "aihub.user.knowledge.my-database.?>"],
+      ],
+    },
+  },
+  type: "object",
+  required: ["permission_templates"],
+  title: "MyAccessLevelsRequest",
+  description:
+    "The permission templates one page needs resolved against the caller's own access, sent in a single call.",
+} as const;
+
+export const MyAccessLevelsResponseSchema = {
+  properties: {
+    levels: {
+      additionalProperties: {
+        $ref: "#/components/schemas/AccessMatrixLevel",
+      },
+      type: "object",
+      title: "Levels",
+      description:
+        "Access level per permission template, keyed by the template as sent, so a template sent twice is answered once. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.",
+      examples: [
+        {
+          "aihub.user.knowledge.my-database.?>": "admin",
+          "aihub.user.service.knowledge": "user",
+        },
+      ],
+    },
+  },
+  type: "object",
+  required: ["levels"],
+  title: "MyAccessLevelsResponse",
+  description:
+    "The caller's access level for each requested permission template.",
+} as const;
+
 export const MyLocaleDTOSchema = {
   properties: {
     locale: {
@@ -21998,6 +23858,129 @@ export const NotAMetaQuestionEventSchema = {
     "Internal \"all-clear\" gate signal: the user's message is a normal task, not a meta\nquestion about the agent. It releases the agent's normal entry steps, which depend\non it so they cannot start until meta-question detection has cleared the message.",
 } as const;
 
+export const NoticeEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    kind: {
+      $ref: "#/components/schemas/NoticeKind",
+      description: "What the notice is about.",
+    },
+    severity: {
+      $ref: "#/components/schemas/NoticeSeverity",
+      description: "How a client styles the notice.",
+      default: "info",
+    },
+    message: {
+      type: "string",
+      title: "Message",
+      description: "One line in the run's locale saying what happened.",
+    },
+    items: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Items",
+      description:
+        "The resources concerned, by the names the user knows them by.",
+      default: [],
+    },
+    hint: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Hint",
+      description: "What the user can do about it, in the run's locale.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["kind", "message", "_event_name", "_parent_event_names"],
+  title: "NoticeEvent",
+  description:
+    "Something the user must know about how an answer came about, such as knowledge left out for lack of access.\n\nChat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the\nmodel said, and the answer then repeated it in other words.",
+} as const;
+
+export const NoticeKindSchema = {
+  type: "string",
+  enum: [
+    "anonymised",
+    "answer_cut_short",
+    "fields_not_read",
+    "no_accessible_knowledge",
+    "partly_read_documents",
+    "query_reading",
+    "skipped_knowledge",
+    "stopped_early",
+    "unreadable_files",
+    "unreadable_web_pages",
+  ],
+  title: "NoticeKind",
+  description:
+    "What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.",
+} as const;
+
+export const NoticeSeveritySchema = {
+  type: "string",
+  enum: ["info", "warning"],
+  title: "NoticeSeverity",
+  description:
+    "How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.",
+} as const;
+
 export const NotificationDTOSchema = {
   properties: {
     id: {
@@ -22114,6 +24097,121 @@ export const OpenChatHitlResponseSchema = {
   title: "OpenChatHitlResponse",
   description:
     "Response indicating whether there's an open chat HITL request for a thread.",
+} as const;
+
+export const OpenWebuiModActivationSchema = {
+  properties: {
+    mod_id: {
+      type: "string",
+      maxLength: 64,
+      pattern: "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+      title: "Mod Id",
+    },
+    enabled: {
+      type: "boolean",
+      title: "Enabled",
+      default: true,
+    },
+    settings: {
+      additionalProperties: {
+        $ref: "#/components/schemas/JsonValue",
+      },
+      type: "object",
+      title: "Settings",
+    },
+    publication: {
+      type: "string",
+      pattern: "^[a-f0-9]{64}$",
+      title: "Publication",
+    },
+    has_backend: {
+      type: "boolean",
+      title: "Has Backend",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["mod_id", "publication", "has_backend"],
+  title: "OpenWebuiModActivation",
+} as const;
+
+export const OpenWebuiModCompatibilitySchema = {
+  properties: {
+    openwebui: {
+      type: "string",
+      maxLength: 64,
+      minLength: 1,
+      title: "Openwebui",
+    },
+    source_commit: {
+      type: "string",
+      pattern: "^[a-f0-9]{40}$",
+      title: "Source Commit",
+    },
+    svelte: {
+      type: "string",
+      maxLength: 64,
+      minLength: 1,
+      title: "Svelte",
+    },
+    host_protocol: {
+      type: "integer",
+      minimum: 1,
+      title: "Host Protocol",
+    },
+    python: {
+      type: "string",
+      pattern: "^3\\.\\d+$",
+      title: "Python",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["openwebui", "source_commit", "svelte", "host_protocol", "python"],
+  title: "OpenWebuiModCompatibility",
+} as const;
+
+export const OpenWebuiModResolvedConfigurationSchema = {
+  properties: {
+    version: {
+      type: "integer",
+      title: "Version",
+    },
+    mods: {
+      items: {
+        $ref: "#/components/schemas/OpenWebuiModActivation",
+      },
+      type: "array",
+      title: "Mods",
+    },
+  },
+  type: "object",
+  required: ["version", "mods"],
+  title: "OpenWebuiModResolvedConfiguration",
+} as const;
+
+export const OpenWebuiModRuntimeConfigurationSchema = {
+  properties: {
+    tenant_id: {
+      type: "string",
+      title: "Tenant Id",
+    },
+    compatibility: {
+      $ref: "#/components/schemas/OpenWebuiModCompatibility",
+    },
+    configuration: {
+      $ref: "#/components/schemas/OpenWebuiModResolvedConfiguration",
+    },
+    revision: {
+      type: "string",
+      pattern: "^[a-f0-9]{64}$",
+      title: "Revision",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["tenant_id", "compatibility", "configuration", "revision"],
+  title: "OpenWebuiModRuntimeConfiguration",
 } as const;
 
 export const OpenWebuiWebhookPayloadSchema = {
@@ -22857,10 +24955,13 @@ export const ProcessClassDTOSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
+            $ref: "#/components/schemas/DatePicker",
           },
           {
-            $ref: "#/components/schemas/DatePicker",
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -23500,7 +25601,7 @@ export const RAGFailureReasonSchema = {
   ],
   title: "RAGFailureReason",
   description:
-    "Why a RAG run failed to produce a useful answer. Input refusals live on `RefusalStopEvent`.",
+    "Why a RAG run failed to produce a useful answer. Refusals because of the input or a live source's answer live\non `RefusalStopEvent`.",
 } as const;
 
 export const RAGFailureStopEventSchema = {
@@ -23536,6 +25637,18 @@ export const RAGFailureStopEventSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     answer: {
       anyOf: [
@@ -23614,12 +25727,17 @@ export const RAGStartEventSchema = {
       ],
       description: "Display description for the event",
     },
-    locale: {
-      type: "string",
-      title: "Locale",
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
       description:
-        "The user's locale, guiding language or regional adaptations.",
-      default: "de",
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
     user: {
       anyOf: [
@@ -23632,6 +25750,13 @@ export const RAGStartEventSchema = {
       ],
       description:
         "User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description:
+        "The user's locale, guiding language or regional adaptations.",
+      default: "de",
     },
     messages: {
       items: {
@@ -23758,6 +25883,18 @@ export const RAGSuccessStopEventSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     answer: {
       anyOf: [
@@ -24629,6 +26766,23 @@ export const RecordsExtractedEventSchema = {
       description:
         "Files matched, rows found, files that failed and why, and what was cut short.",
     },
+    sums: {
+      type: "string",
+      title: "Sums",
+      description:
+        "The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.",
+      default: "",
+    },
+    unit_columns: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Unit Columns",
+      description:
+        "The columns naming the currency or unit of the amounts, when the rows hold several of them; empty for a sample. A model is told, since the first rows it reads can all be in one currency.",
+      default: [],
+    },
     file_count: {
       type: "integer",
       minimum: 0,
@@ -24679,6 +26833,13 @@ export const RecordsExtractedEventSchema = {
         "Whether this is a sample of a selection too large to extract unasked; every document is extracted once the user confirms.",
       default: false,
     },
+    sample: {
+      type: "boolean",
+      title: "Sample",
+      description:
+        "Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.",
+      default: false,
+    },
     tool_call_id: {
       anyOf: [
         {
@@ -24726,10 +26887,20 @@ export const RefusalReasonSchema = {
     "input_too_large",
     "out_of_scope",
     "too_many_images",
+    "invalid_configuration",
+    "access_denied",
+    "invalid_query",
+    "unknown_value",
+    "source_answer_malformed",
+    "source_unavailable",
+    "no_matches",
+    "too_many_results",
+    "selection_too_large",
+    "item_too_large",
   ],
   title: "RefusalReason",
   description:
-    "Why a conversational turn was refused before any answer was attempted.",
+    "Why a conversational turn ended without an answer: because of its input, or because of what a live source it\nreads answered. Named for the outcome, not the source, so a caller can act on it whichever blueprint it called.\nRAG's retrieval outcomes stay on `RAGFailureStopEvent`.",
 } as const;
 
 export const RefusalStopEventSchema = {
@@ -24765,6 +26936,18 @@ export const RefusalStopEventSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     input_messages: {
       anyOf: [
@@ -24921,6 +27104,19 @@ export const RefusalStopEventSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -24952,9 +27148,20 @@ export const RefusalStopEventSchema = {
       description:
         "The answer parsed and validated against the `response_schema` the run was started with. The answer text holds the same JSON, so clients that read text only keep working.",
     },
+    notes: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Notes",
+      description:
+        "What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.",
+      default: [],
+    },
     reason: {
       $ref: "#/components/schemas/RefusalReason",
-      description: "What about the input made the turn unanswerable.",
+      description:
+        "Why the turn has no answer: its input, or what a live source answered.",
     },
     _event_name: {
       type: "string",
@@ -24979,7 +27186,7 @@ export const RefusalStopEventSchema = {
   required: ["reason", "_event_name", "_parent_event_names"],
   title: "RefusalStopEvent",
   description:
-    "Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The\nretrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
+    "Stop event for a turn that ended without an answer because of its input or because of what a live source\nanswered, not because of what RAG retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes\nstay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
 } as const;
 
 export const RepeaterSchema = {
@@ -25223,10 +27430,13 @@ export const RepeaterSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
+            $ref: "#/components/schemas/DatePicker",
           },
           {
-            $ref: "#/components/schemas/DatePicker",
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -26057,6 +28267,12 @@ export const RunStatisticsSchema = {
       description: "Has error events",
       default: false,
     },
+    has_timeouts: {
+      type: "boolean",
+      title: "Has Timeouts",
+      description: "A human, agent or bot did not answer a request in time",
+      default: false,
+    },
     has_pending: {
       type: "boolean",
       title: "Has Pending",
@@ -26404,6 +28620,452 @@ export const SandboxFileDisplayedEventSchema = {
   title: "SandboxFileDisplayedEvent",
   description:
     "The agent showed the user a file from their code sandbox, copied into our storage so it outlives the sandbox.\n\nChat clients attach it to the answer: OpenWebUI registers it as one of the message's files.",
+} as const;
+
+export const ScheduleActorSchema = {
+  properties: {
+    user_id: {
+      type: "string",
+      title: "User Id",
+      description: "The user's id.",
+    },
+    display_name: {
+      type: "string",
+      title: "Display Name",
+      description: "The user's name when they made the change.",
+    },
+  },
+  type: "object",
+  required: ["user_id", "display_name"],
+  title: "ScheduleActor",
+  description:
+    "The person who created or last changed a schedule, kept with a display name so the page needs no lookup.",
+} as const;
+
+export const ScheduleBlockReasonSchema = {
+  type: "string",
+  enum: [
+    "owner_deleted",
+    "owner_left_tenant",
+    "owner_disabled",
+    "owner_lost_schedule_access",
+    "owner_lost_agent_access",
+  ],
+  title: "ScheduleBlockReason",
+  description:
+    "Why a personal schedule's run was not started: its owner no longer may do what the schedule does.\n\nChecked again at every due occurrence, so a schedule whose owner gets the access back runs again on its own.",
+} as const;
+
+export const ScheduleCapabilitiesDTOSchema = {
+  properties: {
+    is_schedule_admin: {
+      type: "boolean",
+      title: "Is Schedule Admin",
+      description:
+        "May create system schedules and see, pause and delete every user's personal schedules.",
+    },
+  },
+  type: "object",
+  required: ["is_schedule_admin"],
+  title: "ScheduleCapabilitiesDTO",
+  description:
+    "What the caller may do on the Schedules page beyond their own personal schedules.\n\nDecided by the API, under the tenant ceiling and the sysadmin bypass, which the page cannot reproduce from the\nrules it sees.",
+} as const;
+
+export const ScheduleCreateRequestSchema = {
+  properties: {
+    kind: {
+      $ref: "#/components/schemas/ScheduleKind",
+      description: "A system schedule, or a personal one with a message.",
+      default: "system",
+    },
+    name: {
+      type: "string",
+      maxLength: 200,
+      minLength: 1,
+      title: "Name",
+      description: "Shown on the Schedules page.",
+    },
+    agent_class: {
+      type: "string",
+      minLength: 1,
+      title: "Agent Class",
+      description: "Class of the profile the schedule starts.",
+    },
+    agent_id: {
+      type: "string",
+      minLength: 1,
+      title: "Agent Id",
+      description: "Id of the profile the schedule starts.",
+    },
+    cron: {
+      $ref: "#/components/schemas/CronSchedule",
+      description: "When the schedule fires.",
+    },
+    message: {
+      anyOf: [
+        {
+          type: "string",
+          maxLength: 4000,
+          minLength: 1,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Message",
+      description:
+        "What a personal schedule sends to its chat agent; required for one, refused otherwise.",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["name", "agent_class", "agent_id", "cron"],
+  title: "ScheduleCreateRequest",
+  description:
+    "A new schedule. Unknown fields are refused, so a client cannot set what only the server may set.",
+} as const;
+
+export const ScheduleDTOSchema = {
+  properties: {
+    id: {
+      type: "string",
+      title: "Id",
+      description: "The schedule's id.",
+    },
+    kind: {
+      $ref: "#/components/schemas/ScheduleKind",
+      description: "Who the schedule belongs to.",
+    },
+    name: {
+      type: "string",
+      title: "Name",
+      description: "Shown on the Schedules page.",
+    },
+    agent_class: {
+      type: "string",
+      title: "Agent Class",
+      description: "Class of the profile the schedule starts.",
+    },
+    agent_id: {
+      type: "string",
+      title: "Agent Id",
+      description: "Id of the profile the schedule starts.",
+    },
+    agent_name: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Agent Name",
+      description: "Name of that profile, in the request's locale.",
+    },
+    cron: {
+      additionalProperties: true,
+      type: "object",
+      title: "Cron",
+      description:
+        "The stored cron positions and timezone, as stored, so an invalid one can still be edited.",
+    },
+    active: {
+      type: "boolean",
+      title: "Active",
+      description: "False while the schedule is paused.",
+    },
+    status: {
+      $ref: "#/components/schemas/ScheduleStatus",
+      description: "Whether the schedule can fire right now.",
+    },
+    next_runs: {
+      items: {
+        type: "string",
+        format: "date-time",
+      },
+      type: "array",
+      title: "Next Runs",
+      description:
+        "The next occurrences, in UTC; empty for every status except ok and agent_offline.",
+    },
+    last_run_at: {
+      anyOf: [
+        {
+          type: "string",
+          format: "date-time",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Last Run At",
+      description: "The occurrence the scheduler last fired.",
+    },
+    last_run_outcome: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/ScheduleRunOutcome",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Whether that occurrence's run was started.",
+    },
+    blocked_reason: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/ScheduleBlockReason",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "Why the last due run of a personal schedule was not started, while that holds.",
+    },
+    owner: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/ScheduleActor",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "Whose name a personal schedule runs in; None for a system one.",
+    },
+    message: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Message",
+      description: "What a personal schedule sends; None for a system one.",
+    },
+    editable: {
+      type: "boolean",
+      title: "Editable",
+      description:
+        "Whether the caller may change and resume it. An admin may see, pause and delete another user's personal schedule but not change it, since its runs act in that user's name.",
+    },
+    created_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/ScheduleActor",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "None for a schedule migrated from a profile.",
+    },
+    updated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/ScheduleActor",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Who changed it last.",
+    },
+    created_at: {
+      type: "string",
+      format: "date-time",
+      title: "Created At",
+    },
+    updated_at: {
+      type: "string",
+      format: "date-time",
+      title: "Updated At",
+    },
+  },
+  type: "object",
+  required: [
+    "id",
+    "kind",
+    "name",
+    "agent_class",
+    "agent_id",
+    "cron",
+    "active",
+    "status",
+    "next_runs",
+    "editable",
+    "created_at",
+    "updated_at",
+  ],
+  title: "ScheduleDTO",
+  description:
+    "A schedule as the Schedules page shows it. Carries no thread id: only the server may know or set it.",
+} as const;
+
+export const ScheduleKindSchema = {
+  type: "string",
+  enum: ["system", "personal"],
+  title: "ScheduleKind",
+  description:
+    "Who a schedule belongs to.\n\nA system schedule starts an agent built to run without a message and belongs to the tenant; a personal one sends\nits owner's message to a chat agent, in the owner's name (#2656).",
+} as const;
+
+export const SchedulePreviewDTOSchema = {
+  properties: {
+    next_runs: {
+      items: {
+        type: "string",
+        format: "date-time",
+      },
+      type: "array",
+      title: "Next Runs",
+      description: "The next occurrences, in UTC.",
+    },
+    rejection_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Rejection Reason",
+      description:
+        "Why saving this cron would be refused; None if it would be accepted.",
+    },
+  },
+  type: "object",
+  required: ["next_runs"],
+  title: "SchedulePreviewDTO",
+  description:
+    "What a cron would do if saved: its next runs, and why the deployment would refuse it, if it would.",
+} as const;
+
+export const SchedulePreviewRequestSchema = {
+  properties: {
+    cron: {
+      $ref: "#/components/schemas/CronSchedule",
+      description: "The cron to preview.",
+    },
+    schedule_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Schedule Id",
+      description:
+        "The schedule being edited, so its runs are not counted against it; None for a new one.",
+    },
+    kind: {
+      $ref: "#/components/schemas/ScheduleKind",
+      description:
+        "The kind of a new schedule; a personal one is also checked against the caller's own ceiling. An edited schedule is checked as the kind it is.",
+      default: "system",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["cron"],
+  title: "SchedulePreviewRequest",
+  description: "A cron being edited, checked before it is saved.",
+} as const;
+
+export const ScheduleRunOutcomeSchema = {
+  type: "string",
+  enum: ["started", "failed_to_start", "blocked"],
+  title: "ScheduleRunOutcome",
+  description:
+    "Whether the scheduler managed to start a run, not whether the run finished (#2657 reports that).",
+} as const;
+
+export const ScheduleStatusSchema = {
+  type: "string",
+  enum: [
+    "ok",
+    "paused",
+    "agent_offline",
+    "agent_not_schedulable",
+    "profile_missing",
+    "over_limit",
+    "invalid_schedule",
+    "blocked",
+  ],
+  title: "ScheduleStatus",
+  description:
+    "Whether a schedule can fire right now, judged from its target, its stored cron and, for a personal one,\nwhether its last due run was blocked because its owner lost access.",
+} as const;
+
+export const ScheduleTargetDTOSchema = {
+  properties: {
+    agent_class: {
+      type: "string",
+      title: "Agent Class",
+      description: "Class of the profile.",
+    },
+    agent_id: {
+      type: "string",
+      title: "Agent Id",
+      description: "Id of the profile.",
+    },
+    agent_name: {
+      type: "string",
+      title: "Agent Name",
+      description: "Name of the profile, in the request's locale.",
+    },
+  },
+  type: "object",
+  required: ["agent_class", "agent_id", "agent_name"],
+  title: "ScheduleTargetDTO",
+  description: "An agent profile the caller may aim a schedule at.",
+} as const;
+
+export const ScheduleUpdateRequestSchema = {
+  properties: {
+    name: {
+      type: "string",
+      maxLength: 200,
+      minLength: 1,
+      title: "Name",
+      description: "Shown on the Schedules page.",
+    },
+    cron: {
+      $ref: "#/components/schemas/CronSchedule",
+      description: "When the schedule fires.",
+    },
+    message: {
+      anyOf: [
+        {
+          type: "string",
+          maxLength: 4000,
+          minLength: 1,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Message",
+      description:
+        "A personal schedule's new message; required for one, refused for a system schedule.",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["name", "cron"],
+  title: "ScheduleUpdateRequest",
+  description:
+    "A schedule's new name and cron, and a personal one's message.\n\nThe target profile and the kind are fixed: the runs already live in the schedule's thread.",
 } as const;
 
 export const SearchContextCostPerQueryDTOSchema = {
@@ -28070,10 +30732,13 @@ export const SourcePipelineDTOSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
+            $ref: "#/components/schemas/DatePicker",
           },
           {
-            $ref: "#/components/schemas/DatePicker",
+            $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -28272,6 +30937,36 @@ export const StartEventSchema = {
       ],
       description: "Display description for the event",
     },
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
+    },
+    user: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/UserIdentity",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The user the run acts for; none on a scheduled run. Declared here because every caller sets it, the API as much as a delegating agent, and an undeclared one reaches the agent as an untyped dict.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description: "The locale the run answers in.",
+      default: "de",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -28331,6 +31026,18 @@ export const StopEventSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     _event_name: {
       type: "string",
@@ -28634,16 +31341,28 @@ export const StoreUserMemoryRequestedEventSchema = {
       ],
       description: "Display description for the event",
     },
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
+    },
+    user: {
+      $ref: "#/components/schemas/UserIdentity",
+      description: "User the memories belong to.",
+    },
     locale: {
       type: "string",
       title: "Locale",
       description:
         "Originating run's locale, so extraction prompts stay in the user's language.",
       default: "de",
-    },
-    user: {
-      $ref: "#/components/schemas/UserIdentity",
-      description: "User the memories belong to.",
     },
     messages: {
       items: {
@@ -29708,6 +32427,12 @@ export const ThreadDTOSchema = {
       description: "There are ExceptionEvent in the thread",
       default: false,
     },
+    has_timeouts: {
+      type: "boolean",
+      title: "Has Timeouts",
+      description: "A human, agent or bot did not answer a request in time",
+      default: false,
+    },
     is_hitl: {
       type: "boolean",
       title: "Is Hitl",
@@ -30424,9 +33149,25 @@ export const TokenResponseSchema = {
       description:
         "When the token last authenticated a request, to within five minutes; null if never",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Scope",
+      description:
+        "Access rules the token is limited to; aihub.admin.> is full access",
+    },
   },
   type: "object",
-  required: ["id", "name", "created_at", "expiry_date", "last_used_at"],
+  required: [
+    "id",
+    "name",
+    "created_at",
+    "expiry_date",
+    "last_used_at",
+    "scope",
+  ],
   title: "TokenResponse",
 } as const;
 
@@ -30487,6 +33228,21 @@ export const ToolApprovalRequestEventSchema = {
       const: "confirmation",
       title: "Hitl Type",
       default: "confirmation",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
     tool_call_id: {
       type: "string",
@@ -32276,6 +35032,7 @@ export const UsageLimitDTOSchema = {
     },
     limit: {
       type: "integer",
+      maximum: 1000000000,
       minimum: 1,
       title: "Limit",
       description: "Max calls per period for this pattern.",
@@ -32526,6 +35283,22 @@ export const UserIdentitySchema = {
         "Whether the user has the AIHubSysAdmin realm role but arrived through OpenWebUI's signed headers. Grants user access in the acting tenant instead of the sysadmin bypass.",
       default: false,
     },
+    token_scope: {
+      anyOf: [
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Token Scope",
+      description:
+        "The access rules the authenticating API token is limited to, or None when the credential is not limited. Serialized with the identity, so the agent runs a token starts, and every run they delegate to, stay within it.",
+    },
   },
   type: "object",
   required: ["id", "name", "email", "roles"],
@@ -32567,16 +35340,28 @@ export const UserMessageEventSchema = {
       ],
       description: "Display description for the event",
     },
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
+    },
+    user: {
+      $ref: "#/components/schemas/UserIdentity",
+      description: "User who sent the message",
+    },
     locale: {
       type: "string",
       title: "Locale",
       description:
         "The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.",
       default: "de",
-    },
-    user: {
-      $ref: "#/components/schemas/UserIdentity",
-      description: "User who sent the message",
     },
     messages: {
       items: {
@@ -33452,6 +36237,19 @@ export const WebSearchedEventSchema = {
         "Search engines that did not answer, with SearXNG's reason (a CAPTCHA, a rate limit), so a search every engine refused does not read as one that matched nothing.",
       default: [],
     },
+    notice: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Notice",
+      description:
+        "A general note for the user, in their language, when the premium search could not answer and the standard one did, so lower quality results are not a surprise; none otherwise.",
+    },
     tool_call_id: {
       anyOf: [
         {
@@ -33891,10 +36689,13 @@ export const AgentClassDTOWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
+            $ref: "#/components/schemas/DatePickerWritable",
           },
           {
-            $ref: "#/components/schemas/DatePickerWritable",
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -34141,10 +36942,13 @@ export const AgentConfigDTOWritableSchema = {
                 $ref: "#/components/schemas/ColorPickerWritable",
               },
               {
-                $ref: "#/components/schemas/CronInputWritable",
+                $ref: "#/components/schemas/DatePickerWritable",
               },
               {
-                $ref: "#/components/schemas/DatePickerWritable",
+                $ref: "#/components/schemas/DocumentTypeSelectWritable",
+              },
+              {
+                $ref: "#/components/schemas/ColumnSelectWritable",
               },
               {
                 $ref: "#/components/schemas/GroupWritable",
@@ -34417,17 +37221,25 @@ export const AgentInTheLoopRequestEventWritableSchema = {
         "Whether to share the display context with the other agent for UI consistency.",
       default: true,
     },
-    share_run_id: {
-      type: "boolean",
-      title: "Share Run Id",
+    tool_call_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Tool Call Id",
       description:
-        "Whether to share the run context with the other agent. Warning: In almost all cases, you will not want to share the run! The response subscription is scoped to the delegated run id, so sharing it makes every subscriber of a fan-out fire on every delegate.",
-      default: false,
+        "The tool call the delegation answers, when a model chose it in a tool loop.",
     },
     timeout_seconds: {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
         },
         {
           type: "null",
@@ -34435,7 +37247,22 @@ export const AgentInTheLoopRequestEventWritableSchema = {
       ],
       title: "Timeout Seconds",
       description:
-        "How long to wait for the delegated agent before synthesizing a failure. `None` (the default) waits forever, which is what a delegate that never starts — an offline agent, a mistyped agent_id — costs the caller: no stop event is ever published, so the caller's run never resumes. Set it when the caller cannot tolerate that, and note it only covers a delegate that does not answer: the timer lives in the caller's dispatcher process, so it dies with the response subscription it guards.",
+        "How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.",
+    },
+    max_timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Max Timeout Seconds",
+      description:
+        "When set, everything the delegated agent shows while it works starts `timeout_seconds` anew, up to this long in total: an agent with much to do is waited for, one that hangs is not. `None` (the default) keeps `timeout_seconds` fixed.",
     },
   },
   additionalProperties: true,
@@ -34498,6 +37325,72 @@ export const AgentInTheLoopResponseEventWritableSchema = {
   title: "AgentInTheLoopResponseEvent",
   description:
     "A response from an agent after completing a delegated task.\n\n### Why AgentInTheLoopResponseEvent?\nWhen an agent completes a task delegated through an `AgentInTheLoopRequestEvent`, the response:\n- Influences the workflow (since it's a `ControlEvent`), allowing the original agent to resume based on the result\n- Is visible to the UI (since it's also a `DisplayEvent`), enabling monitoring of agent interactions",
+} as const;
+
+export const AgentInTheLoopTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    max_timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Max Timeout Seconds",
+      description:
+        "The request's maximum, when that ended the wait rather than a lack of progress.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "AgentInTheLoopTimeoutEvent",
+  description:
+    "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.\n\nWith a `max_timeout_seconds` on the request, it showed no progress for that long, or was still working when that\nmaximum was reached.",
 } as const;
 
 export const AgentProcessStepDTOWritableSchema = {
@@ -35426,6 +38319,59 @@ export const BaseStoreMemoryEventWritableSchema = {
   title: "BaseStoreMemoryEvent",
   description:
     "Abstract base class for memory storage events.\n\n### Why BaseStoreMemoryEvent?\nThis event serves dual purposes in the Swiss AI Agent Protocol:\n- As a control event, it notifies downstream systems that memory state has changed\n- As a display event, it provides transparency to users about what was learned or stored\n\nAgents emit this event after persisting insights to long-term memory storage. The event captures\nboth the semantic changes (added/updated/deleted memories) and the knowledge graph updates\n(new/removed relations between entities). This transparency is crucial for user trust - they can\nsee what the agent learned and verify accuracy.\n\nThe event structure follows mem0's MemoryAdded response format, enabling real-time UI updates,\naudit trails, and triggering downstream workflows that depend on memory state.\n\nConcrete subclasses differentiate between user-scoped and organization-scoped memory storage.",
+} as const;
+
+export const BotInTheLoopTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "BotInTheLoopTimeoutEvent",
+  description:
+    "Nobody answered the question a `BotInTheLoopRequestEvent` posted to Slack or Teams in time.",
 } as const;
 
 export const CascadeSelectWritableSchema = {
@@ -36547,6 +39493,246 @@ export const ColorPickerWritableSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/ColorPicker",
 } as const;
 
+export const ColumnSelectWritableSchema = {
+  properties: {
+    is_formkit_element: {
+      type: "boolean",
+      const: true,
+      title: "Is Formkit Element",
+      description: "Indicates that this element is a FormKit element",
+      default: true,
+    },
+    if: {
+      anyOf: [
+        {
+          type: "string",
+          pattern: "^\\$.+",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "If",
+      description: "Conditional expression to show this element",
+    },
+    id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Id",
+      description: "Unique identifier for this element",
+    },
+    nullable: {
+      type: "boolean",
+      title: "Nullable",
+      description:
+        "Render with a sibling toggle that sets this field to null when off",
+      default: false,
+    },
+    defaultEnabled: {
+      anyOf: [
+        {
+          type: "boolean",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Defaultenabled",
+      description:
+        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
+    },
+    toggleLabel: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglelabel",
+      description:
+        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
+    },
+    toggleHelp: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglehelp",
+      description:
+        "For a nullable element, the help text shown under its toggle.",
+    },
+    formkit: {
+      type: "string",
+      const: "columnSelect",
+      title: "Formkit",
+      description: "Column select element.",
+      default: "columnSelect",
+    },
+    name: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Name",
+      description: "Name of this field",
+    },
+    label: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+      ],
+      title: "Label",
+      description: "Label of this field",
+    },
+    help: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Help",
+      description: "Help text of this field",
+    },
+    value: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "integer",
+        },
+        {
+          type: "number",
+        },
+        {
+          type: "boolean",
+        },
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          additionalProperties: {
+            type: "string",
+          },
+          type: "object",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Value",
+      description: "Default value for this field",
+    },
+    required: {
+      type: "boolean",
+      title: "Required",
+      description: "Whether this field is required",
+      default: false,
+    },
+    additional_validation_rules: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Additional Validation Rules",
+      description: "Validation expression",
+    },
+    typeRef: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Typeref",
+      description:
+        "Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.",
+    },
+    columnsByType: {
+      additionalProperties: {
+        items: {
+          anyOf: [
+            {
+              $ref: "#/components/schemas/LocaleString",
+            },
+            {
+              type: "string",
+            },
+          ],
+        },
+        type: "array",
+      },
+      type: "object",
+      title: "Columnsbytype",
+      description:
+        "The columns offered for each type, by the type's name, in table order.",
+      default: {},
+    },
+    placeholder: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Placeholder",
+      description: "Placeholder for the select",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["label"],
+  title: "ColumnSelect",
+  description:
+    'A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another\nfield of the same form, plus any the admin types in.\n\nPicking a type fills in its columns while none are picked yet or the previous type\'s are still all there, so a\ntype change never throws away columns the admin chose. The value is the list of column names in the admin\'s\nlanguage, as a table\'s header shows them.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            columns=ColumnSelect(\n                label=LocaleString(en="Columns"),\n                type_ref="instruction.document_type",\n                columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},\n            ),\n        )\n```',
+} as const;
+
 export const CompleteConversationEventWritableSchema = {
   properties: {
     event_id: {
@@ -36871,7 +40057,7 @@ export const ContextualizeConversationEventWritableSchema = {
       ],
       title: "User Query",
       description:
-        "The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.",
+        "The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.",
     },
     attached_file_names: {
       items: {
@@ -36985,6 +40171,27 @@ export const ContextualizedAgentEventWritableSchema = {
         },
         {
           $ref: "#/components/schemas/AgentInTheLoopExceptionEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/AgentInTheLoopTimeoutEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopChatTimeoutEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopConfirmationTimeoutEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopInputTimeoutEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/DelegatedProgressEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopTimeoutEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/BotInTheLoopTimeoutEventWritable",
         },
         {
           $ref: "#/components/schemas/HumanInTheLoopInputResponseEventWritable",
@@ -37117,6 +40324,9 @@ export const ContextualizedAgentEventWritableSchema = {
         },
         {
           $ref: "#/components/schemas/FollowUpQuestionsEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/NoticeEventWritable",
         },
         {
           $ref: "#/components/schemas/GuardEventWritable",
@@ -37400,219 +40610,6 @@ export const ConversationTitleEventWritableSchema = {
     "Carries a generated title for the whole conversation (thread), produced by the agent once a\ntopic becomes identifiable. The agent has the richest context about the conversation, so it\nowns this metadata instead of leaving it to the chat UI's task model.\n\nA thread receives a single, stable title: the agent emits this event only on the turn where a\ntitle is first determined and never again for that thread.",
 } as const;
 
-export const CronInputWritableSchema = {
-  properties: {
-    is_formkit_element: {
-      type: "boolean",
-      const: true,
-      title: "Is Formkit Element",
-      description: "Indicates that this element is a FormKit element",
-      default: true,
-    },
-    if: {
-      anyOf: [
-        {
-          type: "string",
-          pattern: "^\\$.+",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "If",
-      description: "Conditional expression to show this element",
-    },
-    id: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Id",
-      description: "Unique identifier for this element",
-    },
-    nullable: {
-      type: "boolean",
-      title: "Nullable",
-      description:
-        "Render with a sibling toggle that sets this field to null when off",
-      default: false,
-    },
-    defaultEnabled: {
-      anyOf: [
-        {
-          type: "boolean",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Defaultenabled",
-      description:
-        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
-    },
-    toggleLabel: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Togglelabel",
-      description:
-        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
-    },
-    toggleHelp: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Togglehelp",
-      description:
-        "For a nullable element, the help text shown under its toggle.",
-    },
-    formkit: {
-      type: "string",
-      const: "cronInput",
-      title: "Formkit",
-      description: "Cron schedule input element.",
-      default: "cronInput",
-    },
-    name: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Name",
-      description: "Name of this field",
-    },
-    label: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-      ],
-      title: "Label",
-      description: "Label of this field",
-    },
-    help: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Help",
-      description: "Help text of this field",
-    },
-    value: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "integer",
-        },
-        {
-          type: "number",
-        },
-        {
-          type: "boolean",
-        },
-        {
-          items: {
-            type: "string",
-          },
-          type: "array",
-        },
-        {
-          additionalProperties: {
-            type: "string",
-          },
-          type: "object",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Value",
-      description: "Default value for this field",
-    },
-    required: {
-      type: "boolean",
-      title: "Required",
-      description: "Whether this field is required",
-      default: false,
-    },
-    additional_validation_rules: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Additional Validation Rules",
-      description: "Validation expression",
-    },
-    timezonePlaceholder: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Timezoneplaceholder",
-      description: "Placeholder for the timezone select",
-    },
-    filter: {
-      type: "boolean",
-      title: "Filter",
-      description: "Whether to enable filtering/search on the timezone select",
-      default: true,
-    },
-  },
-  additionalProperties: true,
-  type: "object",
-  required: ["label"],
-  title: "CronInput",
-  description:
-    'A FormKit element for editing the cron schedule of a schedulable agent profile.\n\nThe element renders the five cron positions plus a timezone selector, and the submitted value\nmatches the fields of `CronSchedule`:\n{\n    "minute": str,\n    "hour": str,\n    "day_of_month": str,\n    "month": str,\n    "day_of_week": str,\n    "timezone": str,\n}\n\nPresets and the plain-language summary of the current schedule are delivered by the Admin UI\n(see the cron schedule configuration UI issue); this element only declares the contract.\n\n### Form Duality\n```python\nfrom swiss_ai_hub.core.form.elements.cron_input import CronInput\nfrom swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule\n\nclass MyAgentConfig(AgentConfig):\n    schedule: Annotated[\n        CronSchedule | CronInput | None,\n        Field(description="When this profile runs automatically"),\n    ] = None\n\n# Form mode - for rendering:\nconfig = MyAgentConfig(schedule=CronInput(label=LocaleString(en="Schedule")))\n\n# Data mode - from submission (Pydantic validates into CronSchedule):\nconfig = MyAgentConfig(schedule=CronSchedule(hour="12", timezone="Europe/Zurich"))\n```',
-} as const;
-
 export const CronStartEventWritableSchema = {
   properties: {
     event_id: {
@@ -37647,12 +40644,17 @@ export const CronStartEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
-    locale: {
-      type: "string",
-      title: "Locale",
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
       description:
-        "The locale the scheduled run reports its display output in.",
-      default: "de",
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
     user: {
       anyOf: [
@@ -37666,12 +40668,32 @@ export const CronStartEventWritableSchema = {
       description:
         "Always None — scheduled runs are system-initiated and carry no execution identity.",
     },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description:
+        "The locale the scheduled run reports its display output in.",
+      default: "de",
+    },
     scheduled_for: {
       type: "string",
       format: "date-time",
       title: "Scheduled For",
       description:
         "The cron occurrence this run fires for, in UTC. Distinct from `created_at`, which records when the scheduler published the event — the two differ by the scheduler's tick latency.",
+    },
+    schedule_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Schedule Id",
+      description:
+        "The schedule that fired this run. None for a run started by hand through the agent's CronStartEvent endpoint, which no schedule stands behind.",
     },
   },
   additionalProperties: true,
@@ -37945,6 +40967,81 @@ export const DatePickerWritableSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/DatePicker",
 } as const;
 
+export const DelegatedProgressEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the delegating `AgentInTheLoopRequestEvent`.",
+    },
+    tool_call_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Tool Call Id",
+      description: "The tool call the delegation answers, if any.",
+    },
+    agent_class: {
+      type: "string",
+      title: "Agent Class",
+      description: "The delegated agent's class.",
+    },
+    agent_id: {
+      type: "string",
+      title: "Agent Id",
+      description: "The delegated agent's profile.",
+    },
+    step: {
+      type: "string",
+      title: "Step",
+      description: "The step that started, in the run's locale.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "agent_class", "agent_id", "step"],
+  title: "DelegatedProgressEvent",
+  description:
+    "A step a delegated agent started, shown in the delegating run.\n\nA delegation a model chose as a tool runs on a thread and display of its own, so its answer reaches the model\nand not the user. This is what the user sees of it instead: each step as it starts, under the tool call.",
+} as const;
+
 export const DisplayEventWritableSchema = {
   properties: {
     event_id: {
@@ -37999,6 +41096,12 @@ export const DisplayStatisticsWritableSchema = {
       type: "boolean",
       title: "Has Errors",
       description: "Has error events",
+      default: false,
+    },
+    has_timeouts: {
+      type: "boolean",
+      title: "Has Timeouts",
+      description: "A human, agent or bot did not answer a request in time",
       default: false,
     },
     has_pending: {
@@ -38099,6 +41202,236 @@ export const DisplayStatisticsWritableSchema = {
   title: "DisplayStatistics",
   description:
     "Statistics for a display, including its runs, intended for API response.",
+} as const;
+
+export const DocumentTypeSelectWritableSchema = {
+  properties: {
+    is_formkit_element: {
+      type: "boolean",
+      const: true,
+      title: "Is Formkit Element",
+      description: "Indicates that this element is a FormKit element",
+      default: true,
+    },
+    if: {
+      anyOf: [
+        {
+          type: "string",
+          pattern: "^\\$.+",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "If",
+      description: "Conditional expression to show this element",
+    },
+    id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Id",
+      description: "Unique identifier for this element",
+    },
+    nullable: {
+      type: "boolean",
+      title: "Nullable",
+      description:
+        "Render with a sibling toggle that sets this field to null when off",
+      default: false,
+    },
+    defaultEnabled: {
+      anyOf: [
+        {
+          type: "boolean",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Defaultenabled",
+      description:
+        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
+    },
+    toggleLabel: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglelabel",
+      description:
+        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
+    },
+    toggleHelp: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglehelp",
+      description:
+        "For a nullable element, the help text shown under its toggle.",
+    },
+    formkit: {
+      type: "string",
+      const: "documentTypeSelect",
+      title: "Formkit",
+      description: "Document type select element.",
+      default: "documentTypeSelect",
+    },
+    name: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Name",
+      description: "Name of this field",
+    },
+    label: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+      ],
+      title: "Label",
+      description: "Label of this field",
+    },
+    help: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Help",
+      description: "Help text of this field",
+    },
+    value: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "integer",
+        },
+        {
+          type: "number",
+        },
+        {
+          type: "boolean",
+        },
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          additionalProperties: {
+            type: "string",
+          },
+          type: "object",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Value",
+      description: "Default value for this field",
+    },
+    required: {
+      type: "boolean",
+      title: "Required",
+      description: "Whether this field is required",
+      default: false,
+    },
+    additional_validation_rules: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Additional Validation Rules",
+      description: "Validation expression",
+    },
+    collectionsRef: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Collectionsref",
+      description:
+        "Dot path, from the form root, of the list of knowledge sources whose collections supply the options, e.g. 'knowledge_tool.sources'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. While no collection is chosen there is nothing to offer.",
+    },
+    placeholder: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Placeholder",
+      description: "Placeholder for the select",
+    },
+    options: {
+      items: {
+        additionalProperties: true,
+        type: "object",
+      },
+      type: "array",
+      title: "Options",
+      description: "Every offered type: `value` (its name) and `label`.",
+      default: [],
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["label"],
+  title: "DocumentTypeSelect",
+  description:
+    'A FormKit element for picking one document type among those ingestion classified in the collections chosen\nelsewhere on the same form.\n\nThe options come from the documents rather than from the whole type catalogue, each with how many documents of\nthe chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a\ntype are counted apart. The value is the type\'s name, as `DocumentType` stores it.\n\n`options` name every type the blueprint offers, each with its label: the counts come from the documents at\nruntime, the words from the blueprint, so the platform needs no translation of either.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            document_type=DocumentTypeSelect(\n                label=LocaleString(en="Document type"),\n                options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],\n                collections_ref="knowledge_tool.sources",\n            ),\n        )\n```',
 } as const;
 
 export const EmbeddingEventWritableSchema = {
@@ -38295,6 +41628,19 @@ export const ExtractRecordsEventWritableSchema = {
       title: "Fields",
       description:
         "What each row holds, in the user's words, e.g. 'date, item, amount'.",
+    },
+    record_kind: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Record Kind",
+      description:
+        "What one row stands for, e.g. 'invoice' or 'invoice line item'; none when it is left open.",
     },
     instructions: {
       anyOf: [
@@ -38820,10 +42166,13 @@ export const FullProcessInstanceDTOWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
+            $ref: "#/components/schemas/DatePickerWritable",
           },
           {
-            $ref: "#/components/schemas/DatePickerWritable",
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -39092,10 +42441,13 @@ export const GroupWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
+            $ref: "#/components/schemas/DatePickerWritable",
           },
           {
-            $ref: "#/components/schemas/DatePickerWritable",
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -39406,10 +42758,13 @@ export const HumanInDTOWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
+            $ref: "#/components/schemas/DatePickerWritable",
           },
           {
-            $ref: "#/components/schemas/DatePickerWritable",
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -39567,10 +42922,13 @@ export const HumanInSpecsWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
+            $ref: "#/components/schemas/DatePickerWritable",
           },
           {
-            $ref: "#/components/schemas/DatePickerWritable",
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -39736,6 +43094,21 @@ export const HumanInTheLoopChatRequestEventWritableSchema = {
       title: "Hitl Type",
       default: "chat",
     },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
+    },
   },
   additionalProperties: true,
   type: "object",
@@ -39810,6 +43183,59 @@ export const HumanInTheLoopChatResponseEventWritableSchema = {
   description: "Response containing chat-style input from a human operator.",
 } as const;
 
+export const HumanInTheLoopChatTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "HumanInTheLoopChatTimeoutEvent",
+  description:
+    "A chat question went unanswered. Its own class, like its response, so a step waiting for it does not also fire\nwhen an input or confirmation question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopConfirmationRequestEventWritableSchema = {
   properties: {
     event_id: {
@@ -39867,6 +43293,21 @@ export const HumanInTheLoopConfirmationRequestEventWritableSchema = {
       const: "confirmation",
       title: "Hitl Type",
       default: "confirmation",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
   },
   additionalProperties: true,
@@ -39942,6 +43383,59 @@ export const HumanInTheLoopConfirmationResponseEventWritableSchema = {
   description: "Response containing yes/no confirmation from a human operator.",
 } as const;
 
+export const HumanInTheLoopConfirmationTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "HumanInTheLoopConfirmationTimeoutEvent",
+  description:
+    "A yes/no question went unanswered. Its own class, like its response, so a step waiting for it does not also fire\nwhen an input or chat question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopInputRequestEventWritableSchema = {
   properties: {
     event_id: {
@@ -39999,6 +43493,21 @@ export const HumanInTheLoopInputRequestEventWritableSchema = {
       const: "input",
       title: "Hitl Type",
       default: "input",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
   },
   additionalProperties: true,
@@ -40074,6 +43583,59 @@ export const HumanInTheLoopInputResponseEventWritableSchema = {
     "Response containing free-form text input from a human operator.",
 } as const;
 
+export const HumanInTheLoopInputTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "HumanInTheLoopInputTimeoutEvent",
+  description:
+    "A free-text question went unanswered. Its own class, like its response, so a step waiting for it does not also\nfire when a confirmation or chat question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopQuestionsRequestEventWritableSchema = {
   properties: {
     event_id: {
@@ -40131,6 +43693,21 @@ export const HumanInTheLoopQuestionsRequestEventWritableSchema = {
       const: "chat",
       title: "Hitl Type",
       default: "chat",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
     questions: {
       items: {
@@ -40209,6 +43786,21 @@ export const HumanInTheLoopRequestEventWritableSchema = {
       title: "Hitl Type",
       description:
         "HITL type: 'input' (free-form text), 'confirmation' (yes/no), 'chat' (chat-style).",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
   },
   additionalProperties: true,
@@ -40290,6 +43882,59 @@ export const HumanInTheLoopResponseEventWritableSchema = {
   title: "HumanInTheLoopResponseEvent",
   description:
     "Base response from a human operator after a HITL request.\n\nUse the specific subclasses:\n- `HumanInTheLoopInputResponseEvent` for text input responses (popup dialog)\n- `HumanInTheLoopConfirmationResponseEvent` for yes/no confirmation responses (popup dialog)\n- `HumanInTheLoopChatResponseEvent` for chat-style responses (regular message)",
+} as const;
+
+export const HumanInTheLoopTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "HumanInTheLoopTimeoutEvent",
+  description:
+    "The person asked by a `HumanInTheLoopRequestEvent` did not answer within its `timeout_seconds`.",
 } as const;
 
 export const IconSelectorWritableSchema = {
@@ -40583,10 +44228,13 @@ export const IncidentFormDTOWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
+            $ref: "#/components/schemas/DatePickerWritable",
           },
           {
-            $ref: "#/components/schemas/DatePickerWritable",
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -41104,10 +44752,13 @@ export const IngestorDTOWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
+            $ref: "#/components/schemas/DatePickerWritable",
           },
           {
-            $ref: "#/components/schemas/DatePickerWritable",
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -43517,6 +47168,19 @@ export const LLMEventWritableSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -43573,6 +47237,18 @@ export const LLMStopEventWritableSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     input_messages: {
       anyOf: [
@@ -43729,6 +47405,19 @@ export const LLMStopEventWritableSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -43759,6 +47448,16 @@ export const LLMStopEventWritableSchema = {
       title: "Structured Output",
       description:
         "The answer parsed and validated against the `response_schema` the run was started with. The answer text holds the same JSON, so clients that read text only keep working.",
+    },
+    notes: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Notes",
+      description:
+        "What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.",
+      default: [],
     },
   },
   additionalProperties: true,
@@ -44886,6 +48585,19 @@ export const MessageWritableSchema = {
       ],
       title: "Tool Call Id",
       description: "The ID of the tool call, if applicable.",
+    },
+    reasoning_content: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Reasoning Content",
+      description:
+        "The model's thinking behind its tool calls, sent back to it while the tool loop runs.",
     },
     contents: {
       anyOf: [
@@ -46356,6 +50068,85 @@ export const NotAMetaQuestionEventWritableSchema = {
     "Internal \"all-clear\" gate signal: the user's message is a normal task, not a meta\nquestion about the agent. It releases the agent's normal entry steps, which depend\non it so they cannot start until meta-question detection has cleared the message.",
 } as const;
 
+export const NoticeEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    kind: {
+      $ref: "#/components/schemas/NoticeKind",
+      description: "What the notice is about.",
+    },
+    severity: {
+      $ref: "#/components/schemas/NoticeSeverity",
+      description: "How a client styles the notice.",
+      default: "info",
+    },
+    message: {
+      type: "string",
+      title: "Message",
+      description: "One line in the run's locale saying what happened.",
+    },
+    items: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Items",
+      description:
+        "The resources concerned, by the names the user knows them by.",
+      default: [],
+    },
+    hint: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Hint",
+      description: "What the user can do about it, in the run's locale.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["kind", "message"],
+  title: "NoticeEvent",
+  description:
+    "Something the user must know about how an answer came about, such as knowledge left out for lack of access.\n\nChat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the\nmodel said, and the answer then repeated it in other words.",
+} as const;
+
 export const OpenChatHitlResponseWritableSchema = {
   properties: {
     has_open_chat_hitl: {
@@ -46815,10 +50606,13 @@ export const ProcessClassDTOWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
+            $ref: "#/components/schemas/DatePickerWritable",
           },
           {
-            $ref: "#/components/schemas/DatePickerWritable",
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -47110,6 +50904,18 @@ export const RAGFailureStopEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
+    },
     answer: {
       anyOf: [
         {
@@ -47170,12 +50976,17 @@ export const RAGStartEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
-    locale: {
-      type: "string",
-      title: "Locale",
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
       description:
-        "The user's locale, guiding language or regional adaptations.",
-      default: "de",
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
     user: {
       anyOf: [
@@ -47188,6 +50999,13 @@ export const RAGStartEventWritableSchema = {
       ],
       description:
         "User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description:
+        "The user's locale, guiding language or regional adaptations.",
+      default: "de",
     },
     messages: {
       items: {
@@ -47297,6 +51115,18 @@ export const RAGSuccessStopEventWritableSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     answer: {
       anyOf: [
@@ -48105,6 +51935,23 @@ export const RecordsExtractedEventWritableSchema = {
       description:
         "Files matched, rows found, files that failed and why, and what was cut short.",
     },
+    sums: {
+      type: "string",
+      title: "Sums",
+      description:
+        "The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.",
+      default: "",
+    },
+    unit_columns: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Unit Columns",
+      description:
+        "The columns naming the currency or unit of the amounts, when the rows hold several of them; empty for a sample. A model is told, since the first rows it reads can all be in one currency.",
+      default: [],
+    },
     file_count: {
       type: "integer",
       minimum: 0,
@@ -48153,6 +52000,13 @@ export const RecordsExtractedEventWritableSchema = {
       title: "Awaiting Confirmation",
       description:
         "Whether this is a sample of a selection too large to extract unasked; every document is extracted once the user confirms.",
+      default: false,
+    },
+    sample: {
+      type: "boolean",
+      title: "Sample",
+      description:
+        "Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.",
       default: false,
     },
     tool_call_id: {
@@ -48210,6 +52064,18 @@ export const RefusalStopEventWritableSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     input_messages: {
       anyOf: [
@@ -48366,6 +52232,19 @@ export const RefusalStopEventWritableSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -48397,9 +52276,20 @@ export const RefusalStopEventWritableSchema = {
       description:
         "The answer parsed and validated against the `response_schema` the run was started with. The answer text holds the same JSON, so clients that read text only keep working.",
     },
+    notes: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Notes",
+      description:
+        "What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.",
+      default: [],
+    },
     reason: {
       $ref: "#/components/schemas/RefusalReason",
-      description: "What about the input made the turn unanswerable.",
+      description:
+        "Why the turn has no answer: its input, or what a live source answered.",
     },
   },
   additionalProperties: true,
@@ -48407,7 +52297,7 @@ export const RefusalStopEventWritableSchema = {
   required: ["reason"],
   title: "RefusalStopEvent",
   description:
-    "Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The\nretrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
+    "Stop event for a turn that ended without an answer because of its input or because of what a live source\nanswered, not because of what RAG retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes\nstay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
 } as const;
 
 export const RepeaterWritableSchema = {
@@ -48651,10 +52541,13 @@ export const RepeaterWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
+            $ref: "#/components/schemas/DatePickerWritable",
           },
           {
-            $ref: "#/components/schemas/DatePickerWritable",
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -49182,6 +53075,12 @@ export const RunStatisticsWritableSchema = {
       type: "boolean",
       title: "Has Errors",
       description: "Has error events",
+      default: false,
+    },
+    has_timeouts: {
+      type: "boolean",
+      title: "Has Timeouts",
+      description: "A human, agent or bot did not answer a request in time",
       default: false,
     },
     has_pending: {
@@ -50932,10 +54831,13 @@ export const SourcePipelineDTOWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
+            $ref: "#/components/schemas/DatePickerWritable",
           },
           {
-            $ref: "#/components/schemas/DatePickerWritable",
+            $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -51117,6 +55019,36 @@ export const StartEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
+    },
+    user: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/UserIdentity",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The user the run acts for; none on a scheduled run. Declared here because every caller sets it, the API as much as a delegating agent, and an undeclared one reaches the agent as an untyped dict.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description: "The locale the run answers in.",
+      default: "de",
+    },
   },
   additionalProperties: true,
   type: "object",
@@ -51158,6 +55090,18 @@ export const StopEventWritableSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
   },
   additionalProperties: true,
@@ -51405,16 +55349,28 @@ export const StoreUserMemoryRequestedEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
+    },
+    user: {
+      $ref: "#/components/schemas/UserIdentity",
+      description: "User the memories belong to.",
+    },
     locale: {
       type: "string",
       title: "Locale",
       description:
         "Originating run's locale, so extraction prompts stay in the user's language.",
       default: "de",
-    },
-    user: {
-      $ref: "#/components/schemas/UserIdentity",
-      description: "User the memories belong to.",
     },
     messages: {
       items: {
@@ -52109,6 +56065,12 @@ export const ThreadDTOWritableSchema = {
       type: "boolean",
       title: "Has Errors",
       description: "There are ExceptionEvent in the thread",
+      default: false,
+    },
+    has_timeouts: {
+      type: "boolean",
+      title: "Has Timeouts",
+      description: "A human, agent or bot did not answer a request in time",
       default: false,
     },
     is_hitl: {
@@ -52812,6 +56774,21 @@ export const ToolApprovalRequestEventWritableSchema = {
       const: "confirmation",
       title: "Hitl Type",
       default: "confirmation",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
     tool_call_id: {
       type: "string",
@@ -53711,16 +57688,28 @@ export const UserMessageEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
+    },
+    user: {
+      $ref: "#/components/schemas/UserIdentity",
+      description: "User who sent the message",
+    },
     locale: {
       type: "string",
       title: "Locale",
       description:
         "The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.",
       default: "de",
-    },
-    user: {
-      $ref: "#/components/schemas/UserIdentity",
-      description: "User who sent the message",
     },
     messages: {
       items: {
@@ -54219,6 +58208,19 @@ export const WebSearchedEventWritableSchema = {
       description:
         "Search engines that did not answer, with SearXNG's reason (a CAPTCHA, a rate limit), so a search every engine refused does not read as one that matched nothing.",
       default: [],
+    },
+    notice: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Notice",
+      description:
+        "A general note for the user, in their language, when the premium search could not answer and the standard one did, so lower quality results are not a surprise; none otherwise.",
     },
     tool_call_id: {
       anyOf: [

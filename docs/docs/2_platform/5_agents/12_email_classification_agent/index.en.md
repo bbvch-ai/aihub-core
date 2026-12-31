@@ -15,14 +15,8 @@ message in the inbox, decides which of your categories it belongs to, and moves 
 no category fits goes to a fallback folder, or stays in the inbox if you prefer, rather than being guessed into a
 bucket.
 
-Like the [Email Agent](../11_email_agent/), it has **no chat interface**. You configure it once in the Admin UI and
-trigger it programmatically — by another workflow, or via the API.
-
-::: warning There is no built-in schedule yet
-The agent has no recurring trigger you can set in the Admin UI. Every run has to be started from outside, so "triages
-itself" means "triages itself each time something asks it to". Until scheduling lands, drive it from whatever already
-runs on a timer in your environment.
-:::
+Like the [Email Agent](../11_email_agent/), it has **no chat interface**. You configure it once in the Admin UI and run
+it on one or more [schedules](../17_schedules/), or trigger it programmatically — by another workflow, or via the API.
 
 ::: warning It never sends email
 The agent speaks IMAP only — there is no SMTP anywhere in it. It reads, it files, it creates folders. It cannot put a
@@ -153,23 +147,9 @@ wrong folder, sharpen the descriptions of the two categories being confused.
 
 ### Schedule
 
-The agent can run itself. Enable **Schedule** on the profile and give it the five cron positions plus a timezone; leave
-it disabled and the agent only runs when something triggers it.
-
-| Field            | Example         | Description                                 |
-| ---------------- | --------------- | ------------------------------------------- |
-| **Minute**       | `0`             | `0-59`. `*/15` means every fifteen minutes. |
-| **Hour**         | `*`             | `0-23`.                                     |
-| **Day of month** | `*`             | `1-31`.                                     |
-| **Month**        | `*`             | `1-12`.                                     |
-| **Day of week**  | `*`             | `0-6`, Sunday is `0`.                       |
-| **Timezone**     | `Europe/Zurich` | The zone the positions are read in.         |
-
-The timezone is what makes "every day at 08:00" mean the same thing all year: occurrences are worked out in that zone,
-so a daily schedule keeps its wall-clock time across daylight-saving changes.
-
-Every position has to be filled in. A blank or malformed one is rejected when you save, rather than being stored and
-quietly breaking the profile.
+The agent can run itself on [schedules](../17_schedules/) you create on the **Schedules** page: pick this profile,
+choose how often it repeats and in which timezone, and save. A profile can have several schedules, for example every five
+minutes during office hours and hourly at night. Without one, the agent only runs when something triggers it.
 
 ::: tip Start hourly, then tighten
 `0 * * * *` — on the hour — is a good first schedule. It gives you a run an hour to inspect before you decide whether
@@ -196,7 +176,8 @@ up as a failed run in tracing, and it is worth investigating: it means something
 
 ::: warning Three things to know about scheduled runs
 - **They are invisible in the chat UI.** A scheduled run belongs to no user, so it does not appear in anyone's
-  conversation list. Watch them in tracing instead. Choosing who sees them is planned separately.
+  conversation list. The Schedules page shows when each schedule last started a run; watch the runs themselves in
+  tracing. Choosing who sees them is planned separately.
 - **They are not metered.** Usage limits are enforced on requests that arrive over HTTP, and a scheduled run does not
   make one. A very frequent schedule against a busy mailbox can consume a lot of model budget unnoticed — the **Max
   Messages** cap bounds a single run, and the schedule bounds how often that happens.

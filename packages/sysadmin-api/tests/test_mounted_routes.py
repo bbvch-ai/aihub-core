@@ -22,7 +22,14 @@ def _api_paths() -> dict[str, dict]:
         "/my-tenants",
         "/{tenant_id}/users/",
         "/{tenant_id}/roles/",
+        "/branding/default",
+        "/branding/images/{image_id}",
     ],
 )
 def test_sysadmin_app_serves_get_route_used_by_sysadmin_web(path: str) -> None:
     assert "get" in _api_paths().get(path, {}), f"GET /api/v1{path} is not mounted on sysadmin-api"
+
+
+def test_sysadmin_app_serves_the_access_matrix() -> None:
+    """Mounted before ``get_tenant`` so ``/{tenant_id}`` does not take the ``access-matrix`` segment."""
+    assert "get" in _api_paths().get("/admin/tenants/access-matrix", {})

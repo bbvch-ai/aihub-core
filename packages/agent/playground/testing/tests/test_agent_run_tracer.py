@@ -9,8 +9,10 @@ from openinference.semconv.trace import OpenInferenceSpanKindValues, SpanAttribu
 from opentelemetry import trace
 from opentelemetry.trace import NonRecordingSpan, SpanContext, StatusCode, TraceFlags
 from pydantic import BaseModel
+from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.dispatcher import TraceStore
 from swiss_ai_hub.core.events.agent import StartEvent
+from swiss_ai_hub.core.secrets import SecretRedactor
 from swiss_ai_hub.core.topics import AgentInstanceTopic
 
 from swiss_ai_hub.agent.tracing.agent_run_tracer import AgentRunTracer
@@ -144,7 +146,7 @@ class TestTraceStepStart:
         ):
             mock_ctx.attach.return_value = "token"
 
-            async with tracer.trace_step_start(topic, dummy_step, {"arg": "val"}) as span:
+            async with tracer.trace_step_start(topic, dummy_step, {"arg": "val"}, SecretRedactor.none()) as span:
                 assert span is mock_span
 
         mock_tracer.start_span.assert_called_once()
@@ -167,7 +169,7 @@ class TestTraceStepStart:
             mock_ctx.attach.return_value = "token"
 
             with pytest.raises(ValueError):
-                async with tracer.trace_step_start(topic, dummy_step, {}) as _:
+                async with tracer.trace_step_start(topic, dummy_step, {}, SecretRedactor.none()) as _:
                     raise ValueError("step failed")
 
             mock_ctx.detach.assert_called_once_with("token")
@@ -195,7 +197,7 @@ class TestTraceStepStart:
         ):
             mock_ctx.attach.return_value = "token"
 
-            async with tracer.trace_step_start(topic, dummy_step, {"event": event}) as span:
+            async with tracer.trace_step_start(topic, dummy_step, {"event": event}, SecretRedactor.none()) as span:
                 assert span is mock_span
 
         attributes = mock_tracer.start_span.call_args.kwargs["attributes"]
@@ -218,7 +220,7 @@ class TestTraceStepStop:
 
         mock_span = MagicMock()
 
-        await tracer.trace_step_stop(mock_span, None, topic)
+        await tracer.trace_step_stop(mock_span, None, topic, SecretRedactor.none())
 
         mock_span.set_attributes.assert_called_once()
         attrs = mock_span.set_attributes.call_args[0][0]
@@ -248,7 +250,7 @@ class TestTraceStepStop:
         semantic_event.token_count_total = None
 
         mock_span = MagicMock()
-        await tracer.trace_step_stop(mock_span, [semantic_event], topic)
+        await tracer.trace_step_stop(mock_span, [semantic_event], topic, SecretRedactor.none())
 
         # Now test the final step reads the cached output
         stop_event = MagicMock()
@@ -257,10 +259,40 @@ class TestTraceStepStop:
         stop_event.to_trace_dict.return_value = {"type": "stop"}
 
         mock_span2 = MagicMock()
-        await tracer.trace_step_stop(mock_span2, [stop_event], topic)
+        await tracer.trace_step_stop(mock_span2, [stop_event], topic, SecretRedactor.none())
 
         attrs = mock_span2.set_attributes.call_args_list[-1][0][0]
         assert attrs["langfuse.trace.output"] == "final answer"
+
+
+class TestTokenScopeOnTheTrace:
+    """A run started with a scoped API token shows the scope on its trace, as metadata and a filterable tag (#2653)."""
+
+    SCOPE = ["aihub.user.service.agent", "aihub.user.agent.TestAgent.test-1"]
+
+    @staticmethod
+    async def _trace_attributes(tracer: AgentRunTracer, topic: AgentInstanceTopic, token_scope: list[str] | None):
+        user = UserIdentity(id="user-42", name="Alice", email="alice@example.com", roles=[], token_scope=token_scope)
+        await tracer.trace_run_start(topic, StartEvent(user=user))
+        span = MagicMock()
+
+        await tracer.trace_step_stop(span, None, topic, SecretRedactor.none())
+
+        return span.set_attributes.call_args[0][0]
+
+    @pytest.mark.asyncio
+    async def test_a_scoped_run_shows_its_scope(self, tracer: AgentRunTracer, topic: AgentInstanceTopic) -> None:
+        attrs = await self._trace_attributes(tracer, topic, self.SCOPE)
+
+        assert attrs["langfuse.trace.metadata.token_scope"] == self.SCOPE
+        assert AgentRunTracer.TOKEN_SCOPED_TAG in attrs["langfuse.trace.tags"]
+
+    @pytest.mark.asyncio
+    async def test_an_unscoped_run_shows_none(self, tracer: AgentRunTracer, topic: AgentInstanceTopic) -> None:
+        attrs = await self._trace_attributes(tracer, topic, None)
+
+        assert "langfuse.trace.metadata.token_scope" not in attrs
+        assert attrs["langfuse.trace.tags"] == [topic.agent_class, topic.agent_id]
 
 
 class TestTraceStepError:
@@ -270,7 +302,7 @@ class TestTraceStepError:
         mock_span = MagicMock()
         error = RuntimeError("something broke")
 
-        tracer.trace_step_error(mock_span, error)
+        tracer.trace_step_error(mock_span, error, SecretRedactor.none())
 
         mock_span.set_status.assert_called_once_with(StatusCode.ERROR, "something broke")
 
@@ -287,7 +319,7 @@ class TestTraceStepOk:
 
 
 class TestAitlWrapperSpan:
-    """Tests for start_aitl_wrapper_span / end_aitl_wrapper_span — AITL bridge spans."""
+    """Tests for start_aitl_wrapper_span / close_aitl_wrapper_span — AITL bridge spans."""
 
     @pytest.fixture
     def caller_topic(self) -> AgentInstanceTopic:
@@ -356,28 +388,15 @@ class TestAitlWrapperSpan:
         assert "traceparent" in carrier
         assert await trace_store.get_aitl_target_agent_class(target_run_id) == "WorkerAgent"
 
-    @pytest.mark.asyncio
-    async def test_end_sets_ok_status(self, tracer: AgentRunTracer, caller_topic: AgentInstanceTopic) -> None:
+    def test_close_claims_no_outcome_it_cannot_know(self) -> None:
+        """The delegated run answers through JetStream later; its own spans carry how it ended."""
         mock_span = MagicMock()
-        await tracer.end_aitl_wrapper_span(mock_span, success=True, target_topic=caller_topic)
-        mock_span.set_status.assert_called_once_with(StatusCode.OK)
-        mock_span.end.assert_called_once()
 
-    @pytest.mark.asyncio
-    async def test_end_sets_error_status(self, tracer: AgentRunTracer, caller_topic: AgentInstanceTopic) -> None:
-        mock_span = MagicMock()
-        await tracer.end_aitl_wrapper_span(mock_span, success=False, target_topic=caller_topic)
-        mock_span.set_status.assert_called_once_with(StatusCode.ERROR, "Delegated agent failed")
-        mock_span.end.assert_called_once()
+        AgentRunTracer.close_aitl_wrapper_span(mock_span)
 
-    @pytest.mark.asyncio
-    async def test_end_sets_output_from_cached_llm_answer(
-        self, tracer: AgentRunTracer, caller_topic: AgentInstanceTopic, trace_store: TraceStore
-    ) -> None:
-        mock_span = MagicMock()
-        await trace_store.store_output(caller_topic.execution_context_id, "The delegated agent's answer")
-        await tracer.end_aitl_wrapper_span(mock_span, success=True, target_topic=caller_topic)
-        mock_span.set_attribute.assert_called_once_with(SpanAttributes.OUTPUT_VALUE, "The delegated agent's answer")
+        mock_span.end.assert_called_once()
+        mock_span.set_status.assert_not_called()
+        mock_span.set_attribute.assert_not_called()
 
 
 class TestAitlParentContext:
@@ -435,7 +454,7 @@ class TestTraceStepStartAitl:
         ):
             mock_ctx.attach.return_value = "token"
 
-            async with tracer.trace_step_start(topic, dummy_step, {}) as span:
+            async with tracer.trace_step_start(topic, dummy_step, {}, SecretRedactor.none()) as span:
                 assert span is mock_span
 
         call_kwargs = mock_tracer.start_span.call_args
@@ -457,7 +476,7 @@ class TestTraceStepStopAitl:
         await trace_store.store_aitl_parent_context(eci, _FAKE_TRACEPARENT, topic.agent_class)
 
         mock_span = MagicMock()
-        await tracer.trace_step_stop(mock_span, None, topic)
+        await tracer.trace_step_stop(mock_span, None, topic, SecretRedactor.none())
 
         attrs = mock_span.set_attributes.call_args[0][0]
         assert "langfuse.trace.name" not in attrs
@@ -481,7 +500,7 @@ class TestTraceStepStopAitl:
         await trace_store.store_aitl_parent_context(eci, _FAKE_TRACEPARENT, "DifferentAgent")
 
         mock_span = MagicMock()
-        await tracer.trace_step_stop(mock_span, None, topic)
+        await tracer.trace_step_stop(mock_span, None, topic, SecretRedactor.none())
 
         attrs = mock_span.set_attributes.call_args[0][0]
         assert "langfuse.trace.name" in attrs
@@ -500,7 +519,7 @@ class TestTraceStepStopAitl:
         await trace_store.store_aitl_parent_context(eci, _FAKE_TRACEPARENT, topic.agent_class)
 
         mock_span = MagicMock()
-        await tracer.trace_step_stop(mock_span, None, topic)
+        await tracer.trace_step_stop(mock_span, None, topic, SecretRedactor.none())
 
         attrs = mock_span.set_attributes.call_args[0][0]
         assert attrs["langfuse.session.id"] == topic.thread_id
@@ -591,7 +610,7 @@ class TestTraceStepStartRunContext:
         ):
             mock_ctx.attach.return_value = "token"
 
-            async with tracer.trace_step_start(topic, dummy_step, {}) as span:
+            async with tracer.trace_step_start(topic, dummy_step, {}, SecretRedactor.none()) as span:
                 assert span is mock_span
 
         call_kwargs = mock_tracer.start_span.call_args
@@ -615,7 +634,7 @@ class TestTraceStepStartRunContext:
         ):
             mock_ctx.attach.return_value = "token"
 
-            async with tracer.trace_step_start(topic, dummy_step, {}) as span:
+            async with tracer.trace_step_start(topic, dummy_step, {}, SecretRedactor.none()) as span:
                 assert span is mock_span
 
         call_kwargs = mock_tracer.start_span.call_args

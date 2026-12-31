@@ -1,0 +1,61 @@
+---
+tool:
+  label: Chiedere a un agente
+  approval_summary: 'Chiedere a {agent}: {message}'
+  approval_summary_structured: Avviare {agent} con {event}
+  message: 'La richiesta all''agente, completa e autonoma: l''agente non vede questa
+    conversazione, quindi fornisci ogni dettaglio necessario. Per raccogliere valori da documenti,
+    indica ogni valore in una colonna propria con il suo significato esatto. Non chiedere mai
+    soltanto «l''importo» di una riga: chiedi l''importo prima dello sconto, lo sconto in
+    percentuale e l''importo dopo lo sconto in tre colonne. Una categoria definita da una regola è
+    riportata di rado, e l''agente la indovinerebbe per ogni documento separatamente: chiedi i fatti
+    riportati che la determinano, come l''unità, il periodo e il tipo di lavoro, e classifica tu le
+    righe secondo la definizione della regola. Se chiedi comunque la categoria, inserisci nella
+    richiesta la definizione di ciascuno dei suoi valori.'
+  description: Chiedi all'agente %{agent}. %{purpose}
+  structured: 'Lo avvia con i suoi input, compilati esattamente come li descrivono i parametri:
+    %{purpose}'
+result:
+  not_offered: Questo agente non è disponibile in questa conversazione.
+  invalid_arguments: 'L''agente non è stato avviato, gli argomenti non corrispondono ai suoi
+    input: %{problems}. Correggili e chiamalo di nuovo.'
+  no_answer: "%{agent} non ha risposto: nessun progresso per %{seconds} s. Non chiederglielo di nuovo in questa risposta; rispondi senza di lui. Di' all'utente che %{agent} non ha finito, che una richiesta più mirata può funzionare e che un amministratore può controllare quell'agente e aumentare «Attendere una risposta (secondi)» nel profilo di questo assistente."
+  still_working: "%{agent} stava ancora lavorando dopo %{minutes} minuti, l'attesa massima di questo assistente. Non chiederglielo di nuovo in questa risposta; rispondi senza di lui. Di' all'utente che %{agent} non ha finito, che conviene dividere la richiesta in richieste più piccole e che un amministratore può aumentare «Attesa massima (minuti)» nel profilo di questo assistente."
+  failed: L'agente ha fallito senza rispondere. Rispondi senza di lui e dillo.
+  empty: L'agente ha terminato senza rispondere. Rispondi senza di lui e dillo.
+  notes: "Note su come è nata questa risposta, non ancora mostrate all'utente:"
+  table_expired: L'agente ha creato una tabella, ma non è più salvata. Chiedine una
+    nuova all'agente.
+steps:
+  ask_as_tool:
+    name: Chiedere a un altro agente
+    description: Avvia l'agente scelto dal modello, per l'utente che chiede
+  answer_tool_call:
+    name: Restituire la risposta dell'agente
+    description: Restituisce la risposta dell'agente al ciclo di strumenti del modello
+config:
+  agent:
+    label: Agente
+    help: Un profilo di agente che il modello può interpellare. L'assistente stesso non viene
+      mai offerto.
+  approval:
+    label: Approvazione
+    help: Vale anche per l'avvio di questo agente con i propri input. Una regola di approvazione
+      più severa del ciclo di strumenti su «Chiedere a un agente» si applica al suo posto.
+  only_listed:
+    label: Solo gli agenti elencati
+    help: Offre solo gli agenti elencati qui. Altrimenti il modello può interpellare ogni
+      agente a cui l'utente ha accesso.
+  default_approval:
+    label: Approvazione per gli altri agenti
+    help: Quando una chiamata a un agente non elencato qui richiede l'approvazione dell'utente.
+      Avviare un tale agente con i propri input chiede sempre, e una regola di approvazione
+      più severa del ciclo di strumenti su «Chiedere a un agente» si applica al suo posto.
+  timeout_seconds:
+    label: Attendere una risposta (secondi)
+    help: "Quanto a lungo il modello attende un agente che non mostra progressi. Tutto ciò che l'agente mostra mentre lavora fa ripartire l'attesa, al massimo fino all'attesa massima. Dopo, il modello viene informato che l'agente non ha risposto e prosegue senza."
+  max_wait_minutes:
+    label: "Attesa massima (minuti)"
+    help: "Quanto a lungo il modello attende un agente in totale, anche se mostra progressi. Da aumentare per gli agenti che leggono molti documenti."
+  agents_help: Agenti con una propria approvazione. Con «Solo gli agenti elencati» attivo,
+    gli unici offerti.

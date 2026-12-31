@@ -109,7 +109,7 @@ async def _(agent_runner: AgentTestRunner):
         patch(f"{SPINE_MODULE}.generate_title", no_metadata),
         patch(f"{SPINE_MODULE}.generate_follow_up_questions", no_metadata),
     ):
-        async with agent_runner.test_run() as topic:
+        async with agent_runner.test_run(delay_before_stop=30) as topic:
             await agent_runner.send_event_from_topic(
                 start_event=UserMessageEvent(
                     messages=[ChatMessage(content="Call echo", role=MessageRole.USER)],

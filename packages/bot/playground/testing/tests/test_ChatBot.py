@@ -10,6 +10,7 @@ from bson import ObjectId
 from httpx import ASGITransport, AsyncClient
 from mongoengine import connect, disconnect, get_db
 from swiss_ai_hub.core.auth import AccessChecker
+from swiss_ai_hub.core.events.agent import NoticeEvent, NoticeKind, NoticeSeverity
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.infrastructure import AIHubSettings, MongoSettings, enable_logging
 from swiss_ai_hub.core.infrastructure.api.startup_tenant_settings import StartupTenantSettings
@@ -44,6 +45,7 @@ STREAM_ENDPOINT = f"{BASE_URL}/agent/chat/completions/{AGENT_CLASS}/{AGENT_ID}/s
 SERVICE_ENDPOINT = f"{BASE_URL}/service"
 
 CONVERSATION_ID = "test_conversation_id"
+SLACK_CONVERSATION_ID = "B0TEST:T0TEST:D0TEST:1700000000.000100"
 BOT_ID = "test_bot_id"
 USER_ID = "test_user_id"
 USER_EMAIL = "test@example.com"
@@ -164,18 +166,19 @@ def patch_requests_adapter(monkeypatch, test_runner):
 @pytest.fixture
 def cleanup_conversation():
     """Clean up conversation and thread state before each test."""
-    thread_id = str(str_to_object_id(CONVERSATION_ID))
+    conversation_ids = [CONVERSATION_ID, SLACK_CONVERSATION_ID]
+    thread_ids = [ObjectId(str(str_to_object_id(conversation_id))) for conversation_id in conversation_ids]
     # Clean up before test (connection may not exist yet)
     try:
-        ConversationEntity.objects(conversation_id=CONVERSATION_ID).delete()
-        get_db()[ThreadEntity.Settings.name].delete_one({"_id": ObjectId(thread_id)})
+        ConversationEntity.objects(conversation_id__in=conversation_ids).delete()
+        get_db()[ThreadEntity.Settings.name].delete_many({"_id": {"$in": thread_ids}})
     except Exception:
         pass
     yield
     # Clean up after test (connection may be closed)
     try:
-        ConversationEntity.objects(conversation_id=CONVERSATION_ID).delete()
-        get_db()[ThreadEntity.Settings.name].delete_one({"_id": ObjectId(thread_id)})
+        ConversationEntity.objects(conversation_id__in=conversation_ids).delete()
+        get_db()[ThreadEntity.Settings.name].delete_many({"_id": {"$in": thread_ids}})
     except Exception:
         pass
 
@@ -190,7 +193,11 @@ async def test_runner(captured_responses):
         HealthController(auth=auth).get_health(), AgentChatController(auth=auth).completions_json().completions_stream()
     )
     await runner.start_simulation()
-    return runner
+    yield runner
+    # Every runner joins the same durable queue group, so one left running takes and answers a later test's message.
+    await runner.agent_control_event_subscriber.stop()
+    await runner.discovery_subscriber.stop()
+    await runner.nc.close()
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -350,3 +357,82 @@ async def test_stream_response(
     assert test_runner.responses[-1].payload["from"]["id"] == BOT_ID
     assert test_runner.responses[-1].payload["recipient"]["id"] == USER_ID
     assert test_runner.responses[-1].payload["text"] == "First chunk.\nSecond chunk."
+
+
+ACCESS_NOTICE = NoticeEvent(
+    kind=NoticeKind.SKIPPED_KNOWLEDGE,
+    severity=NoticeSeverity.WARNING,
+    message="Not searched, because you do not have access",
+    items=["HR handbook"],
+    hint="Ask an administrator for access.",
+)
+
+
+def _user_message(conversation_id: str, channel_id: str) -> dict:
+    with open(Path(__file__).parent / "user_message.json") as file:
+        payload: dict = json.loads(file.read())
+    payload["serviceUrl"] = SERVICE_ENDPOINT
+    payload["conversation"]["id"] = conversation_id
+    payload["from"]["id"] = USER_ID
+    payload["from"]["name"] = USER_EMAIL
+    payload["recipient"]["id"] = BOT_ID
+    payload["id"] = ACTIVITY_ID
+    payload["channelId"] = channel_id
+    return payload
+
+
+@pytest.mark.asyncio
+async def test_teams_reply_shows_run_notice_in_its_own_card_container(
+    test_runner: SimulatedAgentBotTestRunner,
+    client: AsyncClient,
+    patch_requests_adapter,
+    setup_test_credentials,
+    signed_headers,
+    resolve_sender_as,
+):
+    test_runner.simulated_events.insert(0, ACCESS_NOTICE.model_copy(update={"event_id": str(ObjectId())}))
+    resolve_sender_as(USER_EMAIL)
+
+    response = await client.post(
+        url=JSON_ENDPOINT, json=_user_message(CONVERSATION_ID, "msteams"), headers=signed_headers
+    )
+
+    assert response.status_code == 200
+    reply = test_runner.responses[-1].payload
+    assert reply["text"] == "First chunk.\nSecond chunk."
+    [card] = reply["attachments"]
+    [container] = card["content"]["body"]
+    assert container["style"] == "warning"
+    assert [block["text"] for block in container["items"]] == [
+        ACCESS_NOTICE.message,
+        "- HR handbook",
+        ACCESS_NOTICE.hint,
+    ]
+    persisted = ConversationEntity.get_messages_by_conversation_id(CONVERSATION_ID, BOT_ID)
+    assert ACCESS_NOTICE.message not in persisted[-1].content[0].text
+
+
+@pytest.mark.asyncio
+async def test_slack_reply_shows_run_notice_in_its_own_context_block(
+    test_runner: SimulatedAgentBotTestRunner,
+    client: AsyncClient,
+    patch_requests_adapter,
+    setup_test_credentials,
+    signed_headers,
+    resolve_sender_as,
+):
+    test_runner.simulated_events.insert(0, ACCESS_NOTICE.model_copy(update={"event_id": str(ObjectId())}))
+    resolve_sender_as(USER_EMAIL)
+
+    response = await client.post(
+        url=JSON_ENDPOINT, json=_user_message(SLACK_CONVERSATION_ID, "slack"), headers=signed_headers
+    )
+
+    assert response.status_code == 200
+    reply = test_runner.responses[-1].payload
+    assert reply["text"] == "First chunk.\nSecond chunk."
+    section, context = reply["channelData"]["blocks"]
+    assert section["text"]["text"] == "First chunk.\nSecond chunk."
+    assert context["type"] == "context"
+    assert context["elements"][0]["text"] == f":warning: *{ACCESS_NOTICE.message}*"
+    assert ACCESS_NOTICE.message not in reply["channelData"]["text"]

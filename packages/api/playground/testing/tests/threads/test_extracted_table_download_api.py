@@ -46,7 +46,9 @@ async def client() -> AsyncGenerator[AsyncClient]:
 
 def _thread(member_id: str = TEST_USER_OID) -> ThreadDTO:
     member = MinimalUserDTO(id=member_id, name="Member", email=TEST_USER_EMAIL)
-    return ThreadDTO(id=THREAD_ID, name="Invoices", users=[member], agents=[], created_at="2026-10-25T00:00:00")
+    return ThreadDTO(
+        id=THREAD_ID, name="Invoices", users=[member], agents=[], created_at="2026-10-25T00:00:00"
+    ).with_stored_agents([])
 
 
 def _persisted(extraction_id: str = "x1", file: ExtractedTableFile | None = FILE) -> MagicMock:

@@ -19,6 +19,10 @@
         :tenant-id="tenantId"
         :tenant-name="tenant?.name ?? tenantId"
       />
+      <TenantAdminAccessRulesTransfer
+        :tenant-id="tenantId"
+        :tenant-name="tenant?.name ?? tenantId"
+      />
       <FormKit
         :key="tenantId"
         type="form"
@@ -84,7 +88,6 @@ watch([tenant, tenantsAreLoading], ([newTenant, loading]) => {
     name: newTenant.name,
     description: newTenant.description,
     access_rules: newTenant.access_rules,
-    chat_disclaimer: newTenant.chat_disclaimer,
   })
   saveFailed.value = false
 }, { immediate: true })

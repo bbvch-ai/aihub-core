@@ -11,6 +11,9 @@ knowledge_searched_event:
   name: Wissen durchsucht
   description: Der Agent hat die Wissenssammlungen durchsucht, auf die der Benutzer
     verwiesen hat.
+knowledge_document_read_event:
+  name: Wissensdokument gelesen
+  description: Der Agent hat einen Teil eines Wissensdokuments gelesen.
 web_pages_fetched_event:
   name: Webseiten gelesen
   description: Der Agent hat die Webseiten gelesen, die der Benutzer verlinkt hat.
@@ -31,6 +34,9 @@ tool_loop_condensed_event:
 conversation_title_event:
   name: Gesprächstitel
   description: Der Agent hat einen Titel erstellt, der das Thema des Gesprächs zusammenfasst.
+notice_event:
+  name: Hinweis
+  description: "Dem Benutzer wurde ein Hinweis zum Zustandekommen der Antwort angezeigt."
 follow_up_questions_event:
   name: Folgefragen
   description: Der Agent hat Folgefragen vorgeschlagen, die der Benutzer als Nächstes
@@ -287,9 +293,10 @@ context_composed_event:
   name: Angereicherter Kontext
   description: Der Chat-Verlauf, den das Modell erhält, mit allen abgerufenen Kontextblöcken
 refusal_stop_event:
-  name: Zug abgelehnt
-  description: Der Assistent hat diesen Zug wegen der Eingabe abgelehnt und dem Benutzer
-    den Grund genannt.
+  name: Zug nicht beantwortet
+  description: Der Assistent hat diesen Zug ohne Antwort beendet, wegen der Eingabe
+    oder wegen der Antwort einer Quelle, die er liest, und dem Benutzer den Grund
+    genannt.
 contextualize_conversation_event:
   name: Konversation einordnen
   description: Frage wird verstanden
@@ -351,9 +358,23 @@ hitl_questions_request_event:
   name: Fragen zur Bestätigung
   description: Der Agent bittet den Benutzer, die Teile einer Anfrage zu bestätigen
     oder zu korrigieren, als Formular, wo der Client eines zeigt, sonst als Chat-Nachricht.
+hitl_timeout_event:
+  name: Keine Antwort erhalten
+  description: Niemand hat die Frage rechtzeitig beantwortet, der Agent fährt ohne
+    Antwort fort.
+aitl_timeout_event:
+  name: Beauftragter Agent antwortet nicht
+  description: Der Agent, an den eine Aufgabe übergeben wurde, hat nicht rechtzeitig
+    geantwortet.
+bitl_timeout_event:
+  name: Keine Antwort im Kanal
+  description: Niemand hat die Frage in Slack oder Teams rechtzeitig beantwortet.
 search_web_event:
   name: Im Web suchen
   description: Das Web wird durchsucht
 web_searched_event:
   name: Web durchsucht
   description: Der Agent hat das Web durchsucht und die besten Treffer gelesen.
+delegated_progress_event:
+  name: "Beauftragter Agent arbeitet"
+  description: "Ein Schritt des Agenten, den dieser Werkzeugaufruf gefragt hat, hat begonnen."

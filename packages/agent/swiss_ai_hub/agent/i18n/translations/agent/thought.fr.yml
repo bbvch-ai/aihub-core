@@ -6,6 +6,9 @@ write_answer_based_on_few_shot_examples: Rédige une réponse basée sur des exe
 searching_knowledge: Recherche de connaissances
 retrieving_from: Récupération depuis %{source}
 preparing_knowledge: Traitement des connaissances
+knowledge_outside_token_scope: "Aucune des connaissances de cet agent n'entre dans\
+  \ la portée du jeton d'API qui a lancé cette exécution : rien n'a donc été recherché.\
+  \ Ajoutez ces connaissances à la portée du jeton pour qu'elles soient recherchées."
 test: Test
 no_context_sufficiency_check: Aucune vérification de la suffisance du contexte n'a
   été configurée et effectuée.

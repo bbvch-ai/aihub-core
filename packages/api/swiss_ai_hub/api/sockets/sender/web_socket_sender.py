@@ -1,8 +1,10 @@
 import asyncio
 import logging
+from collections.abc import Callable, Coroutine
 
 from cachetools import TTLCache
 from swiss_ai_hub.core.events.agent import DisplayEvent
+from swiss_ai_hub.core.persistence.messaging.entities.persisted_agent_event_entity import PersistedAgentEventEntity
 from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import ThreadEntity
 from swiss_ai_hub.core.topics.agents import AgentInstanceTopic
 
@@ -10,7 +12,10 @@ from swiss_ai_hub.api.sockets.manager.web_socket_manager import WebSocketManager
 
 logger = logging.getLogger(__name__)
 
-_USERS_IN_THREAD_CACHE: TTLCache[str, asyncio.Task[list[str]]] = TTLCache(maxsize=128, ttl=60)
+_THREAD_CACHE: TTLCache[str, asyncio.Task[ThreadEntity]] = TTLCache(maxsize=128, ttl=60)
+# Each cached list is extended in place as agents speak (thread_agents, _add_speaker). A copy would let an agent that
+# starts speaking after the lookup past scoped connections until the entry expires.
+_SPEAKER_CACHE: TTLCache[str, asyncio.Task[list[tuple[str, str]]]] = TTLCache(maxsize=128, ttl=60)
 
 
 class WebSocketSender:
@@ -36,30 +41,66 @@ class WebSocketSender:
         self.ws_manager = ws_manager
 
     @staticmethod
-    async def get_users_in_thread(thread_id: str) -> list[str]:
-        """Retrieves the users associated with a thread ID.
+    async def get_thread(thread_id: str) -> ThreadEntity:
+        """Retrieves the thread an event belongs to, for its users and agents."""
+        return await WebSocketSender._shared_lookup(_THREAD_CACHE, thread_id, ThreadEntity.get_thread_by_id)
 
-        Caches the lookup task rather than its result: each display event is handled in its own task, and caching only
-        the result let every event of a burst miss the cache while the first lookup was still waiting.
-        """
-        lookup = _USERS_IN_THREAD_CACHE.get(thread_id)
+    @staticmethod
+    async def thread_agents(thread: ThreadEntity, topic: AgentInstanceTopic) -> list[tuple[str, str]]:
+        """Every agent stored on the thread or with an event in it, which a scoped connection must cover as a thread
+        read must. The event's own agent joins the cached speakers, so an agent that starts speaking after the lookup
+        holds back the thread's later events too, not only its own."""
+        speakers = await WebSocketSender._shared_lookup(_SPEAKER_CACHE, topic.thread_id, WebSocketSender._speakers_of)
+        for agent in WebSocketManager.agents_of_event(topic):
+            if agent not in speakers:
+                speakers.append(agent)
+        return [(agent.agent_class, agent.agent_id) for agent in thread.agents] + speakers
+
+    @staticmethod
+    def note_speaker(topic: AgentInstanceTopic) -> None:
+        """Adds the event's agent to the thread's cached speakers while no lookup is needed, so a scoped connection
+        opening within the cache's minute does not miss an agent that spoke while none was open."""
+        lookup = _SPEAKER_CACHE.get(topic.thread_id)
         if lookup is None:
-            lookup = asyncio.create_task(WebSocketSender._load_users_in_thread(thread_id))
-            lookup.add_done_callback(lambda done: WebSocketSender._forget_failed_lookup(thread_id, done))
-            _USERS_IN_THREAD_CACHE[thread_id] = lookup
+            return
+        for agent in WebSocketManager.agents_of_event(topic):
+            if lookup.done():
+                WebSocketSender._add_speaker(lookup, agent)
+            else:
+                lookup.add_done_callback(lambda done, agent=agent: WebSocketSender._add_speaker(done, agent))
+
+    @staticmethod
+    def _add_speaker(lookup: asyncio.Task[list[tuple[str, str]]], agent: tuple[str, str]) -> None:
+        if lookup.cancelled() or lookup.exception() is not None:
+            return
+        if agent not in lookup.result():
+            lookup.result().append(agent)
+
+    @staticmethod
+    async def _speakers_of(thread_id: str) -> list[tuple[str, str]]:
+        speakers = await asyncio.to_thread(PersistedAgentEventEntity.agents_by_thread, [thread_id])
+        return speakers.get(thread_id, [])
+
+    @staticmethod
+    async def _shared_lookup[T](
+        cache: TTLCache[str, asyncio.Task[T]], thread_id: str, load: Callable[[str], Coroutine[object, object, T]]
+    ) -> T:
+        """Caches the lookup task rather than its result: each display event is handled in its own task, and caching
+        only the result let every event of a burst miss the cache while the first lookup was still waiting.
+        """
+        lookup = cache.get(thread_id)
+        if lookup is None:
+            lookup = asyncio.create_task(load(thread_id))
+            lookup.add_done_callback(lambda done: WebSocketSender._forget_failed_lookup(cache, thread_id, done))
+            cache[thread_id] = lookup
         # Shielded: one cancelled event handler must not cancel the lookup that the other events are waiting for.
         return await asyncio.shield(lookup)
 
     @staticmethod
-    async def _load_users_in_thread(thread_id: str) -> list[str]:
-        thread = await ThreadEntity.get_thread_by_id(thread_id)
-        return [user.user_id for user in thread.users]
-
-    @staticmethod
-    def _forget_failed_lookup(thread_id: str, done: asyncio.Task[list[str]]) -> None:
+    def _forget_failed_lookup[T](cache: TTLCache[str, asyncio.Task[T]], thread_id: str, done: asyncio.Task[T]) -> None:
         """Drops a cancelled or failed lookup, so a later event retries it instead of inheriting the failure."""
-        if (done.cancelled() or done.exception() is not None) and _USERS_IN_THREAD_CACHE.get(thread_id) is done:
-            del _USERS_IN_THREAD_CACHE[thread_id]
+        if (done.cancelled() or done.exception() is not None) and cache.get(thread_id) is done:
+            del cache[thread_id]
 
     async def send_event(self, event: DisplayEvent, topic: AgentInstanceTopic):
         """
@@ -67,8 +108,16 @@ class WebSocketSender:
         - Find the thread's users.
         - Convert the event into a ContextualizedAgentEvent.
         - Send the event to each user via WebSocketManager.
+
+        Only a member's scoped connection needs the thread's agents, so they are looked up only when one is open.
         """
         logger.debug(f"Sending event {event.event_name} to thread {topic.thread_id}")
-        users = await self.get_users_in_thread(topic.thread_id)
-        for user in users:
-            await self.ws_manager.send_agent_event(event, topic, user)
+        thread = await self.get_thread(topic.thread_id)
+        user_ids = [user.user_id for user in thread.users]
+        thread_agents = None
+        if self.ws_manager.has_scoped_connection(user_ids):
+            thread_agents = await self.thread_agents(thread, topic)
+        else:
+            self.note_speaker(topic)
+        for user_id in user_ids:
+            await self.ws_manager.send_agent_event(event, topic, user_id, thread_agents)

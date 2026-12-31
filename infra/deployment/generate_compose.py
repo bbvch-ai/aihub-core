@@ -7,6 +7,7 @@ version-pinned image tags and clean filenames (no stage/hardware suffixes).
 """
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -60,6 +61,8 @@ SPEND_LOG_ENV_SETTINGS = {
 }
 SPEND_LOG_CLEANUP_CRON_KEY = "maximum_spend_logs_cleanup_cron"
 SPEND_LOG_CLEANUP_INTERVAL_KEY = "maximum_spend_logs_retention_interval"
+
+SANDBOX_MIRROR_TEMPLATE = "templates/configs/sandbox-mirror.sh.j2"
 
 # Configuration specs: (template_path, output_dir, output_name_pattern)
 CONFIG_SPECS = [
@@ -115,6 +118,7 @@ CONFIG_SPECS = [
     ("templates/configs/s3-entrypoint.sh.j2", "configs/seaweedfs", "s3-entrypoint.sh"),
     ("templates/configs/s3-init-buckets.sh.j2", "configs/seaweedfs", "init-buckets.sh"),
     ("templates/configs/s3-ttl-init.sh.j2", "configs/seaweedfs", "ttl-init.sh"),
+    (SANDBOX_MIRROR_TEMPLATE, "configs/sandbox-mirror", "sandbox-mirror.sh"),
     ("templates/configs/pg-init-multiple-dbs.sh.j2", "configs/postgres", "init-multiple-dbs.sh"),
     ("templates/configs/openwebui-init-openwebui.sh.j2", "configs/openwebui", "init-openwebui.sh"),
     ("templates/configs/ferretdb-init.sh.j2", "configs/ferretdb", "init-ferretdb.sh"),
@@ -150,8 +154,6 @@ KEYCLOAK_MANAGED_TEMPLATES = [
 # Static directories copied verbatim (no Jinja2 rendering).
 # (source_dir relative to DEPLOYMENT_DIR, output_dir relative to ROOT_DIR)
 STATIC_COPY_DIRS = [
-    ("templates/openwebui-disclaimer", "configs/openwebui/disclaimer"),
-    ("templates/openwebui-style", "configs/openwebui/style"),
     ("templates/openwebui_functions", "configs/openwebui/functions"),
     ("templates/litellm_functions", "configs/litellm"),
     ("templates/oauth2-proxy", "configs/oauth2-proxy"),
@@ -162,6 +164,11 @@ STATIC_COPY_DIRS = [
 STATIC_COPY_FILES = [
     ("templates/configs/keycloak-theme-logo.png", "configs/keycloak/themes/aihub/login/resources/img", "logo.png"),
     ("templates/configs/keycloak-theme-info.ftl", "configs/keycloak/themes/aihub/login", "info.ftl"),
+    (
+        "templates/configs/keycloak-theme-theme-resources.ftl",
+        "configs/keycloak/themes/aihub/login",
+        "theme-resources.ftl",
+    ),
     (
         "templates/configs/keycloak-theme-messages_en.properties",
         "configs/keycloak/themes/aihub/login/messages",
@@ -210,6 +217,45 @@ def env_guard_vars():
     return sorted(names)
 
 
+# The aihub login theme, as the keycloak service mounts it (relative to ROOT_DIR).
+KEYCLOAK_THEME_DIR = Path("configs/keycloak/themes/aihub")
+
+
+def keycloak_theme_files(env: Environment, config_data: dict) -> dict[str, bytes]:
+    """Every file the generator writes into the login theme, by path relative to ROOT_DIR."""
+    files = {}
+    for template_path, output_dir, name_pattern in CONFIG_SPECS:
+        if Path(output_dir).is_relative_to(KEYCLOAK_THEME_DIR):
+            context = {"stage": "default", "gpu_enabled": False, **config_data}
+            files[f"{output_dir}/{name_pattern}"] = env.get_template(template_path).render(context).encode("utf-8")
+    for src_rel, dst_rel, filename in STATIC_COPY_FILES:
+        if Path(dst_rel).is_relative_to(KEYCLOAK_THEME_DIR):
+            files[f"{dst_rel}/{filename}"] = (DEPLOYMENT_DIR / src_rel).read_bytes()
+    return files
+
+
+def keycloak_theme_digest(env: Environment, config_data: dict) -> str:
+    """Labels the keycloak service, so that `docker compose up` recreates it when the login theme changes.
+
+    Production Keycloak keeps a theme's messages and properties until it restarts, and a deploy that only replaces
+    theme files changes nothing compose compares, so the new texts would never show.
+    """
+    digest = hashlib.sha256()
+    for path, content in sorted(keycloak_theme_files(env, config_data).items()):
+        digest.update(f"{path}\0".encode() + content + b"\0")
+    return digest.hexdigest()[:16]
+
+
+def sandbox_mirror_digest(env: Environment) -> str:
+    """Labels the sandbox-mirror service, so that `docker compose up` recreates it when its script changes.
+
+    The script is one bind-mounted file: a deploy that only replaces it changes nothing compose compares, and the running
+    container keeps the old file's inode, so the mirror would keep running the old script.
+    """
+    script = env.get_template(SANDBOX_MIRROR_TEMPLATE).render().encode("utf-8")
+    return hashlib.sha256(script).hexdigest()[:16]
+
+
 def load_config():
     """Load compose-config.yml"""
     config_path = DEPLOYMENT_DIR / "compose-config.yml"
@@ -234,7 +280,7 @@ OWN_IMAGE_LICENSES = {
     "sysadmin-web": "AGPL-3.0-or-later",
     "imap_agent": "Apache-2.0",
     "email_classification_agent": ENTERPRISE_LICENSE,
-    "release_notes_agent": "Apache-2.0",
+    "jira_agent": "Apache-2.0",
     "llm_wrapping_agent": "Apache-2.0",
     "universal_agent": ENTERPRISE_LICENSE,
     "web_fetch_agent": "Apache-2.0",
@@ -256,9 +302,10 @@ OWN_IMAGE_LICENSES = {
     # Backup plane variants (dagster webserver/daemon are wired below; the
     # `backup-code` gRPC server runs our packages/backup code directly).
     "backup-code": "AGPL-3.0-or-later",
-    # MinerU upstream is Apache-2.0 with an additional commercial-use threshold
-    # clause (see LICENSES.md). We ship thin wrapper images that inherit the
-    # upstream terms — the SPDX-identifiable base is Apache-2.0.
+    # MinerU 3.x ships under the MinerU Open Source License: Apache-2.0 plus a
+    # commercial-use threshold and an attribution duty for online services. We
+    # ship thin wrapper images that inherit the upstream terms — the
+    # SPDX-identifiable base is Apache-2.0, as is the baked-in Pro-2605 model.
     "mineru-api": "Apache-2.0",
     "mineru-vlm": "Apache-2.0",
 }
@@ -729,6 +776,8 @@ def main():
     # Shared with the compose template so every rendered variant is also mounted.
     env.globals["litellm_variants"] = LITELLM_VARIANTS
     env.globals["env_guard_vars"] = env_guard_vars()
+    env.globals["keycloak_theme_digest"] = keycloak_theme_digest(env, config_data)
+    env.globals["sandbox_mirror_digest"] = sandbox_mirror_digest(env)
 
     if args.check_env:
         from dev_env_secret_check import check_dev_env_secrets

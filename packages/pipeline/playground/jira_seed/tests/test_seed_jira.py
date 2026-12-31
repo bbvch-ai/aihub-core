@@ -6,6 +6,8 @@ import pytest
 from playground.jira_seed.seed_jira import (
     RELEASE_LABEL,
     SEED_LABEL,
+    AgentFixture,
+    JiraSeedCli,
     JiraSeeder,
     JiraSite,
     ReleaseTickets,
@@ -268,12 +270,41 @@ class TestRelease:
         with pytest.raises(RuntimeError, match="Unknown release ticket kind"):
             ReleaseTickets.load().ticket(0, ["epic"])
 
-    def test_a_ticket_carries_the_fix_version_and_the_release_label(self):
-        fields = _seeder({}).release_fields("ENG", "2.0", ("bug", "Fix it", "Text"))
+    def test_a_ticket_carries_the_fix_version_the_release_label_and_the_labels_asked_for(self):
+        fields = _seeder({}).release_fields("ENG", "2.0", ("bug", "Fix it", "Text"), ["customer-visible"])
 
         assert fields["fixVersions"] == [{"name": "2.0"}]
-        assert fields["labels"] == [SEED_LABEL, RELEASE_LABEL]
+        assert fields["labels"] == [SEED_LABEL, RELEASE_LABEL, "customer-visible"]
         assert fields["issuetype"] == {"id": "2"}
+
+    def test_every_tenth_ticket_is_long_and_ends_on_a_fact_found_nowhere_else(self):
+        tickets = ReleaseTickets.load()
+        kinds = ["bug", "story", "improvement", "task"]
+
+        lengths = [len(tickets.ticket(number, kinds)[2]) for number in range(20)]
+        longest = tickets.ticket(9, kinds)[2]
+
+        others = [length for number, length in enumerate(lengths) if number not in (4, 9, 14, 19)]
+        assert min(lengths[9], lengths[19]) > 3 * max(lengths[4], lengths[14]) > 3 * max(others)
+        assert longest.endswith("answers within 180 milliseconds.")
+        assert sum("180 milliseconds" in tickets.ticket(n, kinds)[2] for n in range(20)) == 2
+
+    def test_release_labels_reach_every_ticket_of_the_release(self):
+        site = _RecordingSite(
+            {
+                "/rest/api/2/project/ALPHA/versions": [{"name": "size-10"}],
+                "/rest/api/2/issue/bulk": {"issues": [{"key": "ALPHA-9"}]},
+            },
+            groups=[],
+        )
+        site.search = lambda jql, fields="summary": []
+        seeder = JiraSeeder(site)
+        seeder._types["ALPHA"] = [{"id": "1", "name": "Task"}, {"id": "2", "name": "Bug"}]
+
+        seeder.release("ALPHA", "size-10", 10, ["bug", "task"], ReleaseTickets.load(), ["customer-visible"])
+
+        [bulk] = [body for _, path, body in site.calls if path == "/rest/api/2/issue/bulk"]
+        assert {"customer-visible" in update["fields"]["labels"] for update in bulk["issueUpdates"]} == {True}
 
     def test_a_release_is_created_in_batches_and_every_ticket_assigned_to_the_seeding_account(self):
         site = _RecordingSite(
@@ -301,3 +332,60 @@ class TestRelease:
 
         assert not [path for _, path, _ in site.calls if path == "/rest/api/2/issue/bulk"]
         assert "release 2.0: 1 tickets already there" in capsys.readouterr().out
+
+
+class TestAgentFixture:
+    def test_the_permitted_project_holds_every_case_of_the_ticket_and_the_other_one_ticket(self):
+        fixture = AgentFixture.load()
+
+        assert len(fixture.permitted) == 6
+        assert len(fixture.other) == 1
+        cases = [issue.case for issue in [*fixture.permitted, *fixture.other]]
+        assert len(cases) == len(set(cases))
+        assert all(case.startswith("agent-") for case in cases)
+
+    def test_only_the_import_capacity_ticket_lacks_acceptance_criteria(self):
+        lacking = [
+            issue.case for issue in AgentFixture.load().permitted if "Acceptance criteria" not in issue.text("[~me]")
+        ]
+
+        assert lacking == ["agent-import-capacity"]
+
+    def test_the_tickets_no_answer_may_name_are_internal_or_in_the_other_project(self):
+        fixture = AgentFixture.load()
+        cedar = [issue for issue in fixture.permitted if "Cedar" in issue.text("[~me]")]
+
+        assert [issue.labels for issue in cedar] == [["internal"]]
+        assert ["Birch" in issue.text("[~me]") for issue in fixture.other] == [True]
+        assert {version for issue in fixture.permitted for version in issue.fix_versions} == {"2.0", "3.0"}
+
+    def test_both_projects_are_seeded_with_the_versions_created_first(self):
+        site = _RecordingSite(
+            {
+                "/rest/api/2/project/ALPHA/components": [],
+                "/rest/api/2/project/ALPHA/versions": [],
+                "/rest/api/2/project/BETA/components": [],
+                "/rest/api/2/project/BETA/versions": [{"name": "2.0"}],
+            },
+            groups=[],
+        )
+        site.search = lambda jql, fields: []
+        seeder = JiraSeeder(site)
+        offered = {name: {} for name in ("summary", "description", "labels", "fixVersions", "assignee")}
+        for project in ("ALPHA", "BETA"):
+            seeder._types[project] = [{"id": "1", "name": "Story"}, {"id": "2", "name": "Bug"}]
+            seeder._types[project].append({"id": "3", "name": "Improvement"})
+            for type_id in ("1", "2", "3"):
+                seeder._fields[(project, type_id)] = offered
+
+        seeded = seeder.agent_fixture("ALPHA", "BETA", AgentFixture.load())
+
+        versions = [body["name"] for method, path, body in site.calls if path == "/rest/api/2/version"]
+        assert versions == ["2.0", "3.0"]
+        created = [body["fields"] for method, path, body in site.calls if path == "/rest/api/2/issue"]
+        assert [fields["project"]["key"] for fields in created] == ["ALPHA"] * 6 + ["BETA"]
+        assert len(seeded) == 7
+
+    def test_the_fixture_needs_exactly_two_projects(self):
+        with pytest.raises(RuntimeError, match="needs two projects"):
+            JiraSeedCli._seed_agent_fixture(JiraSeeder(_RecordingSite({}, groups=[])), ["ALPHA"])

@@ -218,8 +218,22 @@ class MyRetrieveEvent(ControlAndDisplayEvent):
 | `DisplayEvent` | `display.DisplayEvent` | Base class for display events |
 | `ChunkEvent`   | `display.ChunkEvent`   | Streaming text output         |
 | `ThoughtEvent` | `display.ThoughtEvent` | Agent reasoning transparency  |
+| `NoticeEvent`  | `display.NoticeEvent`  | A note beside the answer      |
 | `CostEvent`    | `cost.CostEvent`       | Cost tracking base            |
 | `LLMCostEvent` | `cost.LLMCostEvent`    | LLM token/cost reporting      |
+
+A note the user must read about how an answer came about (knowledge left out for lack of access, an unreadable
+attachment or page, anonymisation, a tool loop stopped at its limit) is a `NoticeEvent`, sent with
+`EventDisplayer.display_notice(kind, message, items=..., severity=..., hint=...)`. Never write it as a `ChunkEvent`:
+every chat client shows a notice apart from the answer (a card under the answer in OpenWebUI, a warning container in
+Teams, a context block in Slack, `aihub_notices` on the OpenAI-compatible API), while a chunk reads as the model's
+answer. See ADR `2026_12_18_notices_shown_apart_from_the_answer`.
+
+An agent that a calling agent may ask keeps what its notices said on its stop event: `LLMStopEvent.notes` (and so
+`RefusalStopEvent.notes`) holds the sentences in the run's locale. Clients never show them, since the cards already did.
+`answer_text()` returns the answer alone, as on every other stop event; code that wants the notes reads `notes`. A
+calling model receives them from `AgentTools` as its tool result, labelled as not yet shown to its own user, except
+after an answer given in a response schema, which it receives as its JSON alone.
 
 ### Semantic events (OpenInference compatible)
 
@@ -307,6 +321,7 @@ Requests and results of the capabilities every chat blueprint calls (see the age
 | `ReadAttachedFilesEvent`          | `attached_file`                  | Asks for the message's files, fitted to the room left                 |
 | `AttachedFilesReadEvent`          | `attached_file`                  | The files' contents as one context block                              |
 | `AttachedFileEvent`               | `attached_file` (`DisplayEvent`) | One file: the text the model received, its status and its citation id |
+| `KnowledgeDocumentReadEvent`      | `knowledge` (`DisplayEvent`)     | One part a document tool read, listed as a source by its citation id  |
 
 ### Tool-loop events
 

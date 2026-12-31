@@ -131,3 +131,5 @@ the tenant offers, and nothing on the sysadmin plane (`sys_admin_user()` endpoin
 - `2026_02_20_keycloak_tenant_assignment_via_groups.md` — `/tenants/<id>` groups as the membership mechanism
 - `2026_04_14_tenant_scoped_roles.md` — Tenant-scoped roles (the rule layer the sysadmin bypass sits above)
 - `2025_12_28_keycloak_as_identity_broker.md` — Keycloak as sole OIDC provider (premise for realm-role-based signals)
+- `2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass.md` — Narrows this bypass: a token a user issued never
+  carries it; only logins and the static superuser token do

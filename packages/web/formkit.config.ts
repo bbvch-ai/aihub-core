@@ -1,6 +1,8 @@
 import AgentSelector from '@core/components/FormKit/AgentSelector.vue'
+import BoundedInputNumber from '@core/components/FormKit/BoundedInputNumber.vue'
 import ChipsInput from '@core/components/FormKit/ChipsInput.vue'
-import CronInput from '@core/components/FormKit/CronInput.vue'
+import ColumnSelect from '@core/components/FormKit/ColumnSelect.vue'
+import DocumentTypeSelect from '@core/components/FormKit/DocumentTypeSelect.vue'
 import IconSelector from '@core/components/FormKit/IconSelector.vue'
 import KnowledgeCollectionSelector from '@core/components/FormKit/KnowledgeCollectionSelector.vue'
 import KnowledgeDatabaseSelector from '@core/components/FormKit/KnowledgeDatabaseSelector.vue'
@@ -116,17 +118,25 @@ const config: DefaultConfigOptions = {
   ),
   inputs: {
     ...primeInputs,
+    // Replaces the library's own: PrimeVue applies `max` only on blur, and typing past it showed numbers no save accepts.
+    primeInputNumber: createInput(BoundedInputNumber, {
+      props: primeInputs.primeInputNumber.props,
+      family: 'PrimeInput',
+    }),
     agentSelector: createInput(AgentSelector, {
       props: ['startEvent', 'agentClass', 'classPlaceholder', 'idPlaceholder', 'filter'],
     }),
     chipsInput: createInput(ChipsInput, {
       props: ['placeholder'],
     }),
-    cronInput: createInput(CronInput, {
-      props: ['timezonePlaceholder', 'filter'],
-    }),
     knowledgeCollectionSelector: createInput(KnowledgeCollectionSelector, {
       props: ['agentRef', 'placeholder', 'filter'],
+    }),
+    documentTypeSelect: createInput(DocumentTypeSelect, {
+      props: ['collectionsRef', 'options', 'placeholder'],
+    }),
+    columnSelect: createInput(ColumnSelect, {
+      props: ['typeRef', 'columnsByType', 'placeholder'],
     }),
     knowledgeDatabaseSelector: createInput(KnowledgeDatabaseSelector, {
       props: ['placeholder', 'filter'],

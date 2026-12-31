@@ -56,7 +56,7 @@
           :disabled="isDisabled(cap)"
           size="small"
           class="mt-0.5"
-          @update:model-value="(value) => onToggle(cap, value)"
+          @update:model-value="onToggle(cap)"
         />
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="flex items-center gap-1.5 text-sm leading-tight">
@@ -96,9 +96,7 @@
         :group="sub"
         :depth="depth + 1"
         :readonly="readonly"
-        :busy="busy"
-        @add="(rules) => emit('add', rules)"
-        @remove="(rules) => emit('remove', rules)"
+        @toggle="(capability) => emit('toggle', capability)"
       />
     </div>
   </div>
@@ -115,28 +113,21 @@ const props = withDefaults(defineProps<{
   group: CapabilityGroup
   depth?: number
   readonly?: boolean
-  // While the catalog is re-evaluated the rows on screen are the previous result: `granted` and `locked`
-  // may already be outdated, so a click would add or remove based on the wrong state.
-  busy?: boolean
 }>(), {
   depth: 0,
   readonly: false,
-  busy: false,
 })
 
-const isDisabled = (cap: Capability) => props.readonly || props.busy || !cap.toggleable || cap.locked
+const isDisabled = (cap: Capability) => props.readonly || !cap.toggleable || cap.locked
 
 const emit = defineEmits<{
-  add: [rules: string[]]
-  remove: [rules: string[]]
+  toggle: [capability: Capability]
 }>()
 
 // Two lists, two meanings. `companion_rules` is written and cleared with the row — a knowledge database
 // owns its namespaces, and the grammar has no single form covering a node and its subtree, so that row
 // needs both. `revoked_rules` is only ever cleared: an agent class does not own the profiles built from it,
-// so ticking must never write `<class>.>`, while unticking still takes an old ceiling's copy of it. Each
-// direction emits one payload because the parent writes them through a single `v-model`, which cannot
-// absorb two writes in the same tick — the second would read a model value the first had not yet updated.
+// so ticking must never write `<class>.>`, while unticking still takes an old ceiling's copy of it.
 // The badge counts only what ticking grants; what unticking additionally takes is left to the tooltip,
 // which also restates the badge in full because a long rule is truncated there.
 const ruleLabel = (cap: Capability) =>
@@ -149,10 +140,8 @@ const ruleTooltip = (cap: Capability) =>
     cap.revoked_rules?.length ? t('role.capability_also_cleared', { rules: cap.revoked_rules.join(', ') }) : null,
   ].filter(Boolean).join('\n'))
 
-const onToggle = (cap: Capability, value: boolean) => {
+const onToggle = (cap: Capability) => {
   if (props.readonly || !cap.rule) return
-  const granted = [cap.rule, ...(cap.companion_rules ?? [])]
-  if (value) emit('add', granted)
-  else emit('remove', [...granted, ...(cap.revoked_rules ?? [])])
+  emit('toggle', cap)
 }
 </script>

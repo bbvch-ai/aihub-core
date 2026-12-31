@@ -14,6 +14,12 @@ presets:
   admin_all_agents:
     name: Gérer tous les agents
     description: Créer, configurer et supprimer chaque instance d'agent.
+  user_schedules:
+    name: Planifier des messages aux agents
+    description: Planifier vos propres messages aux agents de chat que vous pouvez utiliser. Les administrateurs des planifications les voient et peuvent les suspendre.
+  admin_schedules:
+    name: Gérer les planifications
+    description: Créer, suspendre et supprimer des planifications système pour les instances d'agent que vous administrez aussi, et voir, suspendre et supprimer les planifications personnelles de tous les utilisateurs.
   user_all_processes:
     name: Utiliser tous les processus
     description: Démarrer et participer à chaque processus.

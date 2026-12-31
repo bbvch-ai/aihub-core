@@ -55,7 +55,7 @@ async def test_passes_the_description_and_field_limit_to_the_prompt() -> None:
 
     call = deterministic_copy.astructured_predict.await_args
     assert call.args[0] is RecordSchema
-    assert call.kwargs == {"description": "supplier", "max_fields": 7}
+    assert call.kwargs == {"description": "supplier", "max_fields": 7, "record_kind": ""}
 
 
 @pytest.mark.asyncio
@@ -75,3 +75,37 @@ async def test_malformed_model_output_propagates() -> None:
 
     with pytest.raises(ValueError):
         await RecordSchemaBuilder.build("supplier", caller_llm, t)
+
+
+@pytest.mark.parametrize(
+    ("locale", "repeated", "nothing_added"),
+    [
+        ("en", "what each value of a category stands for", "add no meaning the request does not give"),
+        ("de", "wofür jeder Wert einer Kategorie steht", "ergänzen Sie keine Bedeutung"),
+        ("fr", "ce que représente chaque valeur d'une catégorie", "n'ajoutez aucun sens"),
+        ("it", "che cosa indica ogni valore di una categoria", "non aggiungere un significato"),
+    ],
+)
+def test_a_description_repeats_the_meaning_the_request_gives(locale: str, repeated: str, nothing_added: str) -> None:
+    """Documents are read with the description alone. A default such as "after discount" turned unit prices into
+    line totals and made the model compute amounts no document prints."""
+    prompt = LocaleHandler(locale)("lib.prompt.structured_extraction.schema_prompt")
+
+    description_rule = next(line for line in prompt.splitlines() if line.startswith("4. description"))
+    assert repeated in description_rule
+    assert nothing_added in description_rule
+
+
+@pytest.mark.asyncio
+async def test_what_a_record_stands_for_reaches_the_prompt_and_stays_on_the_schema() -> None:
+    caller_llm, deterministic_copy = _llm(_proposal("amount"))
+
+    schema = await RecordSchemaBuilder.build("amount", caller_llm, LocaleHandler("en"), record_kind="invoice")
+
+    assert deterministic_copy.astructured_predict.await_args.kwargs["record_kind"] == "invoice"
+    assert schema.record_kind == "invoice"
+    assert schema.with_match().record_kind == "invoice"
+
+
+def test_the_model_designing_the_schema_cannot_say_what_a_record_stands_for() -> None:
+    assert "record_kind" not in str(RecordSchema.model_json_schema())

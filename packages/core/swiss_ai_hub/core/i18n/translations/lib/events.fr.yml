@@ -10,6 +10,9 @@ knowledge_searched_event:
   name: Connaissances consultées
   description: L'agent a recherché dans les collections de connaissances référencées
     par l'utilisateur.
+knowledge_document_read_event:
+  name: Document de connaissances lu
+  description: L'agent a lu une partie d'un document de connaissances.
 web_pages_fetched_event:
   name: Pages web lues
   description: L'agent a lu les pages web indiquées par l'utilisateur.
@@ -30,6 +33,9 @@ tool_loop_condensed_event:
 conversation_title_event:
   name: Titre de la Conversation
   description: L'agent a généré un titre résumant le sujet de la conversation.
+notice_event:
+  name: Remarque
+  description: "Une remarque sur l'élaboration de la réponse a été affichée à l'utilisateur."
 follow_up_questions_event:
   name: Questions de Suivi
   description: L'agent a suggéré des questions de suivi que l'utilisateur pourrait
@@ -284,9 +290,9 @@ context_composed_event:
   description: L'historique de chat que le modèle reçoit, avec tous les blocs de contexte
     récupérés
 refusal_stop_event:
-  name: Tour refusé
-  description: L'assistant a refusé ce tour à cause de l'entrée et en a expliqué la
-    raison à l'utilisateur.
+  name: Tour sans réponse
+  description: L'assistant a terminé ce tour sans réponse, à cause de l'entrée ou
+    de la réponse d'une source qu'il lit, et en a expliqué la raison à l'utilisateur.
 contextualize_conversation_event:
   name: Contextualiser la conversation
   description: Compréhension de la question
@@ -349,9 +355,21 @@ hitl_questions_request_event:
   description: L'agent demande à l'utilisateur de confirmer ou de corriger les parties
     d'une demande, sous forme de formulaire si le client en affiche un, sinon comme
     message de chat.
+hitl_timeout_event:
+  name: Pas de réponse à temps
+  description: Personne n'a répondu à la question à temps, l'agent continue sans réponse.
+aitl_timeout_event:
+  name: L'agent délégué n'a pas répondu
+  description: L'agent auquel une tâche a été déléguée n'a pas répondu à temps.
+bitl_timeout_event:
+  name: Pas de réponse dans le canal
+  description: Personne n'a répondu à la question dans Slack ou Teams à temps.
 search_web_event:
   name: Rechercher sur le web
   description: Recherche sur le web
 web_searched_event:
   name: Web recherché
   description: L'agent a cherché sur le web et lu les meilleurs résultats.
+delegated_progress_event:
+  name: "Agent délégué au travail"
+  description: "Une étape de l'agent sollicité par cet appel d'outil a commencé."

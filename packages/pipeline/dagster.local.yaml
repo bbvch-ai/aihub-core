@@ -18,7 +18,8 @@ run_coordinator:
   class: QueuedRunCoordinator
   config:
     # Without this, local runs fall back to DefaultRunCoordinator and fan out
-    # unbounded, storming MinerU into HTTP 503 rejections.
+    # unbounded, piling requests into MinerU's queue until they run past
+    # MINERU_API_TIMEOUT.
     #
     # Deliberately a literal, not `env: DAGSTER_MAX_CONCURRENT_RUNS` as the
     # deployed stages use: this file is installed into $DAGSTER_HOME, so an

@@ -24,6 +24,7 @@ pytestmark = pytest.mark.unit
 
 _URL_WITH_SECRET = "http://litellm:4000/key/info?key=sk-secret"
 _URL_WITHOUT_QUERY = "http://litellm:4000/key/info"
+_CLIENT_SPAN_NAME = "GET litellm:4000"
 
 
 @pytest.mark.asyncio
@@ -43,7 +44,7 @@ async def test_httpx_spans_carry_no_query_string() -> None:
     await client.aclose()
 
     span = exporter.get_finished_spans()[0]
-    assert span.name == f"GET {_URL_WITHOUT_QUERY}"
+    assert span.name == _CLIENT_SPAN_NAME
     assert span.attributes[CustomSpanAttributes.HTTP_URL] == _URL_WITHOUT_QUERY
     assert [value for value in span.attributes.values() if "sk-secret" in str(value)] == []
 
@@ -61,5 +62,5 @@ def test_requests_and_aiohttp_spans_carry_no_query_string(hook: Callable[[Any, A
 
     hook(span, request_info)
 
-    span.update_name.assert_called_once_with(f"GET {_URL_WITHOUT_QUERY}")
+    span.update_name.assert_called_once_with(_CLIENT_SPAN_NAME)
     assert span.set_attributes.call_args.kwargs["attributes"][CustomSpanAttributes.HTTP_URL] == _URL_WITHOUT_QUERY

@@ -74,6 +74,21 @@ class TestNextOccurrence:
         assert CronScheduleCalculator.next_occurrence(_HOURLY, _utc(2026, 8, 11, 12)) == _utc(2026, 8, 11, 13)
 
 
+class TestNextOccurrences:
+    def test_lists_the_next_runs_strictly_after_the_instant(self):
+        assert CronScheduleCalculator.next_occurrences(_HOURLY, _utc(2026, 8, 11, 12), 3) == [
+            _utc(2026, 8, 11, 13),
+            _utc(2026, 8, 11, 14),
+            _utc(2026, 8, 11, 15),
+        ]
+
+    def test_follows_the_wall_clock_of_the_schedule_timezone(self):
+        """Noon in Zurich is 10:00 UTC in summer and 11:00 UTC in winter."""
+        runs = CronScheduleCalculator.next_occurrences(_DAILY_NOON_ZURICH, _utc(2026, 10, 24, 12), 2)
+
+        assert runs == [_utc(2026, 10, 25, 11), _utc(2026, 10, 26, 11)]
+
+
 class TestCountBetween:
     """For a caller that wants the number over a span it does not control, so materialising the list is
     not an option — the clamp counts what it discarded, and that span is a whole outage."""

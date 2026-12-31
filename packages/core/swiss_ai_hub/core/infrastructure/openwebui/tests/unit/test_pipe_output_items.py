@@ -1,7 +1,8 @@
-"""How the OpenWebUI pipe hands a finished answer to Open WebUI: as output items, each thought a reasoning item apart
-from the answer text, so editing an answer never shows the agent's thinking as answer text."""
+"""How the OpenWebUI pipe hands a finished answer to Open WebUI: as output items, each thought a reasoning item and each
+tool call a call and its output apart from the answer text, so editing an answer shows only the answer as text."""
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -50,20 +51,58 @@ def test_a_thought_becomes_a_reasoning_item_apart_from_the_answer(pipe: Any) -> 
     assert "<details" not in _texts(items[1])
 
 
-def test_tool_calls_stay_in_the_answer_in_the_order_they_ran(pipe: Any) -> None:
+def _weather_answer(pipe: Any) -> Any:
     state = pipe.StreamingStateManager()
     state.start_thinking_block("Looking up the weather")
-    state.start_tool_block("c1", "get_weather", {"city": "Zurich"})
+    state.start_tool_block("c1", "get_weather", {"city": "Zürich"})
     state.complete_tool_block("c1", "Sunny")
     state.start_text_block("It is sunny in Zurich.")
+    state.finalize_all_blocks()
+    return state
+
+
+def test_a_tool_call_becomes_a_call_and_its_output_apart_from_the_answer(pipe: Any) -> None:
+    items = _weather_answer(pipe).to_output_items()
+
+    assert [item["type"] for item in items] == ["reasoning", "function_call", "function_call_output", "message"]
+    call, output = items[1], items[2]
+    assert (call["call_id"], call["name"], call["status"]) == ("c1", "get_weather", "completed")
+    assert json.loads(call["arguments"]) == {"city": "Zürich"}
+    assert (output["call_id"], output["status"], output["output"]) == (
+        "c1",
+        "completed",
+        [{"type": "input_text", "text": "Sunny"}],
+    )
+    assert _texts(items[3]) == "It is sunny in Zurich."
+    assert "<details" not in _texts(items[3])
+
+
+def test_a_tool_without_a_result_still_carries_an_output(pipe: Any) -> None:
+    """Open WebUI runs a call it finds no output for as one of its own tools."""
+    state = pipe.StreamingStateManager()
+    state.start_tool_block("c1", "search", {"query": "roses"})
+    state.start_text_block("I could not finish the search.")
     state.finalize_all_blocks()
 
     items = state.to_output_items()
 
-    assert [item["type"] for item in items] == ["reasoning", "message"]
-    answer = _texts(items[1])
-    assert answer.index('<details type="tool_calls"') < answer.index("It is sunny in Zurich.")
-    assert 'type="reasoning"' not in answer
+    calls = [item["call_id"] for item in items if item["type"] == "function_call"]
+    outputs = [item for item in items if item["type"] == "function_call_output"]
+    assert calls == [output["call_id"] for output in outputs] == ["c1"]
+    assert outputs[0]["status"] == "incomplete"
+    assert outputs[0]["output"] == [{"type": "input_text", "text": pipe.ToolBlock.NO_RESULT}]
+
+
+def test_a_tool_output_lists_the_steps_of_the_agent_it_asked(pipe: Any) -> None:
+    state = pipe.StreamingStateManager()
+    state.start_tool_block("c1", "ask_agent", {})
+    state.add_tool_step("c1", "Searching")
+    state.complete_tool_block("c1", "Found it")
+    state.finalize_all_blocks()
+
+    output = next(item for item in state.to_output_items() if item["type"] == "function_call_output")
+
+    assert output["output"][0]["text"] == "Steps: Searching\n\nFound it"
 
 
 def test_text_between_two_thoughts_keeps_its_place(pipe: Any) -> None:
@@ -76,8 +115,47 @@ def test_text_between_two_thoughts_keeps_its_place(pipe: Any) -> None:
 
     items = state.to_output_items()
 
-    assert [item["type"] for item in items] == ["reasoning", "message", "reasoning", "message"]
-    assert [_texts(item) for item in items][2:] == ["Second thought", "Answer"]
+    assert [item["type"] for item in items] == [
+        "reasoning",
+        "function_call",
+        "function_call_output",
+        "reasoning",
+        "message",
+    ]
+    assert [_texts(item) for item in items[3:]] == ["Second thought", "Answer"]
+
+
+def test_the_next_turn_passes_on_only_the_answer_text_of_a_tool_answer(pipe: Any) -> None:
+    """Open WebUI replays a stored answer's tool calls as an assistant turn per round and a tool message per result."""
+    replayed = [
+        {"role": "user", "content": "Weather in Zurich?"},
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "function": {"name": "get_weather"}}]},
+        {"role": "tool", "tool_call_id": "c1", "content": "Sunny, and the whole fetched page"},
+        {"role": "assistant", "content": "It is sunny in Zurich."},
+        {"role": "user", "content": "And tomorrow?"},
+    ]
+
+    converted = pipe.MessageConverter.convert_to_event_format(replayed)
+
+    assert [(message["role"], [block["text"] for block in message["blocks"]]) for message in converted] == [
+        ("user", ["Weather in Zurich?"]),
+        ("assistant", ["It is sunny in Zurich."]),
+        ("user", ["And tomorrow?"]),
+    ]
+
+
+def test_answer_text_written_before_a_tool_round_joins_the_answer(pipe: Any) -> None:
+    replayed = [
+        {"role": "user", "content": "Extract the invoices"},
+        {"role": "assistant", "content": "Table of 3 rows", "tool_calls": [{"id": "c1"}]},
+        {"role": "tool", "tool_call_id": "c1", "content": "done"},
+        {"role": "assistant", "content": "Here they are."},
+    ]
+
+    converted = pipe.MessageConverter.convert_to_event_format(replayed)
+
+    assert [message["role"] for message in converted] == ["user", "assistant"]
+    assert [block["text"] for block in converted[1]["blocks"]] == ["Table of 3 rows", "Here they are."]
 
 
 def test_an_answer_without_thinking_is_one_message(pipe: Any) -> None:

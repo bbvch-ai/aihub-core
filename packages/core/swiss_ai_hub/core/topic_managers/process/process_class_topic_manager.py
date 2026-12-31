@@ -51,6 +51,16 @@ class ProcessClassTopicManager(ProcessTopicManager, AbstractStreamTopicManager):
     def get_subject_for_all_control_events(self) -> str:
         return self.get_subject_for_all_work_events_within_process_class()
 
+    @override
+    def get_subject_for_control_events_of_execution_context(self, execution_context_id: str) -> str:
+        return self.get_subject_for_specific_event_in_process_class(
+            process_id="*",
+            process_walkthrough_id=execution_context_id,
+            event_type=self.WORK_EVENT,
+            event_name="*",
+            event_id="*",
+        )
+
     def get_subject_for_all_events_in_process(self) -> str:
         """Returns a subject pattern matching all events from all process."""
         return self.get_subject_for_specific_event_in_process(

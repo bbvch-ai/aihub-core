@@ -16,6 +16,7 @@
             rounded
             :aria-label="app.label"
             :variant="appIsActive(app) ? undefined : 'text'"
+            :class="{ [NEUTRAL_TEXT_BUTTON_CLASSES]: !appIsActive(app) }"
             size="large"
           >
             <Icon
@@ -50,9 +51,9 @@
           </template>
         </Breadcrumb>
         <img
-          :src="logo"
-          alt="AI Hub"
-          class="h-[25px]"
+          :src="logoUrl"
+          :alt="appTitle"
+          class="h-[25px] max-w-[200px] object-contain"
         >
         <div class="flex h-full items-center overflow-hidden">
           <UserBar />
@@ -73,7 +74,6 @@
 </template>
 
 <script setup lang="ts">
-import logo from '@core/assets/images/logo.png'
 import { getHealth } from '@core/sdk/client'
 
 import type { MenuItem } from 'primevue/menuitem'
@@ -81,6 +81,12 @@ import type { MenuItem } from 'primevue/menuitem'
 const route = useRoute()
 const router = useRouter()
 const tenantPath = useTenantPath()
+
+// Pages of this layout without a tenant in the route (tenant selection) show the instance's own branding.
+const { tenantId } = useTenant()
+const { tenantBranding } = useTenantBranding()
+const { defaultBranding } = useDefaultBranding()
+const { logoUrl, appTitle } = useApplyBranding(() => (tenantId.value ? tenantBranding.value : defaultBranding.value))
 
 // Here rather than app.vue: this layout is where the language switcher lives,
 // and extenders supplying their own app.vue would otherwise lose the restore.

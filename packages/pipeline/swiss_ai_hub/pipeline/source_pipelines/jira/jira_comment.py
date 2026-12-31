@@ -1,8 +1,7 @@
 from typing import Annotated, Any, Self
 
 from pydantic import BaseModel, Field
-
-from swiss_ai_hub.pipeline.source_pipelines.jira.jira_timestamp import JiraTimestamp
+from swiss_ai_hub.core.jira import JiraTimestamp
 
 
 class JiraComment(BaseModel):

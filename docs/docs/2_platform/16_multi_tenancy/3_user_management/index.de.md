@@ -1,6 +1,6 @@
 ---
 title: Benutzer und Rollen verwalten
-source_sha: b9ca42fb996321222ae1cecdf2a484c69657bde4e0190da3b1c84a88e7282768
+source_sha: 788518cd6489cb10a332a74cc110f184fd1c86f80ceea1795668776fbd4fa2d8
 ---
 
 # Benutzer und Rollen verwalten
@@ -20,9 +20,9 @@ Wenn sich jemand zum ersten Mal anmeldet:
 3. Sie treten automatisch dem Standard-Mandanten mit der Registrierungsrolle bei: `AIHubTenantUser` auf Installationen,
    die ab diesem Release eingerichtet werden, `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES` (standardmäßig `AIHubUser`) auf
    aktualisierten (siehe [Standardrollen](/2_platform/11_access_management/3_default_roles/) (Englisch))
-4. Mit `AIHubTenantUser` können sie mit den Modellen des Mandanten chatten und seine Standard-Assistenten,
-   Wissensdatenbanken und Prozesse nutzen; andere Assistententypen erscheinen, sobald ein Administrator sie freigibt.
-   Mit `AIHubUser` können sie alles nutzen, was der Mandant erlaubt
+4. Mit `AIHubTenantUser` können sie mit den Standardmodellen und dem Standardassistenten des Mandanten chatten und ihre
+   eigenen Dateien und Erinnerungen verwalten; Wissensdatenbanken, Prozesse und weitere Assistenten erscheinen, sobald
+   ein Administrator sie freigibt. Mit `AIHubUser` können sie alles nutzen, was der Mandant erlaubt
 
 **Wichtig**: Die Plattform importiert keine Rollen von Ihrem Identitätsanbieter. Sie importiert nur
 Identitätsinformationen (wer Sie sind, nicht was Sie tun können).

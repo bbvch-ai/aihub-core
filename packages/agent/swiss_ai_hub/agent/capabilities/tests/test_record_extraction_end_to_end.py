@@ -12,7 +12,7 @@ Marked self_hosted: needs the dev stack's NATS and Valkey, nothing else.
 import asyncio
 import time
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, ClassVar
 from unittest.mock import MagicMock
 
@@ -127,7 +127,7 @@ class _Store:
         return self.stored[key]
 
     async def put_table(
-        self, extraction_id: str, filename: str, columns: list[str], rows: list[list[Any]]
+        self, extraction_id: str, filename: str, columns: list[str], rows: list[list[Any]], owner: Any = None
     ) -> ExtractedTableFile:
         self.tables[extraction_id] = rows
         return ExtractedTableFile(
@@ -146,7 +146,7 @@ def _config(**settings: Any) -> TablesConfig:
         description=LocaleString(en="Extraction fixture"),
         llm=LLMConfig(model_name="text-generation/dummy"),
         knowledge_documents=KnowledgeDocumentConfig(enabled=True),
-        record_extraction=RecordExtractionConfig(**settings),
+        record_extraction=RecordExtractionConfig(**{"confirm_request": True, **settings}),
     )
 
 
@@ -168,15 +168,25 @@ def _documents(count: int) -> list[KnowledgeDocumentSummary]:
     return [_document(f"invoices/{2024 + index % 2}/q{index % 4 + 1}/inv{index:04d}.pdf") for index in range(count)]
 
 
-def _stub(monkeypatch: pytest.MonkeyPatch, selections: dict[str, list[KnowledgeDocumentSummary]], gate=None) -> _Store:
+def _stub(
+    monkeypatch: pytest.MonkeyPatch, selections: dict[str | None, list[KnowledgeDocumentSummary]], gate=None
+) -> _Store:
     by_id = {document.id: document for documents in selections.values() for document in documents}
     store = _Store()
 
-    async def resolve(collections, selection, limit, restricting_glob=None, timeout_seconds=20.0):
+    async def resolve(
+        collections,
+        selection,
+        limit,
+        restricting_glob=None,
+        timeout_seconds=20.0,
+        restricting_types=None,
+        strict_types=False,
+    ):
         documents = selections[selection.any_of[0].content_query]
         return KnowledgeDocumentSelectionResult(documents=documents[:limit], truncated=len(documents) > limit)
 
-    async def build(description, llm, t):
+    async def build(description, llm, t, record_kind=None):
         return SCHEMA
 
     async def load(collections, document_id, start=None, end=None):
@@ -242,7 +252,7 @@ async def test_every_document_is_extracted_and_joined_into_one_table(monkeypatch
     tables = _control(runner, RecordsExtractedEvent)
     assert len(tables) == 1
     assert (tables[0].file_count, tables[0].row_count, tables[0].total_row_count) == (2, 2, 2)
-    assert tables[0].file.filename == f"table-{tables[0].extraction_id}.csv"
+    assert tables[0].file.filename == f"table_{date.today().isoformat()}.csv"
     assert len(store.tables[tables[0].extraction_id]) == 2
     assert all(result.rows_key in store.stored for result in _control(runner, DocumentExtractedEvent))
     assert len(_control(runner, StopEvent)) == 1

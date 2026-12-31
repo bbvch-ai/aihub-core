@@ -1,8 +1,9 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
 from swiss_ai_hub.core.displayers.buffer.stream_buffer import StreamBuffer
 from swiss_ai_hub.core.displayers.parser.tag_parser import TagParser
 from swiss_ai_hub.core.displayers.stream.content_type import ContentType
+from swiss_ai_hub.core.displayers.stream.ticket_link_corrector import TicketLinkCorrector
 
 if TYPE_CHECKING:
     from swiss_ai_hub.core.displayers.event_displayer import EventDisplayer
@@ -11,22 +12,35 @@ if TYPE_CHECKING:
 class StreamProcessor:
     """Internal processor for handling LLM stream output."""
 
-    def __init__(self, displayer: "EventDisplayer", model_name: str):
+    def __init__(
+        self,
+        displayer: "EventDisplayer",
+        model_name: str,
+        link_corrector: Annotated[TicketLinkCorrector | None, "Corrects links to tickets in the output"] = None,
+    ):
         self.displayer = displayer
         self.model_name = model_name
         self.parser = TagParser()
         self.regular_buffer = StreamBuffer()
         self.thinking_buffer = StreamBuffer()
+        self.link_corrector = link_corrector
         self.aggregate = ""
 
     async def process_chunk(self, chunk_content: str) -> None:
         """Process a single chunk of streamed content."""
+        if self.link_corrector:
+            chunk_content = self.link_corrector.feed(chunk_content)
+        await self._show(chunk_content)
+
+    async def _show(self, chunk_content: str) -> None:
         self.aggregate += chunk_content
         for content_type, char in self.parser.process_content(chunk_content):
             await self._handle_character(content_type, char)
 
     async def finalize(self) -> str:
         """Flush remaining content and return aggregate."""
+        if self.link_corrector:
+            await self._show(self.link_corrector.finish())
         for content_type, char in self.parser.flush_remaining():
             await self._handle_character(content_type, char)
 

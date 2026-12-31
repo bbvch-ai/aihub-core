@@ -1,9 +1,8 @@
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from scim2_client.errors import SCIMResponseError
-from scim2_models import SearchRequest, User
+from scim2_models import Context, SearchRequest, User
 
 from swiss_ai_hub.core.infrastructure.openwebui.openwebui_client import OpenWebuiClient
 
@@ -33,9 +32,10 @@ def _scim_user(user_name: str, user_id: str) -> User:
 def _conflicting_scim(matches: dict[str, User]) -> AsyncMock:
     """A SCIM client whose create conflicts and whose queries only find the accounts listed per filter."""
 
-    async def _query(_resource: type[User], search_request: SearchRequest) -> SimpleNamespace:
+    async def _query(_resource: type[User], search_request: SearchRequest, **_kwargs: object) -> dict:
         match = matches.get(search_request.filter)
-        return SimpleNamespace(resources=[match] if match else [])
+        resources = [match.model_dump(scim_ctx=Context.RESOURCE_QUERY_RESPONSE)] if match else []
+        return {"schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"], "Resources": resources}
 
     scim = AsyncMock()
     scim.create.side_effect = CONFLICT
@@ -75,7 +75,7 @@ class TestCreateUser:
 
         result = await _create(owui_client, scim)
 
-        assert result is existing
+        assert result.id == existing.id
 
     @pytest.mark.asyncio
     async def test_should_reuse_account_whose_email_changed_in_keycloak(self, owui_client: OpenWebuiClient) -> None:
@@ -85,7 +85,7 @@ class TestCreateUser:
 
         result = await _create(owui_client, scim)
 
-        assert result is existing
+        assert result.id == existing.id
 
     @pytest.mark.asyncio
     async def test_should_fall_back_to_email_when_no_account_has_the_sub(self, owui_client: OpenWebuiClient) -> None:
@@ -94,7 +94,7 @@ class TestCreateUser:
 
         result = await _create(owui_client, scim)
 
-        assert result is existing
+        assert result.id == existing.id
 
     @pytest.mark.asyncio
     async def test_should_not_log_provisioning_when_reusing_account(
@@ -113,3 +113,24 @@ class TestCreateUser:
 
         with pytest.raises(SCIMResponseError):
             await _create(owui_client, scim)
+
+    @pytest.mark.asyncio
+    async def test_should_reuse_account_with_special_use_domain_email(self, owui_client: OpenWebuiClient) -> None:
+        """scim2-models rejects ``.local`` emails, which must not hide the account the 409 points at."""
+        local_email = "new.user@corp.local"
+        payload = {
+            "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+            "id": "owui-existing",
+            "userName": local_email,
+            "emails": [{"value": local_email, "primary": True}],
+        }
+        scim = AsyncMock()
+        scim.create.side_effect = CONFLICT
+        scim.query.return_value = {
+            "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
+            "Resources": [payload],
+        }
+
+        result = await _create(owui_client, scim)
+
+        assert (result.id, result.user_name) == ("owui-existing", local_email)

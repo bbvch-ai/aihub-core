@@ -1,7 +1,7 @@
 import logging
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 from swiss_ai_hub.api.routes.agent.dto.minimal_agent_instance_dto import MinimalAgentInstanceDTO
 from swiss_ai_hub.api.routes.thread.dto.statistics.display_statistics import DisplayStatistics
@@ -35,6 +35,7 @@ class ThreadDTO(BaseModel):
         bool, Field(description="Thread has more StartEvent than StopEvent+ExceptionEvent overall")
     ] = False
     has_errors: Annotated[bool, Field(description="There are ExceptionEvent in the thread")] = False
+    has_timeouts: Annotated[bool, Field(description="A human, agent or bot did not answer a request in time")] = False
     is_hitl: Annotated[bool, Field(description="There are HumanInTheLoopRequest events present")] = False
     open_hitl: Annotated[bool, Field(description="More HumanInTheLoopRequest than Response overall")] = False
     is_bitl: Annotated[bool, Field(description="There are BotInTheLoopRequest events present")] = False
@@ -59,3 +60,19 @@ class ThreadDTO(BaseModel):
         list[MinimalAgentInstanceDTO], Field(description="All unique agents that participated in the thread's events")
     ] = []
     llm_cost: Annotated[float, Field(description="Total LLM cost of the thread")] = 0.0
+
+    _stored_agents: list[tuple[str, str]] | None = PrivateAttr(default=None)
+
+    def with_stored_agents(self, agents: list[tuple[str, str]]) -> Self:
+        """Keeps every ``(agent_class, agent_id)`` the stored thread holds, which ``stored_agents`` answers."""
+        self._stored_agents = agents
+        return self
+
+    @property
+    def stored_agents(self) -> list[tuple[str, str]]:
+        """Every agent of the stored thread. ``agents`` leaves out those whose configuration could not be loaded,
+        such as a deleted agent, yet an API token's scope must still cover them to reach the thread. A DTO built
+        without them raises rather than fall back to ``agents``, which would let such a thread past a scope."""
+        if self._stored_agents is None:
+            raise ValueError("ThreadDTO was built without its stored agents; call with_stored_agents")
+        return self._stored_agents

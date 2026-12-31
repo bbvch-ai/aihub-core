@@ -2,7 +2,7 @@ import json
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Annotated, Any
 
 from openinference.semconv.trace import OpenInferenceMimeTypeValues, OpenInferenceSpanKindValues, SpanAttributes
 from opentelemetry import context, propagate, trace
@@ -17,6 +17,7 @@ from swiss_ai_hub.core.infrastructure import get_tracer
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.openinference_context import (
     openinference_trace_context,
 )
+from swiss_ai_hub.core.secrets import SecretRedactor
 from swiss_ai_hub.core.topics import AgentInstanceTopic
 from swiss_ai_hub.core.workflow import ListOfSize
 
@@ -41,6 +42,8 @@ class AgentRunTracer:
     Regular OTEL tracing still works alongside them — any consumer that does
     not understand these attributes simply ignores them.
     """
+
+    TOKEN_SCOPED_TAG = "token-scoped"
 
     def __init__(self, trace_store: TraceStore):
         self.trace_store = trace_store
@@ -73,6 +76,7 @@ class AgentRunTracer:
         await self.trace_store.store_user_input(eci, user_input)
         await self.trace_store.store_user_id(eci, user_id)
         await self.trace_store.store_tenant_id(eci, tenant_id)
+        await self.trace_store.store_token_scope(eci, user.token_scope if user is not None else None)
 
     @asynccontextmanager
     async def trace_step_start(
@@ -80,6 +84,7 @@ class AgentRunTracer:
         topic: AgentInstanceTopic,
         step_method: Callable,
         kwargs: dict[str, Any],
+        redactor: Annotated[SecretRedactor, "The run's decrypted config secrets, kept out of the span"],
     ) -> AsyncIterator[Span]:
         """
         Starts a step-level span for detailed observability.
@@ -88,6 +93,9 @@ class AgentRunTracer:
         propagated through async operations. This is required because using
         a sync 'with' block inside an async context manager can lose context
         across await boundaries. See: https://github.com/open-telemetry/opentelemetry-python/discussions/3792
+
+        Step arguments include the decrypted config and its connection groups, so the inputs are redacted before
+        they are serialised: Langfuse would otherwise store the IMAP, MCP and Jira credentials in plaintext.
         """
         logger.debug(f"Tracing step start for {topic.agent_class}.{step_method.__name__}")
 
@@ -117,7 +125,7 @@ class AgentRunTracer:
             SpanAttributes.SESSION_ID: topic.thread_id,
             # default=str mirrors the output path below: step inputs carry types Python-mode model_dump leaves
             # as objects (nested datetimes, most commonly a mail Date header), which plain json.dumps refuses.
-            SpanAttributes.INPUT_VALUE: json.dumps(input_values, default=str),
+            SpanAttributes.INPUT_VALUE: self._serialised(input_values, redactor),
             SpanAttributes.INPUT_MIME_TYPE: OpenInferenceMimeTypeValues.JSON.value,
             SpanAttributes.TAG_TAGS: [topic.thread_id, topic.display_id, topic.run_id],
         }
@@ -145,22 +153,35 @@ class AgentRunTracer:
                 span.end()
                 logger.debug(f"Finished tracing step: {span_name}")
 
-    async def trace_step_stop(self, span: Span, output_events: list[BaseEvent] | None, topic: AgentInstanceTopic):
+    @staticmethod
+    def _serialised(values: Any, redactor: SecretRedactor) -> str:
+        """Redacts after `default=str` has run, since an object rendered with `str` can quote a secret too."""
+        serialised = json.dumps(values, default=str)
+        if redactor.is_empty:
+            return serialised
+        return json.dumps(redactor.redact(json.loads(serialised)))
+
+    async def trace_step_stop(
+        self,
+        span: Span,
+        output_events: list[BaseEvent] | None,
+        topic: AgentInstanceTopic,
+        redactor: Annotated[SecretRedactor, "The run's decrypted config secrets, kept out of the span"],
+    ):
         """
         Records the step's output and sets Langfuse trace-level display. The status follows once the results are
         published (`trace_step_ok` / `trace_step_error`).
         """
         eci = topic.execution_context_id
-        user_input = await self.trace_store.get_user_input(eci)
-        user_id = await self.trace_store.get_user_id(eci)
-        tenant_id = await self.trace_store.get_tenant_id(eci)
 
         is_final_step = False
         if output_events:
             is_final_step = any(ev.is_stop_event for ev in output_events)
             span.set_attributes(
                 {
-                    SpanAttributes.OUTPUT_VALUE: json.dumps([ev.to_trace_dict() for ev in output_events], default=str),
+                    SpanAttributes.OUTPUT_VALUE: self._serialised(
+                        [ev.to_trace_dict() for ev in output_events], redactor
+                    ),
                     SpanAttributes.OUTPUT_MIME_TYPE: OpenInferenceMimeTypeValues.JSON.value,
                 }
             )
@@ -177,28 +198,50 @@ class AgentRunTracer:
                 "deployment.environment.name": "agent",
             }
         else:
-            # Tenant rides along as both a tag (filterable in the Langfuse UI) and metadata, but only when
-            # the run has one — sysadmin and system runs act outside any tenant.
-            trace_tags = [topic.agent_class, topic.agent_id]
-            if tenant_id:
-                trace_tags.append(f"tenant:{tenant_id}")
-
-            trace_attrs: dict[str, Any] = {
-                "langfuse.trace.name": f"🤖 {topic.agent_class}/{topic.agent_id}",
-                "langfuse.trace.input": user_input,
-                "langfuse.trace.tags": trace_tags,
-                "langfuse.trace.metadata.agent_class": topic.agent_class,
-                "langfuse.trace.metadata.agent_id": topic.agent_id,
-                "langfuse.trace.metadata.run_id": topic.run_id,
-                "langfuse.trace.metadata.display_id": topic.display_id,
-                "langfuse.trace.metadata.tenant_id": tenant_id,
-                "langfuse.user.id": user_id,
-                "langfuse.session.id": topic.thread_id,
-                "deployment.environment.name": "agent",
-            }
+            trace_attrs = self._root_trace_attributes(
+                topic,
+                user_input=await self.trace_store.get_user_input(eci),
+                user_id=await self.trace_store.get_user_id(eci),
+                tenant_id=await self.trace_store.get_tenant_id(eci),
+                token_scope=await self.trace_store.get_token_scope(eci),
+            )
             if is_final_step:
                 trace_attrs["langfuse.trace.output"] = await self.trace_store.get_output(eci)
         span.set_attributes(trace_attrs)
+
+    @classmethod
+    def _root_trace_attributes(
+        cls,
+        topic: Annotated[AgentInstanceTopic, "The run that owns the trace"],
+        user_input: Annotated[str, "The input that started the run"],
+        user_id: Annotated[str, "The user the run acts for"],
+        tenant_id: Annotated[str, "The run's tenant, empty for sysadmin and system runs"],
+        token_scope: Annotated[list[str] | None, "The scope of the API token that started the run, if any"],
+    ) -> dict[str, Any]:
+        """The trace-level display of a run that owns its trace. Tenant and token scope each ride along as a tag
+        (filterable in the Langfuse UI) and as metadata, but only when the run has one: sysadmin and system runs act
+        outside any tenant, and only a run started with a scoped API token has a scope."""
+        trace_tags = [topic.agent_class, topic.agent_id]
+        if tenant_id:
+            trace_tags.append(f"tenant:{tenant_id}")
+        if token_scope is not None:
+            trace_tags.append(cls.TOKEN_SCOPED_TAG)
+        attributes: dict[str, Any] = {
+            "langfuse.trace.name": f"🤖 {topic.agent_class}/{topic.agent_id}",
+            "langfuse.trace.input": user_input,
+            "langfuse.trace.tags": trace_tags,
+            "langfuse.trace.metadata.agent_class": topic.agent_class,
+            "langfuse.trace.metadata.agent_id": topic.agent_id,
+            "langfuse.trace.metadata.run_id": topic.run_id,
+            "langfuse.trace.metadata.display_id": topic.display_id,
+            "langfuse.trace.metadata.tenant_id": tenant_id,
+            "langfuse.user.id": user_id,
+            "langfuse.session.id": topic.thread_id,
+            "deployment.environment.name": "agent",
+        }
+        if token_scope is not None:
+            attributes["langfuse.trace.metadata.token_scope"] = token_scope
+        return attributes
 
     def trace_step_ok(self, span: Span):
         """Marks the step span as succeeded once its results are published. OpenTelemetry keeps an OK status final, so
@@ -269,15 +312,13 @@ class AgentRunTracer:
 
         return span
 
-    async def end_aitl_wrapper_span(self, span: Span, *, success: bool, target_topic: AgentInstanceTopic):
-        """Ends the AITL wrapper span with the delegated agent's cached LLM output."""
-        output = await self.trace_store.get_output(target_topic.execution_context_id)
-        if output:
-            span.set_attribute(SpanAttributes.OUTPUT_VALUE, output)
-        if success:
-            span.set_status(StatusCode.OK)
-        else:
-            span.set_status(StatusCode.ERROR, "Delegated agent failed")
+    @staticmethod
+    def close_aitl_wrapper_span(span: Span) -> None:
+        """
+        Ends the wrapper once the start is handed over. The delegated run answers through JetStream, possibly to
+        another replica, so nothing here learns how it ended: its own step spans, parented under this one, carry the
+        outcome, and no status is claimed before it is known.
+        """
         span.end()
 
     async def _get_step_parent_context(self, topic: AgentInstanceTopic) -> trace.Context | None:
@@ -316,6 +357,12 @@ class AgentRunTracer:
 
         return propagate.extract(carrier)
 
-    def trace_step_error(self, span: Span, error: Exception):
-        """Marks the step span as errored. The span is ended by the context manager."""
-        span.set_status(StatusCode.ERROR, str(error))
+    def trace_step_error(
+        self,
+        span: Span,
+        error: Exception,
+        redactor: Annotated[SecretRedactor, "The run's decrypted config secrets, kept out of the status"],
+    ):
+        """Marks the step span as errored. The span is ended by the context manager. The status is redacted because
+        the cloud pipeline keeps it even where it drops the span's input, and an error can quote a credential."""
+        span.set_status(StatusCode.ERROR, redactor.redact_text(str(error)))

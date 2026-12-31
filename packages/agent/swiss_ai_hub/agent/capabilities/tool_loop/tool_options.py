@@ -31,6 +31,9 @@ class ToolOptions(BaseModel):
     chat_feature: Annotated[
         ChatFeature | None, Field(description="The chat toggle the tool needs switched on, if any.")
     ] = None
+    list_arguments: Annotated[
+        bool, Field(description="Whether the approval prompt lists the call's arguments under its own summary.")
+    ] = False
 
     @classmethod
     def of(cls, **options: Any) -> Callable[[Callable], Callable]:
@@ -50,7 +53,15 @@ class ToolOptions(BaseModel):
         return self.label.in_locale(locale) if self.label else name.replace("_", " ")
 
     def summary_in(self, arguments: dict[str, Any], locale: str) -> str:
-        """The call in words for the approval prompt; its arguments one per line when the tool renders none."""
-        if self.approval_summary:
-            return self.approval_summary.in_locale(locale).format_map(defaultdict(str, arguments))
+        """
+        The call in words for the approval prompt; its arguments one per line when the tool renders none, or under
+        the summary when it names only part of what the call sends.
+        """
+        if not self.approval_summary:
+            return self._argument_lines(arguments)
+        summary = self.approval_summary.in_locale(locale).format_map(defaultdict(str, arguments))
+        return f"{summary}\n{self._argument_lines(arguments)}" if self.list_arguments and arguments else summary
+
+    @staticmethod
+    def _argument_lines(arguments: dict[str, Any]) -> str:
         return "\n".join(f"- {key}: {value}" for key, value in arguments.items())

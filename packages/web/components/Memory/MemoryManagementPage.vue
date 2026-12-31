@@ -171,7 +171,7 @@ const handleDeleteAll = () => {
         toast.add({
           severity: 'error',
           summary: t(`${props.translationPrefix}.memories.delete_all.error.title`),
-          detail: t(`${props.translationPrefix}.memories.delete_all.error.message`),
+          detail: { reason: t(`${props.translationPrefix}.memories.delete_all.error.message`) },
           life: 5000,
         })
       }

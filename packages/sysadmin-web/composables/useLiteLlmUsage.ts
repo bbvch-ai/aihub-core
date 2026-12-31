@@ -1,4 +1,4 @@
-// LiteLLM v1.106.4 keeps the usage view and its customer filter in component
+// LiteLLM v1.108.33 keeps the usage view and its customer filter in component
 // state, so no URL opens Customer Usage already filtered to a tenant: every
 // link lands on the usage page and the sysadmin picks the tenant there.
 const USAGE_PATH = '/ui/usage/'

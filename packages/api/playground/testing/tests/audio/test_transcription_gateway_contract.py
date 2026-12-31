@@ -44,6 +44,7 @@ async def _transcribe(file: UploadFile, mock_client: AsyncMock, **overrides):
         "model_name": _MODEL,
         "file": file,
         "user": fake_user(),
+        "t": MagicMock(),
         "language": None,
         "prompt": None,
         "response_format": "json",

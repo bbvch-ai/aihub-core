@@ -1,6 +1,8 @@
 import asyncio
 import json
+from datetime import date
 
+from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.events.agent import RecordsExtractedEvent
 from swiss_ai_hub.core.generative_ai import (
     DocumentMetadataCounts,
@@ -12,9 +14,13 @@ from swiss_ai_hub.core.generative_ai import (
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
 
+from swiss_ai_hub.agent.capabilities.record_extraction.discounted_amounts import DiscountedAmounts
 from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extracted_event import DocumentExtractedEvent
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_column_sums import ExtractionColumnSums
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_row_order import ExtractionRowOrder
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_run import ExtractionRun
+from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
 
 # Every row is in the CSV file; the event carries a preview. Open WebUI re-renders a whole message on every event, so
 # the preview stays within what the pipe shows inline (100 rows, 64,000 characters), and its JSON-escaped size (every
@@ -22,9 +28,10 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_run import Ext
 PREVIEW_ROWS = 100
 PREVIEW_CHARACTERS = 60_000
 PREVIEW_BYTES = 150_000
-# A preview cell holds at most this much of a long value, such as a whole clause, marked so the reader sees the cut;
-# the file keeps it whole.
-CELL_CHARACTERS = 1_000
+# A preview cell holds at most this much of a long value, such as a whole clause or an invoice's list of items, marked
+# so the reader sees the cut; the file keeps it whole. Chat clients squeeze a wide table into the answer's width, so a
+# longer cell wraps into a column many lines deep and stretches its whole row.
+CELL_CHARACTERS = 100
 CELL_CUT_MARK = "…"
 # The summary's worst case without notices (counts, preview, criteria, condition with its period, the period's counts
 # and left-out paths, the skipped and failed blocks full, three file lists full) stays about 5 kB below its cap, so only
@@ -33,6 +40,7 @@ SUMMARY_BYTES = 30_000
 FAILED_FILES_LISTED = 30
 FAILED_LIST_BYTES = 8_000
 SKIPPED_LIST_BYTES = 5_000
+MISREAD_LIST_BYTES = 2_000
 LISTED_BYTES = 3_000
 # Equal to `PathDateCounts.EXCLUDED_EXAMPLE_BYTES`, which already bounds the examples when they are collected.
 PATH_DATE_LIST_BYTES = 2_000
@@ -42,6 +50,7 @@ CONDITION_CHARACTERS = 500
 # a thousand connections.
 ROW_FILES_AT_ONCE = 16
 SUMMARY_KEY = "agent.record_extraction.summary"
+PATH_KEY = "agent.record_extraction.table.path"
 
 
 class ExtractionTable:
@@ -50,7 +59,10 @@ class ExtractionTable:
 
     @staticmethod
     async def assemble(
-        run: ExtractionRun, results: list[DocumentExtractedEvent], t: LocaleHandler
+        run: ExtractionRun,
+        results: list[DocumentExtractedEvent],
+        t: LocaleHandler,
+        owner: UserIdentity | None = None,
     ) -> RecordsExtractedEvent:
         ordered = sorted(
             {result.request_event_id: result for result in results}.values(),
@@ -68,20 +80,44 @@ class ExtractionTable:
             for result, document_rows in zip(ordered, rows, strict=True)
             for row in document_rows
         ]
-        table, shown = ExtractionTable.preview(columns, found)
+        misread = ExtractionTable._without_contradictions(run, columns, found, t)
+        unread = ExtractionTable._without_amount(run, columns, found, t)
+        amounts = DiscountedAmounts.among(columns)
+        incomplete = columns[amounts.before] if amounts is not None and misread else None
+        empty = ExtractionTable._empty_columns(found)
+        found = ExtractionTable._sorted(run, found, empty, t)
+        table, shown = ExtractionTable.preview(*ExtractionTable._without(columns, found, empty))
         failed = [result for result in ordered if result.failure_reason is not None]
         skipped = [result for result in ordered if result.skipped_reason is not None]
         stored = (
-            await ExtractionFileStore.put_table(run.extraction_id, ExtractionTable._filename(run), columns, found)
+            await ExtractionFileStore.put_table(
+                run.extraction_id, ExtractionTable.filename(run), columns, found, owner=owner
+            )
             if found
             else None
         )
+        # For the model only: a sample's sums cover five documents, and none answers for the selection.
+        sums, units = ([], []) if run.sample else ExtractionColumnSums.of(columns, found)
+        sums = [(column, total) for column, total in sums if column != incomplete]
         return RecordsExtractedEvent(
             extraction_id=run.extraction_id,
             columns=columns,
             table=table,
             file=stored,
-            summary=ExtractionTable._summary(run, ordered, failed, len(found), shown, unsure, t),
+            summary=ExtractionTable._summary(
+                run,
+                ordered,
+                failed,
+                len(found),
+                shown,
+                unsure,
+                [columns[index] for index in sorted(empty) if columns[index] != incomplete],
+                misread,
+                unread,
+                t,
+            ),
+            sums=ExtractionTable._sums_line(sums, units, len(found), unsure, t),
+            unit_columns=units,
             file_count=len(ordered),
             failed_count=len(failed),
             skipped_count=len(skipped),
@@ -89,6 +125,7 @@ class ExtractionTable:
             total_row_count=len(found),
             truncated=run.cut_short,
             awaiting_confirmation=run.sample and not run.above_ceiling,
+            sample=run.sample,
             tool_call_id=run.tool_call_id,
         )
 
@@ -105,8 +142,88 @@ class ExtractionTable:
         return list(await asyncio.gather(*(load(result) for result in results)))
 
     @staticmethod
-    def _filename(run: ExtractionRun) -> str:
-        return f"table-{run.extraction_id}.csv"
+    def _without_contradictions(
+        run: ExtractionRun, columns: list[str], rows: list[list[RecordValue]], t: LocaleHandler
+    ) -> list[str]:
+        """Empties each amount before discount that its own discount contradicts, and names it with the figures read:
+        the model may have misread it, but the document may also be wrong, which only a look at it can tell."""
+        amounts = DiscountedAmounts.among(columns)
+        if amounts is None:
+            return []
+        path = ExtractionTable._source_columns(run, t).index(t(PATH_KEY))
+        named: list[str] = []
+        for row in rows:
+            contradiction = amounts.contradiction(row)
+            if contradiction is not None:
+                named.append(f"{row[path]} ({contradiction})")
+                row[amounts.before] = None
+        return named
+
+    @staticmethod
+    def _without_amount(
+        run: ExtractionRun, columns: list[str], rows: list[list[RecordValue]], t: LocaleHandler
+    ) -> list[str]:
+        """The file of each row without an amount after discount: a page read without its largest amount left an
+        invoice with a tenth of its total, and its discount was then reported as wrong for a turnover that small. None
+        when no row has one, since the summary names such a column itself."""
+        amounts = DiscountedAmounts.among(columns)
+        if amounts is None:
+            return []
+        path = ExtractionTable._source_columns(run, t).index(t(PATH_KEY))
+        unread = [str(row[path]) for row in rows if row[amounts.after] in (None, "")]
+        return unread if len(unread) < len(rows) else []
+
+    @staticmethod
+    def _empty_columns(rows: list[list[RecordValue]]) -> set[int]:
+        """The positions of the columns no row has a value in: shown, each takes room from the columns that have one.
+        Positions, not labels, because a field can carry a source column's label ("File")."""
+        if not rows:
+            return set()
+        return {
+            index
+            for index in range(len(rows[0]))
+            if all(row[index] is None or str(row[index]).strip() == "" for row in rows)
+        }
+
+    @staticmethod
+    def _sorted(
+        run: ExtractionRun, rows: list[list[RecordValue]], empty: set[int], t: LocaleHandler
+    ) -> list[list[RecordValue]]:
+        """The rows by their first data column with a value. The columns naming the source come first in the table but
+        do not decide, as sorting by path spreads equal values over the table; rows that tie stay in source order."""
+        first_field = len(ExtractionTable._source_columns(run, t))
+        fields = range(first_field, first_field + len(run.field_names))
+        first = next((index for index in fields if index not in empty), None)
+        return rows if first is None else ExtractionRowOrder.by_column(rows, first)
+
+    @staticmethod
+    def _without(
+        columns: list[str], rows: list[list[RecordValue]], left_out: set[int]
+    ) -> tuple[list[str], list[list[RecordValue]]]:
+        kept = [index for index in range(len(columns)) if index not in left_out]
+        return [columns[index] for index in kept], [[row[index] for index in kept] for row in rows]
+
+    @staticmethod
+    def filename(run: ExtractionRun, today: date | None = None) -> str:
+        """Named after what was asked for, so a download folder tells tables apart: the one document type the run was
+        filtered by and the period it covers, or the day it ran without one. The storage key keeps the extraction id,
+        so two runs with the same name never overwrite each other."""
+        types = run.metadata_filter.types if run.metadata_filter is not None else []
+        subject = types[0].value.replace("_", "-") if len(types) == 1 else "table"
+        return f"{subject}_{ExtractionTable._period_part(run, today or date.today())}.csv"
+
+    @staticmethod
+    def _period_part(run: ExtractionRun, today: date) -> str:
+        period = run.period
+        if period is None:
+            return today.isoformat()
+        if period.start is None:
+            return f"until_{period.end}"
+        if period.end is None:
+            return f"from_{period.start}"
+        if period.start == period.end:
+            return period.start.isoformat()
+        return f"{period.start}_to_{period.end}"
 
     @staticmethod
     def preview(columns: list[str], rows: list[list[RecordValue]]) -> tuple[str, int]:
@@ -128,12 +245,30 @@ class ExtractionTable:
         return ExtractedTableMarkup.wrap("\n".join([*header, *lines]), len(lines)), len(lines)
 
     @staticmethod
-    def _columns(run: ExtractionRun, t: LocaleHandler, with_match: bool) -> list[str]:
-        source = [t("agent.record_extraction.table.path"), t("agent.record_extraction.table.filename")]
+    def _source_columns(run: ExtractionRun, t: LocaleHandler) -> list[str]:
+        """The columns naming each row's document, before the fields; `_values` fills them in the same order."""
+        source = [t(PATH_KEY), t("agent.record_extraction.table.filename")]
         if run.show_collection:
             source.insert(0, t("agent.record_extraction.table.collection"))
-        fields = [name.replace("_", " ").capitalize() for name in run.field_names]
-        return [*source, *fields, *([t("agent.record_extraction.table.match")] if with_match else [])]
+        return source
+
+    @staticmethod
+    def _columns(run: ExtractionRun, t: LocaleHandler, with_match: bool) -> list[str]:
+        source = ExtractionTable._source_columns(run, t)
+        match = [t("agent.record_extraction.table.match")] if with_match else []
+        taken = {TableAggregation.folded(column) for column in [*source, *match]}
+        fields = [ExtractionTable._apart(name.replace("_", " ").capitalize(), taken) for name in run.field_names]
+        return [*source, *fields, *match]
+
+    @staticmethod
+    def _apart(header: str, taken: set[str]) -> str:
+        """A field named like a column the table adds itself ("File", "Match") or like another field gets a number, so
+        neither a figure nor a note over the table reads the wrong column."""
+        unique, number = header, 2
+        while TableAggregation.folded(unique) in taken:
+            unique, number = f"{header} {number}", number + 1
+        taken.add(TableAggregation.folded(unique))
+        return unique
 
     @staticmethod
     def _values(
@@ -183,6 +318,9 @@ class ExtractionTable:
         found: int,
         shown: int,
         unsure: int,
+        empty: list[str],
+        misread: list[str],
+        unread: list[str],
         t: LocaleHandler,
     ) -> str:
         """Counts first and notices last, the failed files before the notices: `capped` cuts from the end, and only
@@ -196,11 +334,19 @@ class ExtractionTable:
         lines = [counts]
         if shown < found:
             lines.append(t(f"{key}.preview", shown=shown, rows=found))
+        if empty:
+            lines.append(t(f"{key}.empty_columns", columns=", ".join(empty)))
         if run.criteria:
             lines.append(t(f"{key}.criteria", criteria=run.criteria))
         lines.extend(ExtractionTable._document_lines(run, results, t))
         if unsure:
             lines.append(t(f"{key}.unsure", count=unsure))
+        if misread:
+            listed = ExtractionTable._listed(misread, t, limit_bytes=MISREAD_LIST_BYTES)
+            lines.append(t(f"{key}.contradictory_discounts", count=len(misread), rows=listed))
+        if unread:
+            listed = ExtractionTable._listed(list(dict.fromkeys(unread)), t, limit_bytes=MISREAD_LIST_BYTES)
+            lines.append(t(f"{key}.unread_amounts", count=len(unread), files=listed))
         partly_read = [result.document.path for result in results if result.partly_read]
         if partly_read:
             lines.append(t(f"{key}.partly_read", files=ExtractionTable._listed(partly_read, t)))
@@ -213,6 +359,18 @@ class ExtractionTable:
             )
         lines.extend(run.notices)
         return ExtractionTable.capped("\n\n".join(lines))
+
+    @staticmethod
+    def _sums_line(sums: list[tuple[str, str]], units: list[str], rows: int, unsure: int, t: LocaleHandler) -> str:
+        if not sums:
+            return ""
+        written = " · ".join(f"{column} {total}" for column, total in sums)
+        line = (
+            t(f"{SUMMARY_KEY}.sums_with_unsure", sums=written, rows=rows, unsure=unsure)
+            if unsure
+            else t(f"{SUMMARY_KEY}.sums", sums=written, rows=rows)
+        )
+        return f"{line} {t(f'{SUMMARY_KEY}.sums_per_unit', units=', '.join(units))}" if units else line
 
     @staticmethod
     def _document_lines(run: ExtractionRun, results: list[DocumentExtractedEvent], t: LocaleHandler) -> list[str]:

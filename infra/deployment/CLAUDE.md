@@ -32,6 +32,7 @@ deployment/
 │       ├── s3-entrypoint.sh.j2        # SeaweedFS S3 gateway startup
 │       ├── s3-init-buckets.sh.j2      # S3 bucket creation + CORS
 │       ├── s3-ttl-init.sh.j2          # Bucket expiry as filer TTL rules (never S3 lifecycle, see ADR 2026_10_27)
+│       ├── sandbox-mirror.sh.j2       # Sandbox mirror loop: one sync per home, size cap, removed homes
 │       ├── pg-init-multiple-dbs.sh.j2 # PostgreSQL multi-database init
 │       ├── openwebui-init-openwebui.sh.j2  # OpenWebUI init (functions + service account + default language + Code Interpreter prompt)
 │       ├── openwebui-code-interpreter-prompt.txt  # Replaces OpenWebUI's Code Interpreter prompt (no /mnt/uploads links)
@@ -45,6 +46,7 @@ deployment/
     ├── aihub_pipeline.py               # Agent connector pipe (relays title/follow-ups, tags conversations)
     ├── aihub_feature_filter.py         # Inlet filter (agent models only): chat toggles → requested features for the pipe
     ├── aihub_title_filter.py           # Outlet filter (agent models only): restores agent title after OpenWebUI's first-turn fallback
+    ├── aihub_language_filter.py        # Inlet filter (AI Hub's plain models only): adds the user's language to the request body
     ├── openai_pipeline.py
     ├── memory_action.py
     ├── source_action.py
@@ -56,8 +58,8 @@ deployment/
 - `infra/docker-compose.{stage}{.gpu}.yml` — 10 compose files
 - `infra/configs/{service}/{config}.{stage}{.gpu}.{ext}` — ~80 stage-variant config files
 - `infra/configs/litellm/litellm-config.{variant}.{stage}{.gpu}.yml` — 20 files, see "LiteLLM provider variants"
-- `infra/configs/{service}/{static-scripts}` — ~7 stage-independent scripts (etcd, seaweedfs, postgres, openwebui,
-  ferretdb)
+- `infra/configs/{service}/{static-scripts}` — ~8 stage-independent scripts (etcd, seaweedfs, postgres, openwebui,
+  ferretdb, sandbox-mirror)
 
 ### LiteLLM provider variants
 
@@ -124,7 +126,7 @@ then starts without the guardrail and drops the requested anonymisation too. The
 key as external; `generate_compose.py` rejects a missing or unknown location anyway, so a typo cannot silently anonymise
 a local model. Each handled call also leaves a `pii-anonymisation` span for Langfuse (`pii_anonymisation_audit.py`,
 mounted next to the guardrail, sent to `OTEL_EXPORTER_OTLP_ENDPOINT`). Tests:
-`uv run --with "litellm==1.106.4" --with opentelemetry-exporter-otlp-proto-grpc pytest infra/deployment/templates/litellm_functions/`
+`uv run --with "litellm==1.108.33" --with opentelemetry-exporter-otlp-proto-grpc pytest infra/deployment/templates/litellm_functions/`
 (unit) and `uv run pytest infra/deployment/tests/pii_guardrail/` (live, through a real proxy and analyzer). Re-run both
 on a LiteLLM upgrade: the guardrail relies on its custom-guardrail interface. LiteLLM follows its plain release tags (no
 more `-stable` tags after `v1.83.14-stable`); the upgrade checks and the rollback path are in ADR
@@ -251,7 +253,7 @@ This file drives everything: template rendering, CI/CD service discovery, and im
 
 ```yaml
 # Infrastructure (flat string — always included):
-nats: nats:2.11.4
+nats: nats:2.14.10
 
 # Custom service (dict — per-stage tags):
 api:
@@ -306,10 +308,17 @@ pypdf/matplotlib/Pillow/numpy/scipy/lxml/PyYAML plus the ffmpeg and pandoc binar
 The baked-in inventory decides which file formats the sandbox can produce for end users, so re-verify the format matrix
 in `docs/docs/2_platform/10_chat_ui/13_file_generation/index.en.md` whenever the base tag moves.
 
+The image also replaces upstream's entrypoint with `provision_existing_homes.sh`, which recreates the account of every
+home on the volume before the server starts and then runs upstream's `/app/entrypoint.sh`. Upstream keeps accounts only
+in the container and hands out uids in request order, so without it a recreated sandbox could give one user the uid
+owning another user's home. Re-check the script against upstream's entrypoint and `user_isolation.py` whenever the base
+tag moves, and keep the Dockerfile's `CMD` equal to upstream's (`docker inspect` the base image): setting `ENTRYPOINT`
+drops the inherited one. Tests: `test_provision_existing_homes.py` (needs Docker, see its docstring).
+
 After publishing, all stages pull the new image automatically via `docker compose pull`. See ADR:
 `docs/arc42/decisions/2026_06_22_openwebui_code_execution_open_terminal.md`.
 
-> **Deployment checklist:** Publish `open-terminal-office:0.11.34-4` to ghcr **before any non-dev stage pulls it**.
+> **Deployment checklist:** Publish `open-terminal-office:0.11.34-6` to ghcr **before any non-dev stage pulls it**.
 > Non-dev stages (`local`/`build` build locally, but `nightly`/`latest` pull from the registry) reference this exact
 > tag; if it is not yet published, `open-webui` fails its `depends_on: open-terminal (service_healthy)` gate and the
 > stack will not come up. Run `make -C infra/deployment build-and-push-open-terminal-image` first.
@@ -374,6 +383,30 @@ Alpine patched, so Trivy and Grype reported that image clean despite 11 publishe
 > **Deployment checklist:** publish `browser-proxy:7.6-1` to ghcr **before any non-dev stage pulls it**. Without it the
 > pull fails and with it the whole `docker compose up`.
 
+### Publishing the MinerU images
+
+Both MinerU images are project-managed and built from `docker/mineru/`: `mineru-api` (`Dockerfile.api`, MinerU without
+local models, CPU only, every stage) and `mineru-vlm` (`Dockerfile.vlm`, vLLM serving `MinerU2.5-Pro-2605-1.2B`, GPU
+variants only). Publish both with `make -C infra/deployment build-and-push-mineru-images` (requires
+`docker login ghcr.io`); it pushes the tags pinned in `image_tags.mineru_api` and `image_tags.mineru_vlm`, which follow
+the MinerU version (`v3.4.5`). Two settings in `Dockerfile.api` are not optional: `--allow-public-http-client` in the
+`ENTRYPOINT` (bound to `0.0.0.0`, MinerU 3.x refuses every `vlm-http-client` parse without it, and compose `command:`
+and Helm `args:` replace `CMD`), and `MINERU_API_TASK_RETENTION_SECONDS=600` (MinerU keeps every task's output on the
+container's disk for 24 hours by default; the parse cache already holds it). `Dockerfile.vlm` downloads the model as the
+non-root runtime user, because MinerU finds a baked-in model only through `~/mineru.json`; downloaded as root, the
+container stops at start with `'NoneType' object has no attribute 'get'` (the `v2.7.5` image predates the user and ran
+as root).
+
+The OCR model differs by hardware: GPU stacks serve the Pro model in `mineru-vlm`, CPU stacks call Swiss LLM Cloud,
+which hosts only `MinerU2.5-2509-1.2B`. Three names must agree for each variant: `ocr_model` in `docker-compose.yml.j2`,
+`ocr_model_id` in `configs/litellm-config.yml.j2`, and `--served-model-name` in `mineru-vlm`'s command. `mineru-api`
+checks its `MINERU_VL_MODEL_NAME` against LiteLLM's `/v1/models` before it parses, so a mismatch fails every document.
+Services run outside Docker find no `MINERU_VLM_NAME` in `.env` and fall back to the CPU model's name. Against a GPU dev
+stack, set it to `text-generation/MinerU2.5-Pro-2605-1.2B` yourself, or their parse-cache keys name the wrong model.
+
+> **Deployment checklist:** publish both images to ghcr **before any non-dev stage pulls the new tags**. aihub-k8s pins
+> `mineruApi` separately (CPU only, no `mineru-vlm`); bump it there after publishing.
+
 ### Images rebuilt for a current CA bundle
 
 Upstream images freeze their CA bundles at build time. After the eMudhra intermediate CA compromise (2026-10), releases
@@ -409,16 +442,16 @@ routes through Traefik.
 
 ## Network Isolation (8 Zones + Control-Plane Networks)
 
-| Network         | Purpose                           | Internal | ICC | Key Services                                                                          |
-| --------------- | --------------------------------- | -------- | --- | ------------------------------------------------------------------------------------- |
-| `proxy`         | External ingress via Traefik      | No       | Yes | traefik, api, web, open-webui, langfuse-web                                           |
-| `backend`       | Application/processing services   | Yes\*    | Yes | litellm, langfuse-\*, mineru-api, vLLM (GPU), otel                                    |
-| `data`          | Databases, caches, message broker | Yes\*    | Yes | postgres, ferretdb, milvus, valkey, nats, click                                       |
-| `storage`       | SeaweedFS cluster                 | Yes\*    | Yes | seaweedfs-\*, etcd                                                                    |
-| `egress`        | Outbound internet only            | No       | No  | browser-proxy, searxng, rclone, structured_pipeline, mail agents, release notes agent |
-| `code-sandbox`  | Code-execution sandbox + callers  | Yes\*    | Yes | open-terminal (+ open-webui as caller; agents as a follow-up)                         |
-| `browser`       | Playwright browser + callers      | Yes\*    | Yes | playwright, browser-proxy (+ open-webui and the web-fetching agents)                  |
-| `pii-detection` | PII detection + callers           | Yes\*    | Yes | presidio-analyzer (+ litellm, universal_agent, anonymiser_agent)                      |
+| Network         | Purpose                           | Internal | ICC | Key Services                                                                 |
+| --------------- | --------------------------------- | -------- | --- | ---------------------------------------------------------------------------- |
+| `proxy`         | External ingress via Traefik      | No       | Yes | traefik, api, web, open-webui, langfuse-web                                  |
+| `backend`       | Application/processing services   | Yes\*    | Yes | litellm, langfuse-\*, mineru-api, vLLM (GPU), otel                           |
+| `data`          | Databases, caches, message broker | Yes\*    | Yes | postgres, ferretdb, milvus, valkey, nats, click                              |
+| `storage`       | SeaweedFS cluster                 | Yes\*    | Yes | seaweedfs-\*, etcd                                                           |
+| `egress`        | Outbound internet only            | No       | No  | browser-proxy, searxng, rclone, structured_pipeline, mail agents, Jira agent |
+| `code-sandbox`  | Code-execution sandbox + callers  | Yes\*    | Yes | open-terminal (+ open-webui as caller; agents as a follow-up)                |
+| `browser`       | Playwright browser + callers      | Yes\*    | Yes | playwright, browser-proxy (+ open-webui and the web-fetching agents)         |
+| `pii-detection` | PII detection + callers           | Yes\*    | Yes | presidio-analyzer (+ litellm, universal_agent, anonymiser_agent)             |
 
 \*Internal in non-dev stages. Dev has all networks non-internal for localhost access.
 
@@ -504,7 +537,12 @@ Rules when editing:
 - The `keycloak-config-cli` image tag in `compose-config.yml` must be bumped together with the Keycloak image (tag
   scheme `{cli-version}-{keycloak-version}`, mirrored via `make mirror-image`). When upstream has no build for the new
   Keycloak version yet, keep the newest release and check on the dev stack that `keycloak-config` still exits 0 against
-  an upgraded realm and a fresh `--import-realm` (Keycloak 26.8.1 currently runs with `6.5.1-26.5.5`).
+  an upgraded realm and a fresh `--import-realm` (Keycloak 26.8.3 currently runs with `6.5.1-26.5.5`).
+- Since Keycloak 26.8.2 the Admin REST API refuses tokens without the built-in `kc-admin-api` client scope (401). Every
+  client that calls it with its own token needs that scope as a default client scope; `aihub-api-service` has it in
+  `managed/30-clients.json.j2`. The scope only exists once Keycloak has started, so `--import-realm` ignores the
+  reference on a fresh volume. The entrypoint's post-startup step assigns it on every start, so the API does not depend
+  on `keycloak-config` (CI starts `keycloak` alone); the reconciler keeps it assigned too.
 
 **Realm mail** (`keycloak.smtp_server` in `compose-config.yml`): every stage sends from `KEYCLOAK_SMTP_MAILBOX` (default
 `noreply.ai-hub@bbv.ch`) through `smtp.office365.com` with an OAuth client-credentials token (`authType: token`); with
@@ -517,6 +555,14 @@ client secret is the one deliberate `${...}` placeholder in the realm: `${vault.
 Keycloak's file vault, which the entrypoint fills from `KEYCLOAK_SMTP_CLIENT_SECRET` into a tmpfs at
 `/opt/keycloak/vault`. Operator setup: `docs/docs/2_platform/3_deployment_guide/11_realm_mail/`. Tests:
 `uv run pytest infra/deployment/tests/test_keycloak_realm_mail.py`.
+
+**Login theme restarts Keycloak**: production Keycloak (`start`) reads a theme's messages and `theme.properties` once
+and keeps them until it restarts, while a changed or new `.ftl` shows at once. The Keycloak image tag rarely changes, so
+a release that changes only the theme would leave the old texts in place (#2718). `generate_compose.py` therefore hashes
+every file it writes under `configs/keycloak/themes/aihub` (`keycloak_theme_files`) into the keycloak service label
+`aihub.keycloak-theme-digest` (non-dev stages only; `start-dev` caches nothing). A new theme changes the label, and
+`docker compose up` recreates Keycloak. A new theme file must come from `CONFIG_SPECS` or `STATIC_COPY_FILES`, or the
+digest misses it. Tests: `uv run pytest infra/deployment/tests/test_keycloak_theme_digest.py`.
 
 **Federated-user gate**: users who sign in through an identity provider must never get a password, or "Forgot password"
 would let them skip Entra's MFA and conditional access and keep access after Entra disables them. A Hardcoded Role

@@ -5,6 +5,7 @@ from typing import override
 
 from fastapi import FastAPI
 from starlette.applications import Starlette
+from swiss_ai_hub.core.infrastructure import FastApiInstrumentationService
 from swiss_ai_hub.core.runners import Runner
 
 from swiss_ai_hub.bot.runners.lifetime.lifetime_manager import lifetime_manager
@@ -64,6 +65,7 @@ class BotRunner(Runner):
     def _get_base_app(self) -> Starlette:
         app = super().create_app()
         app.state.conversation_ttl_days = self.conversation_ttl_days
+        FastApiInstrumentationService.instrument(self._api_app)
         return app
 
     @property

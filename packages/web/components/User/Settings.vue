@@ -3,6 +3,7 @@
     icon="pi pi-cog"
     aria-label="Settings"
     variant="text"
+    :class="NEUTRAL_TEXT_BUTTON_CLASSES"
     size="large"
     @click="toggle"
   />

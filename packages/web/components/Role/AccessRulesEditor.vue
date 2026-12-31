@@ -147,8 +147,7 @@
     <AccessCapabilities
       :rules="rules"
       :restrict-to-tenant="restrictToTenant"
-      @add="addRules"
-      @remove="removeRules"
+      @change="(next) => { rules = next }"
     />
   </div>
 </template>

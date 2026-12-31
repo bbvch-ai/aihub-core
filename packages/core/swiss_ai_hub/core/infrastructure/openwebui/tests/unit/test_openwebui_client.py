@@ -1,10 +1,10 @@
 import logging
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from scim2_models import Group, User
+from pydantic import ValidationError
+from scim2_models import Context, Group, Resource, User
 
 import swiss_ai_hub.core.infrastructure.openwebui.openwebui_client as openwebui_client_module
 from swiss_ai_hub.core.infrastructure.openwebui.access_grant import AccessGrant
@@ -301,19 +301,31 @@ def _scim_group(display_name: str, group_id: str) -> Group:
     return group
 
 
+def _scim_user(index: int) -> User:
+    user = User(user_name=f"u{index}@example.com")
+    user.id = f"owui-{index}"
+    return user
+
+
 def _list_response(
-    resources: list, *, total_results: int | None = -1, items_per_page: int | None = -1
-) -> SimpleNamespace:
-    """A SCIM ListResponse stub carrying the fields `_query_all` reads.
+    resources: list[Resource | dict], *, total_results: int | None = -1, items_per_page: int | None = -1
+) -> dict:
+    """The unvalidated SCIM ListResponse payload `_query_all` reads.
 
     `total_results`/`items_per_page` default to `len(resources)`; pass `None`
     explicitly to simulate a server that omits them.
     """
-    return SimpleNamespace(
-        resources=resources,
-        total_results=len(resources) if total_results == -1 else total_results,
-        items_per_page=len(resources) if items_per_page == -1 else items_per_page,
-    )
+    page: dict = {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
+        "Resources": [
+            r if isinstance(r, dict) else r.model_dump(scim_ctx=Context.RESOURCE_QUERY_RESPONSE) for r in resources
+        ],
+    }
+    if total_results is not None:
+        page["totalResults"] = len(resources) if total_results == -1 else total_results
+    if items_per_page is not None:
+        page["itemsPerPage"] = len(resources) if items_per_page == -1 else items_per_page
+    return page
 
 
 def _paged_query(pages: list[list]):
@@ -342,7 +354,7 @@ class TestCreateGroupIdempotent:
 
         result = await owui_client.create_group("aihub:T:R", scim=scim)
 
-        assert result is existing
+        assert result.id == existing.id
         scim.create.assert_not_called()
 
     @pytest.mark.asyncio
@@ -367,7 +379,7 @@ class TestCreateGroupIdempotent:
 
         result = await owui_client.create_group("aihub:T:R", scim=scim)
 
-        assert result is target
+        assert result.id == target.id
         scim.create.assert_not_called()
         assert scim.query.await_count == 2
 
@@ -375,8 +387,8 @@ class TestCreateGroupIdempotent:
 class TestScimPagination:
     @pytest.mark.asyncio
     async def test_list_users_follows_all_pages(self, owui_client: OpenWebuiClient) -> None:
-        page1 = [User(user_name=f"u{i}@x") for i in range(SCIM_PAGE_SIZE)]
-        page2 = [User(user_name=f"u{i}@x") for i in range(SCIM_PAGE_SIZE, SCIM_PAGE_SIZE + 25)]
+        page1 = [_scim_user(i) for i in range(SCIM_PAGE_SIZE)]
+        page2 = [_scim_user(i) for i in range(SCIM_PAGE_SIZE, SCIM_PAGE_SIZE + 25)]
         scim = AsyncMock()
         scim.query.side_effect = _paged_query([page1, page2])
 
@@ -391,7 +403,7 @@ class TestScimPagination:
         # Termination must follow the server's page size, not our requested count.
         cap = 20
         total = 45
-        users = [User(user_name=f"u{i}@x") for i in range(total)]
+        users = [_scim_user(i) for i in range(total)]
         scim = AsyncMock()
 
         async def fake_query(model: type, search_request=None, **kwargs):  # noqa: ANN001
@@ -408,8 +420,8 @@ class TestScimPagination:
     @pytest.mark.asyncio
     async def test_list_users_handles_missing_total_results(self, owui_client: OpenWebuiClient) -> None:
         # Server omits totalResults; termination relies on a short page.
-        page1 = [User(user_name=f"u{i}@x") for i in range(SCIM_PAGE_SIZE)]
-        page2 = [User(user_name=f"u{i}@x") for i in range(SCIM_PAGE_SIZE, SCIM_PAGE_SIZE + 10)]
+        page1 = [_scim_user(i) for i in range(SCIM_PAGE_SIZE)]
+        page2 = [_scim_user(i) for i in range(SCIM_PAGE_SIZE, SCIM_PAGE_SIZE + 10)]
         scim = AsyncMock()
 
         async def fake_query(model: type, search_request=None, **kwargs):  # noqa: ANN001
@@ -432,3 +444,80 @@ class TestScimPagination:
 
         assert len(result) == 1
         assert scim.query.await_count == 1
+
+
+def _scim_user_payload(user_id: str, email: str) -> dict:
+    return {
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+        "id": user_id,
+        "userName": email,
+        "externalId": f"kc-{user_id}",
+        "emails": [{"value": email, "primary": True}],
+    }
+
+
+class TestListUsersToleratesInvalidEmail:
+    @pytest.mark.asyncio
+    async def test_keeps_special_use_domain_user_without_emails(
+        self, owui_client: OpenWebuiClient, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        scim = AsyncMock()
+        scim.query.return_value = _list_response(
+            [
+                _scim_user_payload("owui-1", "alice@example.com"),
+                _scim_user_payload("owui-2", "bob@corp.local"),
+                _scim_user_payload("owui-3", "carol@example.com"),
+            ]
+        )
+
+        with caplog.at_level(logging.INFO, logger=openwebui_client_module.__name__):
+            result = await owui_client.list_users(scim=scim)
+
+        assert [(u.id, u.user_name, u.external_id) for u in result] == [
+            ("owui-1", "alice@example.com", "kc-owui-1"),
+            ("owui-2", "bob@corp.local", "kc-owui-2"),
+            ("owui-3", "carol@example.com", "kc-owui-3"),
+        ]
+        assert result[1].emails is None
+        assert result[0].emails[0].value == "alice@example.com"
+        assert "owui-2" in caplog.text
+        assert "bob@corp.local" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_skips_user_invalid_beyond_its_emails(
+        self, owui_client: OpenWebuiClient, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        broken = _scim_user_payload("owui-2", "bob@example.com") | {"active": "not-a-boolean"}
+        scim = AsyncMock()
+        scim.query.return_value = _list_response([_scim_user_payload("owui-1", "alice@example.com"), broken])
+
+        with caplog.at_level(logging.WARNING, logger=openwebui_client_module.__name__):
+            result = await owui_client.list_users(scim=scim)
+
+        assert [u.id for u in result] == ["owui-1"]
+        assert "owui-2" in caplog.text
+        assert "skipped" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_stops_on_total_results_although_a_user_was_skipped(self, owui_client: OpenWebuiClient) -> None:
+        broken = _scim_user_payload("owui-2", "bob@example.com") | {"active": "not-a-boolean"}
+        scim = AsyncMock()
+        scim.query.return_value = _list_response(
+            [_scim_user_payload("owui-1", "alice@example.com"), broken], items_per_page=SCIM_PAGE_SIZE
+        )
+
+        result = await owui_client.list_users(scim=scim)
+
+        assert [u.id for u in result] == ["owui-1"]
+        assert scim.query.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_invalid_group_still_fails_the_list(self, owui_client: OpenWebuiClient) -> None:
+        """Only users are tolerated: a broken group would make the sync delete or duplicate groups."""
+        scim = AsyncMock()
+        scim.query.return_value = _list_response(
+            [{"schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"], "displayName": "aihub:T:R"}]
+        )
+
+        with pytest.raises(ValidationError):
+            await owui_client.list_groups(scim=scim)

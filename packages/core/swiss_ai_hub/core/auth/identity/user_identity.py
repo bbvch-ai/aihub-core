@@ -25,3 +25,11 @@ class UserIdentity(BaseModel):
             "headers. Grants user access in the acting tenant instead of the sysadmin bypass."
         ),
     ] = False
+    token_scope: Annotated[
+        list[str] | None,
+        Field(
+            description="The access rules the authenticating API token is limited to, or None when the credential "
+            "is not limited. Serialized with the identity, so the agent runs a token starts, and every run they "
+            "delegate to, stay within it.",
+        ),
+    ] = None

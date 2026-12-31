@@ -25,6 +25,10 @@ from swiss_ai_hub.core.events.agent.hitl.response.human_in_the_loop_input_respon
 from swiss_ai_hub.core.events.agent.hitl.response.human_in_the_loop_response_event import (
     HumanInTheLoopResponseEvent,
 )
+from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_chat_timeout_event import (
+    HumanInTheLoopChatTimeoutEvent,
+)
+from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_timeout_event import HumanInTheLoopTimeoutEvent
 from swiss_ai_hub.core.events.agent.user.user_message_event import UserMessageEvent
 from swiss_ai_hub.core.persistence.messaging.entities.persisted_agent_event_entity import PersistedAgentEventEntity
 from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import ThreadEntity, User
@@ -63,11 +67,13 @@ def _install_thread(
     requests: list[HumanInTheLoopRequestEvent],
     responses: list[HumanInTheLoopResponseEvent],
     user_id: str,
+    timeouts: list[HumanInTheLoopTimeoutEvent] | None = None,
 ) -> SimpleNamespace:
-    """The thread's persisted requests and responses, as the entity's control-event queries return them."""
+    """The thread's persisted requests, responses and fired timeouts, as the entity's queries return them."""
     thread = SimpleNamespace(id=ObjectId(), users=[User(user_id=user_id)])
     persisted_requests = [SimpleNamespace(event_data=request.model_dump()) for request in requests]
     persisted_responses = [SimpleNamespace(event_data=response.model_dump()) for response in responses]
+    persisted_timeouts = [SimpleNamespace(event_data=timeout.model_dump()) for timeout in timeouts or []]
 
     async def _create_thread(cls, *args, **kwargs) -> SimpleNamespace:
         return thread
@@ -82,6 +88,11 @@ def _install_thread(
         PersistedAgentEventEntity,
         "human_in_the_loop_response_events_for_thread",
         classmethod(lambda cls, thread_id: persisted_responses),
+    )
+    monkeypatch.setattr(
+        PersistedAgentEventEntity,
+        "human_in_the_loop_timeout_events_for_thread",
+        classmethod(lambda cls, thread_id: persisted_timeouts),
     )
     return thread
 
@@ -185,3 +196,13 @@ async def test_a_reply_answers_the_open_request_even_when_a_newer_one_was_answer
 
     assert isinstance(event, HumanInTheLoopChatResponseEvent)
     assert event.request_event.event_id == older.event_id
+
+
+@pytest.mark.asyncio
+async def test_a_message_after_a_timed_out_question_starts_a_new_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sent as the question's answer, the run would drop it, its timeout having won, and the user hear nothing."""
+    question = _chat_request("Which customer?")
+    timeout = HumanInTheLoopChatTimeoutEvent(request_event_id=question.event_id, timeout_seconds=60)
+    _install_thread(monkeypatch, [question], [], "u", [timeout])
+
+    assert isinstance(await _send("Summarise the Q3 report"), UserMessageEvent)

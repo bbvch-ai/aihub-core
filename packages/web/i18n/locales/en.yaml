@@ -1,6 +1,6 @@
 ---
 test: This is test
-welcome: Welcome to bbv ai-hub
+welcome: Welcome to {appTitle}
 common:
   actions:
     save: Save
@@ -81,6 +81,9 @@ http_error:
     404: Sorry, we couldn't find that page.
     405: That action is not allowed here.
     408: The request timed out. Please try again.
+    413: The file is too large.
+    415: This file type is not supported.
+    422: Some of the entered values are not valid.
     429: Too many requests.
 
     # 5xx Server Errors
@@ -88,6 +91,9 @@ http_error:
     502: A server error occurred. Please try again.
     503: Our service is temporarily unavailable.
     504: A server is not responding. Please try again.
+  access_refused_hint: Choose resources you have access to, or ask an administrator for access.
+  unknown: Something went wrong. Please try again.
+  back_to_start: Back to the start page
 user:
   title: Users
   logout: Logout
@@ -187,7 +193,26 @@ chat:
   assistant: Assistant
   document: Document
   image: Image
+  startup:
+    welcome: Welcome to AI Hub
+    welcome_named: Welcome to AI Hub, {name}
+    first_login_note: Your first sign-in can take up to a minute while we set up your
+      access.
+    progress_label: Chat startup progress
+    step_chat: Preparing your chat
+    step_assistants: Loading your assistants
+    slow: This is taking longer than usual. We are still working on it.
+    failed_title: The chat did not start
+    failed_description: It is still not ready.
+    retry: Retry
+    open_anyway: Open chat anyway
+    no_assistants: No assistants are available to you yet. Ask your administrator
+      for access.
 event:
+  delegatedProgress:
+    summary: '{agent} started: {step}'
+  inTheLoopTimeout:
+    summary: No answer within {seconds} s, the run continued without it.
   list:
     firstInteraction: 'First Interaction:'
     lastInteraction: 'Last Interaction:'
@@ -556,6 +581,11 @@ document:
     number_of_pages: Number of Pages
     download: Download
     is_processing: Processing
+    ingestion_retrying: Retrying
+    ingestion_retrying_hint: Ingestion failed {count} time(s). It is retried automatically.
+    ingestion_failed: Ingestion failed
+    ingestion_failed_hint: Ingestion failed {count} time(s) and is not retried any
+      more. It is retried when the file changes or the pipeline is updated.
     actions: Actions
     selected_count: '{count} document(s) selected'
   delete:
@@ -602,6 +632,41 @@ knowledge:
         unsupported_file_type: 'One file has an unsupported type. Supported types
           are: {supportedTypes} | {count} files have an unsupported type. Supported
           types are: {supportedTypes}'
+        content_mismatch:
+          summary: File content doesn't match its name
+          detail: '«{name}» ends in {extension}, but its content was detected as:
+            {actual}. Open the file in the application it came from and save or export
+            it again as {expected}, or upload it with the extension that matches its
+            content.'
+          detail_unknown: «{name}» ends in {extension}, but its content is not a valid
+            {expected}. Open the file in the application it came from and save or
+            export it again as {expected}.
+        unreadable:
+          summary: File could not be read
+          detail: «{name}» could not be read, so it was not added. If it is stored
+            in OneDrive or another cloud folder, make it available offline first.
+            Otherwise check that the file still exists and is not open in another
+            application, then select it again.
+        password_protected:
+          summary: File is password-protected
+          detail: '«{name}» is password-protected, so its content cannot be read.
+            Open it in the application it came from, remove the password (in Microsoft
+            Office: File › Info › Protect › Encrypt with Password, then clear the
+            password), save it and upload it again.'
+      file_kinds:
+        pdf: PDF
+        word: Word document
+        excel: Excel workbook
+        powerpoint: PowerPoint presentation
+        legacy_office: older Office format (.doc, .xls, .ppt)
+        zip: ZIP archive
+        png: PNG image
+        jpeg: JPEG image
+        gif: GIF image
+        webp: WebP image
+        bmp: BMP image
+        tiff: TIFF image
+        html: web page (HTML)
       actions:
         upload: Upload
         cancel: Cancel
@@ -754,16 +819,14 @@ auth:
     title: Login
     description: Please log in to access the application
     tagline: Experience the future of artificial intelligence
-    welcome: Welcome to the AI Hub of {companyName}
+    welcome: Welcome to {appTitle}
     welcomeProvider: Welcome to the AI Hub — sign in with {provider}
     pleaseLogin: Please log in
     pleaseLoginWith: Please log in with {provider}
     useOrganisationLink: Please use the login link your organisation gave you. If
       you don't have it, contact your administrator.
-    adminLogin: Administrator login
     loginWith: Login with {provider}
     customSolutions: Custom AI solutions for your company
-    logoAlt: Logo of company
 timerange:
   1h: 1 Hour
   24h: 1 Day
@@ -778,6 +841,7 @@ dashboard:
   users: AI-Hub Users
   unknown_agent: Unknown Agent
   add_widget: Add Widget
+  remove_widget: Remove Widget
   select_data_type: Select Data type
   select_agent: Select an Agent (Optional)
   create: Create
@@ -1057,6 +1121,17 @@ lib:
       placeholder: Select a timezone
       help: The cron positions are interpreted in this timezone, so a daily schedule
         keeps the same wall-clock time across daylight-saving changes.
+  documentTypes:
+    placeholder: "Choose the type this profile reads"
+    help: "Only documents classified as this type are read."
+    noCollections: "Add the profile's collections first: the types are listed from what ingestion classified in them."
+    empty: "Ingestion classified no document in these collections yet, so there is no type to choose."
+    untyped: "{count} documents in these collections have no type and are not read."
+    notFound: "{type} (not found in these collections)"
+  columnSelect:
+    placeholder: "Pick or type columns"
+    add: "Add “{column}”"
+    filter: "Search or type a new column"
   knowledgeCollections:
     placeholder: Select collections
     help: Only the selected collections are searched.
@@ -1144,7 +1219,14 @@ memory:
       title: Delete Failed
       message: Failed to delete all memories. Please try again.
 openwebui:
-  default_disclaimer: AI can make mistakes. Please verify answers.
+  mods:
+    changed_title: Chat customizations have changed
+    changed_detail: Refresh the page in your browser when you are ready to use the
+      updated interface. Refreshing may discard unsent input or unsaved changes.
+    failed_title: Some chat customizations could not load
+    failed_detail: Refresh the page in your browser to try again. If the problem persists,
+      please contact your administrator. Refreshing may discard unsent input or unsaved
+      changes.
   memories:
     title: Agent Memories
     select_agent: Select Agent
@@ -1225,6 +1307,7 @@ userFiles:
   toast:
     uploaded: Uploaded {count} file(s)
     uploadFailed: Upload failed
+    tooLarge: 'Larger than {size}: {names}'
     changeFailed: The change failed
 token:
   title: API Tokens
@@ -1279,3 +1362,125 @@ token:
     cancel: Cancel
     proceed: Revoke
     success: Token revoked
+schedules:
+  title: Schedules
+  create: New schedule
+  empty: No schedules yet.
+  intro: A schedule starts an agent automatically at the times you set. Schedule your
+    own message to a chat agent, and it is sent in your name at each time.
+  editor:
+    repeat: Repeat
+    weekday: Day
+    hour: Hour
+    minute: Minute
+    minute_past_the_hour: Minute past the hour
+    not_valid: Not a valid schedule
+    presets:
+      hourly: Hourly
+      daily: Daily
+      weekdays: Weekdays
+      weekly: Weekly
+      custom: Custom
+  edit:
+    title_create: New schedule
+    title_edit: Edit schedule
+    kind:
+      label: Type
+      help_personal: "Sends a message you write to a chat agent at the times you set,\
+        \ as if you had sent it yourself. Example: a summary of yesterday's tickets\
+        \ every morning. Only you can change the schedule."
+      help_system: "Starts an agent that does its task on its own, so you don't write\
+        \ a message. Example: sorting a shared inbox every hour. The schedule belongs\
+        \ to your organisation."
+    name:
+      label: Name
+      placeholder: e.g. Morning inbox triage
+    agent:
+      label: Agent
+      placeholder: Select an agent
+      empty: No agent you can schedule is available.
+      help_personal: Only chat agents you can use are listed.
+      help_system: Only agents that can run on a schedule are listed. You need to
+        be allowed to manage the agent.
+      fixed: A schedule's agent cannot be changed. Create a new schedule to run another
+        agent.
+    message:
+      label: Message
+      placeholder: e.g. Summarise yesterday's tickets
+      help: Sent to the agent at each time, as if you had typed it.
+    scope_not_applied: For now, its runs can use everything you can use yourself.
+      Limiting a schedule to some agents and knowledge is not available yet.
+    preview:
+      title: Next runs
+      invalid: 'This schedule is not valid: {reason}'
+      no_backfill: Runs that fell due before the schedule is saved are not started.
+      rejected: 'This schedule cannot be saved: {reason}'
+      rejected_paused: 'Saved while paused, this schedule cannot be resumed until
+        this is resolved: {reason}'
+    cancel: Cancel
+    save: Save
+    saved: Schedule saved
+    error: The schedule could not be saved. Please try again.
+  list:
+    name: Name
+    owner: Owner
+    agent: Agent
+    when: When
+    next_run: Next run
+    last_run: Last run
+    never_run: Not run yet
+    status: Status
+    active: Active
+    pause: Pause
+    resume: Resume
+    edit: Edit
+    delete: Delete
+    paused: Schedule paused
+    resumed: Schedule resumed
+    toggle_failed: The schedule could not be changed
+  outcome:
+    started: Started
+    failed_to_start: Failed to start
+    blocked: Not started
+  status:
+    ok: Active
+    paused: Paused
+    agent_offline: Agent offline
+    agent_not_schedulable: Cannot run
+    invalid_schedule: Invalid schedule
+    profile_missing: Agent deleted
+    over_limit: Over the run limit
+    blocked: Stopped
+  status_help:
+    ok: Runs at the next time shown.
+    paused: Does not run until resumed. Runs missed while paused are not started.
+    agent_offline: The agent is not running, so runs that fall due are skipped until
+      it is back.
+    agent_not_schedulable: The agent no longer supports schedules, so nothing runs.
+    invalid_schedule: The stored schedule is not valid and never runs. Edit it to
+      fix it.
+    profile_missing: The agent profile no longer exists, so nothing runs. Delete this
+      schedule.
+    over_limit: Runs more often than this deployment allows for one schedule, so nothing
+      runs. Edit it to run less often.
+    blocked: The owner may no longer run this schedule, so nothing runs until that
+      changes.
+  kind:
+    personal: Personal
+    system: System
+  blocked_reason:
+    owner_deleted: The owner's account no longer exists.
+    owner_left_tenant: The owner is no longer a member of this organisation.
+    owner_disabled: The owner's account is disabled.
+    owner_lost_schedule_access: The owner may no longer schedule messages.
+    owner_lost_agent_access: The owner may no longer use this agent.
+  delete:
+    confirm: Delete this schedule?
+    explanation: '"{name}" stops starting runs. Its earlier runs stay in the run history.'
+    cancel: Cancel
+    proceed: Delete
+    success: Schedule deleted
+    failed: Could not delete the schedule
+  agent_link:
+    some: This agent runs on {count} schedule | This agent runs on {count} schedules
+    manage: Manage schedules

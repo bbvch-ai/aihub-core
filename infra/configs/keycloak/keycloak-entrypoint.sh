@@ -41,6 +41,8 @@
 #   role, so the managed flows deny all of them the password form and password
 #   reset. Identity providers are bootstrap-only, so neither would otherwise
 #   reach existing realms or identity providers added in the admin console.
+# - Admin API scope: aihub-api-service gets the kc-admin-api default client
+#   scope, which Keycloak creates only after the realm import.
 
 set -euo pipefail
 
@@ -160,6 +162,36 @@ mark_federated_users() {
   done
 }
 
+API_SERVICE_CLIENT_ID=aihub-api-service
+ADMIN_API_SCOPE=kc-admin-api
+
+# Keycloak 26.8.2+ refuses Admin REST API tokens without kc-admin-api (401), and
+# its migration assigns the scope to admin-cli and security-admin-console only.
+# The realm import ignores the reference in aihub-api-service because Keycloak
+# creates the scope after importing, and keycloak-config, which assigns it too,
+# may not have run yet or may have failed: without the scope every Admin API
+# call of the API fails.
+grant_api_service_admin_api_scope() {
+  local scope_id client_id assigned
+  if ! scope_id=$($KCADM get client-scopes -r aihub --fields id,name --format csv --noquotes \
+    | grep -x "[^,]*,$ADMIN_API_SCOPE" | cut -d, -f1) || [[ -z "$scope_id" ]]; then
+    echo "ERROR: Client scope $ADMIN_API_SCOPE not found; $API_SERVICE_CLIENT_ID cannot call the Admin API."
+    return
+  fi
+  if ! client_id=$($KCADM get clients -r aihub -q "clientId=$API_SERVICE_CLIENT_ID" --fields id --format csv --noquotes) \
+    || [[ -z "$client_id" ]] \
+    || ! assigned=$($KCADM get "clients/$client_id/default-client-scopes" -r aihub --fields name --format csv --noquotes); then
+    echo "ERROR: Failed to read client $API_SERVICE_CLIENT_ID; $ADMIN_API_SCOPE not assigned."
+    return
+  fi
+  if grep -qx "$ADMIN_API_SCOPE" <<< "$assigned"; then
+    return
+  fi
+  $KCADM update "clients/$client_id/default-client-scopes/$scope_id" -r aihub \
+    && echo "Added $ADMIN_API_SCOPE to the default client scopes of $API_SERVICE_CLIENT_ID." \
+    || echo "ERROR: Failed to add $ADMIN_API_SCOPE to $API_SERVICE_CLIENT_ID."
+}
+
 # Post-startup configuration applied on every start: realm token and session
 # lifespans via kcadm (the realm import only runs on first start, so existing
 # deployments would otherwise never pick up lifespan changes and stay on
@@ -196,6 +228,7 @@ mark_federated_users() {
     echo "Realm token and session lifespans differ from Keycloak defaults; leaving unchanged."
   fi
 
+  grant_api_service_admin_api_scope
   apply_realm_mail_server_default
   mark_federated_users
 ) &

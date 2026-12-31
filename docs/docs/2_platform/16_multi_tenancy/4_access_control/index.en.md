@@ -55,7 +55,7 @@ When a request arrives, the platform:
 3. Queries the user's roles within that specific tenant
 4. Collects all access rules from those roles
 5. Retrieves the tenant's access rules
-6. Checks if both the tenant and the user permit the requested action
+6. Checks that the tenant, the user and, for an API token, the token's scope all permit the requested action
 
 ```mermaid
 sequenceDiagram
@@ -74,9 +74,9 @@ sequenceDiagram
     API-->>User: Success or 403 Forbidden
 ```
 
-### Two-layer checking
+### Three-layer checking
 
-Access requires passing both layers:
+Access requires passing every layer that applies:
 
 **Layer 1: Tenant boundary** - Does the tenant allow this resource at all?
 
@@ -87,7 +87,15 @@ roles.
 
 After confirming the tenant allows the resource, the system checks if the user's roles grant the required permission.
 
-Both must pass for access to be granted.
+**Layer 3: Token scope** - Does the API token used for the request allow this resource?
+
+A request made with a user-issued API token is also checked against the token's scope, a list of access rules in the
+same format. The scope also limits [service-level permissions](#service-level-permissions), so it must name the services
+the token calls. It can only narrow access, never widen it. The default scope, `aihub.admin.>`, lets everything through.
+Logins and the platform's static superuser token have no scope, so this layer does not apply to them. See
+[API tokens](../../18_api/5_api_tokens/#limit-what-a-token-reaches).
+
+Every layer that applies must pass for access to be granted.
 
 ### Example
 
@@ -105,6 +113,14 @@ User requests: `aihub.user.agent.finance.instance-1`
 
 - Tenant check: ✗ (tenant only allows research agents)
 - Result: Access denied (user check not evaluated)
+
+The same user, calling with an API token scoped to `aihub.user.service.agent` and
+`aihub.user.agent.research.instance-1`, requests: `aihub.user.agent.research.instance-2`
+
+- Tenant check: ✓ (tenant allows research agents)
+- User check: ✓ (user role allows all agents)
+- Scope check: ✗ (the token is limited to `instance-1`)
+- Result: Access denied
 
 ## Service-level permissions
 
@@ -159,7 +175,7 @@ AIHUB_TENANT_DEFAULT_ACCESS_EXCLUDED_MODELS="text-generation/Apertus-70B-Instruc
 
 # Agent blueprints a new tenant's ceiling grants. Every other blueprint stays hidden from that
 # tenant until a sysadmin grants it.
-AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES="LLMWrappingAgent,FewShotAgent,RAGAgent"
+AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES="LLMWrappingAgent,FewShotAgent,RAGAgent,UniversalAgent"
 
 # Roles given to a tenant's first member and to later members of tenants created before this release
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
@@ -186,9 +202,18 @@ assistant is guarded on.
 
 What the tenant gets is the blueprint, not the assistants already built from it. Assistants are stored in one collection
 shared by the whole deployment, so `aihub.admin.agent.<Class>.>` would mean every assistant of that type anywhere —
-including other tenants'. A new tenant therefore starts with its three blueprints and an empty assistant list, and each
+including other tenants'. A new tenant therefore starts with its four blueprints and an empty assistant list, and each
 assistant it creates is added to its own ceiling as it is created. Granting a tenant one specific assistant that already
 exists stays a deliberate act: tick that assistant's own row in the tenant editor.
+
+The Universal Agent in that list is also what gives a new tenant its
+[default assistant](../2_creating_tenants/#the-default-assistant). A tenant whose ceiling grants the Universal Agent
+blueprint gets one, and one whose ceiling does not, because it was emptied or the class was unticked, gets none. The
+blueprint rule alone does not reach the assistant, since it is one token shorter than the assistant's rule, so the
+tenant's ceiling also gets `aihub.admin.agent.UniversalAgent.<assistant id>` (or the user rule, if the ceiling grants
+the blueprint only at user level). A ceiling that already reaches every assistant, such as `aihub.admin.>`, is left as
+it is. Deployments that set `AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES` themselves keep their list, and their new
+tenants get no default assistant unless it names `UniversalAgent`.
 
 **Knowledge** follows the same reasoning. The tenant gets `aihub.admin.knowledge`, which is what creating a knowledge
 database is guarded on, and no existing database. Databases are also stored deployment-wide, so
@@ -223,7 +248,12 @@ and the setting has no say in it. Existing tenants are untouched and keep whatev
 ## Sysadmin access
 
 Users with the Keycloak realm role `AIHubSysAdmin` receive implicit admin access to every tenant and every resource. The
-two-stage tenant/user check described above is bypassed — a sysadmin is treated as an admin everywhere.
+tenant and role checks described above are bypassed, and a sysadmin is treated as an admin everywhere.
+
+The bypass comes only with a login or the static `SUPERUSER_TOKEN` described below. An API token that a sysadmin issues
+does not carry it: the token acts with the roles its owner holds in the tenant, within the tenant's access rules, and
+the sysadmin endpoints refuse it. See [API Tokens](../../18_api/5_api_tokens/) and
+[ADR: User-issued API tokens carry no sysadmin bypass](/arc42/decisions/2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass.md).
 
 Sysadmins can also act without a tenant context, which enables cross-tenant endpoints such as the tenant administration
 UI. Every sysadmin is a real Keycloak user with a real user id, so their actions remain traceable in Langfuse and they
@@ -235,6 +265,127 @@ dedicated Superuser account from `SUPERUSER_EMAIL` / `SUPERUSER_PASSWORD` (the u
 user so internal services can call the API without a browser session.
 
 Use sparingly — sysadmin access exists for platform administration, not day-to-day operations.
+
+## Access matrix (sysadmin)
+
+The **Access matrix** page of Tenant Administration (`/access-matrix`) lists every resource of the instance against up
+to seven active tenants at a time. Each cell shows the tenant's effective access: **none**, **user** or **admin**, as a
+dash, a user icon or a crown, explained by the legend above the table. Hovering a cell names the tenant and the level
+and, in the words of the tenant's "What these rules grant" view, what that level allows ("Use", "Configure & delete",
+...). The page is read-only; change access in the tenant's own settings. Only `AIHubSysAdmin` users can open it.
+
+Each tenant is evaluated on its own access rules, never as a sysadmin. Only active tenants become columns: a tenant
+without a Keycloak group (orphaned) or without metadata (unconfigured) is left out. New services, agents, processes,
+knowledge databases and models appear without any configuration, because the page reads them live.
+
+**Tenants.** The page opens on the first seven active tenants by name. The tenant filter lists every active tenant and
+takes up to seven; the matrix is reloaded with the new choice when the list closes, or at once when you remove a tenant
+from the closed filter, and the rows you opened stay open. The limit keeps the page responsive: the server evaluates
+every row of the instance once per tenant column, so the wait grows with every tenant added, and a matrix of dozens of
+tenants is also too wide to compare by eye.
+
+**Layout.** The rows are grouped like a tenant's "What these rules grant" view: one section per service, in label order,
+with the service's capabilities beneath it, then its agent types, knowledge databases, process types or model
+capabilities, and under those the profiles, folders, processes and models. Sections are open when the page loads; the
+types, databases and capabilities beneath them are closed and show how many entries they hold. **Expand all** and
+**Collapse all** open or close every level. Each row shows the rule it checks on the right, without the leading
+`aihub.user.` or `aihub.`, so an admin rule reads `admin.…` (hover it for the full rule). The search matches a row's
+name, its technical name or its rule, ignoring the `aihub.user.` / `aihub.admin.` prefix, from three characters on; it
+keeps the parents and contents of every match and opens the parents. The section filter is the filter by resource type,
+and the tenant filter picks the columns.
+
+**What each row checks**
+
+| Row                                                                  | Rule checked                                                                                                                                                                                                                                                                          |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Service (section row)                                                | `aihub.user.service.<name>`. Shows admin only if the service has routes for service administrators.                                                                                                                                                                                   |
+| Capability under a service (memory, own files, create a database...) | The route's own rule. A rule starting with `aihub.user.` never shows more than user.                                                                                                                                                                                                  |
+| Agent type                                                           | Admin when `aihub.admin.agent.<type>` matches (profiles may be created). Otherwise user when any rule beneath the type matches (the type is listed).                                                                                                                                  |
+| Agent profile                                                        | `aihub.user.agent.<type>.<id>`                                                                                                                                                                                                                                                        |
+| Process type                                                         | No cells of its own: access is granted per process. Shows how many of its processes each tenant holds. Creating processes is the section's "Create instances" row.                                                                                                                    |
+| Process                                                              | `aihub.user.process.<type>.<id>`                                                                                                                                                                                                                                                      |
+| Knowledge database                                                   | Admin when `aihub.admin.knowledge.<database>` matches ("Manage": configure the database, add folders, delete it), otherwise none. Never user: reading is granted per folder, so a tenant that may read every folder still shows **none** here; the folder rows show what it may read. |
+| Knowledge folder                                                     | `aihub.user.knowledge.<database>.<folder>`                                                                                                                                                                                                                                            |
+| Model capability                                                     | No cells of its own: no rule covers a whole capability. Shows how many of its models each tenant may use.                                                                                                                                                                             |
+| Model                                                                | `aihub.user.model.<capability>.<name>`. A model is either usable or not, so it never shows more than user.                                                                                                                                                                            |
+
+**Service gates.** Every route first checks the gate of its service, as yes or no, and then its own rule (see
+[Service-level permissions](#service-level-permissions)). The matrix follows that:
+
+- The section row of a service shows its own gate. A closed gate there does not empty the rows beneath it: a model is
+  used through Chat (`openai`), not through the AI Models service, and a chat-capable profile through Chat as well.
+- When every gate in front of a resource is closed, the cell shows **none** and is marked **blocked** (⊘). If the rules
+  grant more, the cell shows that level dashed in orange, so a grant that the service gates cancel stands out from a
+  plain "no access". The tooltip names the closed services.
+- An open gate never lowers the level. One exception: a gate in front of user routes only gives no more than **user**
+  while the service that administers the resource is closed. The cell then shows **user**, marked blocked, and the
+  tooltip says what the rules would grant.
+- A resource can be reached through more than one service. Agent profiles that can chat are also reachable through
+  `openai` (the OpenAI-compatible chat API); knowledge folders through `file` (their source documents). Models count as
+  usable only through `openai`, the service that calls them. The `model` gate only filters the model pickers, and
+  choosing an embedding model for a knowledge database is part of the `knowledge` service.
+
+A row whose name cannot be written in an access rule (for example a folder name with a dot) is listed with a warning and
+no cells, because no tenant can be granted access to it. When the model gateway cannot be reached, the models are left
+out and the page says so; every other row is still correct.
+
+::: warning Paths the matrix cannot show
+The bot integrations (Teams, Slack) and OpenWebUI's own model and knowledge visibility check the resource rule without
+any service gate. A tenant whose cell is marked blocked can therefore still reach the resource there.
+
+Agents read knowledge folders without a service gate too, and only the folders their profile lists: an agent's knowledge
+tools read those of them the asking user may read, and a RAG or namespace-selection profile without "Restrict to the
+user's access" reads them without checking any folder rule. A folder cell marked blocked therefore means that users
+cannot open the folder directly (browse, search, source documents), not that no agent reads it.
+:::
+
+## Copying access rules between tenants (sysadmin)
+
+A tenant's overview page in the sysadmin UI has **Export access rules** and **Import access rules**. Export downloads
+`<tenant-id>-access-rules.yaml`: the tenant's name, its tenant-level rules and every role with its name and rules. Role
+descriptions, members, role assignments and usage limits are not part of the file.
+
+```yaml
+tenant_name: Pilot Basel
+tenant_rules:
+- aihub.user.agent.>
+roles:
+- name: Finance
+  rules:
+  - aihub.user.knowledge.finance.>
+```
+
+Import reads such a file into a tenant (another one, or the same tenant on another instance). The dialog names the
+**Source** (the tenant in the file, or the file name when it has none) and the **Destination** (the open tenant), and
+lists the tenant rules and every role with their rules. For each rule it shows whether the source and the destination
+have it, and what the import may do:
+
+| Source      | Destination | Import action                        |
+| ----------- | ----------- | ------------------------------------ |
+| Present     | Not present | **Add** (preselected) or **Skip**    |
+| Not present | Present     | **Remove** or **Skip** (preselected) |
+| Present     | Present     | No change                            |
+
+The list starts with **Changes only**; **All** also shows the rules and roles that stay as they are. **Add all** and
+**Skip all** on a new role set every rule in it, and a new role whose rules are all skipped is not created. Left as they
+start, the choices never remove a rule. Nothing is written until **Import**, and **Cancel** leaves the tenant as it was.
+
+An import never deletes a role and never changes a description; a role it creates starts without one. A file exported
+before descriptions were left out is rejected at its first `description` line: export it again, or delete those lines.
+Roles that only the destination has are listed as **Kept as is**, and so are the tenant rules when the file has no
+`tenant_rules` section.
+
+The dialog warns when a role rule it adds would have no effect because the tenant rules do not allow it, when an admin
+rule would give only user access because the tenant rules allow no more, and when removing a tenant rule also ends
+access for roles. A collapsed record shows how many warnings it holds.
+
+The rules that grant a tenant its own default assistant name an agent profile created for that tenant only. Export
+leaves them out, and import always keeps the target tenant's own.
+
+A file with a rule that breaks the rules below, a reserved or repeated role name, or invalid YAML is rejected as a
+whole, and the message names the line, for example `Line 14: invalid access rule 'aihub.foo bar'.` So is an import that
+names a role or rule the file and the tenant do not offer. Only sysadmins can export or import, because only they may
+change a tenant's tenant-level rules.
 
 ## Validation rules
 
@@ -329,6 +480,7 @@ When troubleshooting, check these in order:
 4. **Role assignment**: Check the user has roles in that tenant
 5. **Role rules**: Review what those roles permit
 6. **Service access**: Verify service-level permission exists
+7. **Access matrix**: Compare the tenant's column with others in Tenant Administration → Access matrix
 
 The platform returns detailed error messages indicating which permission failed. Use this to identify the missing rule.
 :::

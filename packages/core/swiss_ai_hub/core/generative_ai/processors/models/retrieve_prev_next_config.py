@@ -33,6 +33,7 @@ class RetrievePrevNextConfig(Form):
                 label=LocaleString.from_i18n_path("lib.processor.retrieve_prev_next.num_nodes.label"),
                 help=LocaleString.from_i18n_path("lib.processor.retrieve_prev_next.num_nodes.help"),
                 min=1,
+                max=20,
                 step=1,
             ),
             mode=Select(

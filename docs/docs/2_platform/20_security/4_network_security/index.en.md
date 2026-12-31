@@ -51,7 +51,10 @@ specific trusted IP ranges.
 
 Traefik serves as the single entry point and secures all incoming connections. It terminates TLS (requiring HTTPS with
 TLS 1.2+), automatically provisions and renews certificates via Let's Encrypt, and injects security headers like HSTS
-and X-Frame-Options. Rate limiting protects backend services from brute-force and simple DoS attacks.
+and X-Frame-Options. Rate limiting protects backend services from brute-force and simple DoS attacks. On Docker Compose
+deployments a request has 180 s from its first byte to the end of its body (`readTimeout` of the `websecure` entry
+point; Traefik's default is 60 s), enough for an upload at the default 50 MB My Files limit at about 0.28 MB/s while
+still bounding slow clients. The Kubernetes ingress sets no such bound.
 
 ### Authentication (IAM)
 

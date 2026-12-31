@@ -6,7 +6,14 @@ profile the Admin UI cannot edit, so both are checked against the form the runne
 """
 
 import pytest
-from swiss_ai_hub.agent.capabilities import EXTRACT_RECORDS_TOOL, SEARCH_KNOWLEDGE_TOOL, ToolApprovalPolicy, ToolLoop
+from swiss_ai_hub.agent.capabilities import (
+    EXTRACT_RECORDS_TOOL,
+    SEARCH_KNOWLEDGE_TOOL,
+    ToolApprovalPolicy,
+    ToolLoop,
+    WebFetchConfig,
+    WebSearchConfig,
+)
 from swiss_ai_hub.core.i18n import LocaleString
 
 from app.universal_agent.templates import get_all_templates
@@ -16,9 +23,7 @@ _LOCALES = ("de", "en", "fr", "it")
 
 _TEMPLATES = get_all_templates()
 
-_PUBLISHED_CONFIG = ToolLoop.published_config(
-    UniversalAgentConfig.as_form().for_discovery(is_schedulable=False), UniversalAgent
-)
+_PUBLISHED_CONFIG = ToolLoop.published_config(UniversalAgentConfig.as_form().for_discovery(), UniversalAgent)
 
 
 @pytest.fixture(params=_TEMPLATES, ids=lambda template: template.agent_id)
@@ -117,3 +122,87 @@ def test_the_workplace_assistant_keeps_the_document_tools_off():
     workplace = next(template for template in get_all_templates() if template.agent_id == "workplace-assistant")
 
     assert workplace.knowledge_documents.enabled is False
+
+
+@pytest.mark.parametrize(
+    ("locale", "never_adds_up", "only_ours", "unless_extracted"),
+    [
+        ("en", "Never add up amounts from search results", "our knowledge documents", "already extracted"),
+        ("de", "Zähle nie Beträge aus Suchergebnissen", "unserer Wissensdokumente", "bereits extrahierte Tabelle"),
+        ("fr", "N'additionne jamais des montants", "nos documents de connaissances", "tableau déjà extrait"),
+        ("it", "Non sommare mai importi", "nostri documenti di conoscenza", "tabella già estratta"),
+    ],
+)
+def test_the_knowledge_assistant_extracts_totals_instead_of_adding_up_a_search(
+    locale: str, never_adds_up: str, only_ours: str, unless_extracted: str
+):
+    """Told only to search before every answer, it added up the invoices a search returned and gave a wrong total. The
+    built-in prompt keeps attached files and tables already extracted out of a new extraction, so this must too."""
+    knowledge = next(template for template in get_all_templates() if template.agent_id == "knowledge-assistant")
+    totals = getattr(knowledge.instructions, locale).split("\n\n")[-1]
+
+    assert EXTRACT_RECORDS_TOOL in totals
+    assert never_adds_up in totals
+    assert only_ours in totals
+    assert unless_extracted in totals
+    assert EXTRACT_RECORDS_TOOL not in knowledge.tool_loop.disabled_tools
+
+
+def _general_assistant() -> UniversalAgentConfig:
+    return next(template for template in get_all_templates() if template.agent_id == "general-assistant")
+
+
+def test_the_general_assistant_is_shipped_first():
+    """The main API creates every new tenant's default assistant from this template, found by its id; first, it is
+    also the one the Admin UI lists first."""
+    assert get_all_templates()[0].agent_id == "general-assistant"
+
+
+def test_the_general_assistant_searches_and_reads_the_web_at_the_defaults():
+    template_data = _general_assistant().to_template_data(_PUBLISHED_CONFIG).model_dump()
+
+    assert template_data["web_search"] == WebSearchConfig().model_dump()
+    assert template_data["web_fetch"] == WebFetchConfig().model_dump()
+
+
+def test_the_general_assistant_keeps_documents_extraction_and_agent_tools_off():
+    general = _general_assistant()
+
+    assert general.knowledge_documents.enabled is False
+    assert general.record_extraction == UniversalAgentConfig.model_fields["record_extraction"].default
+    assert general.agent_tools is None
+
+
+def test_the_general_assistant_keeps_every_memory_off():
+    general = _general_assistant()
+
+    assert general.user_memory.enable_user_memory_retrieval is False
+    assert general.user_memory.enable_user_memory_storage is False
+    assert general.org_memory is None
+
+
+def test_the_general_assistant_disables_no_tool():
+    assert _general_assistant().tool_loop.disabled_tools == []
+
+
+def test_the_general_assistant_validates_under_a_generated_instance_id():
+    """Each tenant's copy is stored under `general-assistant-<12 hex>`, which must still pass the id rules."""
+    template_data = _general_assistant().to_template_data(_PUBLISHED_CONFIG).model_dump()
+    template_data["agent_id"] = "general-assistant-0123456789ab"
+
+    validated = _PUBLISHED_CONFIG.to_configurable_submission_model().model_validate(template_data)
+
+    assert validated.agent_id == "general-assistant-0123456789ab"
+
+
+@pytest.mark.parametrize(
+    ("locale", "sentence"),
+    [
+        ("en", "If you have access to knowledge databases, search them."),
+        ("de", "Wenn Sie Zugriff auf Wissensdatenbanken haben, durchsuchen Sie sie."),
+        ("fr", "Si vous avez accès à des bases de connaissances, effectuez-y des recherches."),
+        ("it", "Se avete accesso a banche dati di conoscenza, effettuate ricerche in esse."),
+    ],
+)
+def test_the_general_assistant_searches_knowledge_only_when_the_user_has_some(locale: str, sentence: str):
+    assert getattr(_general_assistant().instructions, locale).endswith(sentence)

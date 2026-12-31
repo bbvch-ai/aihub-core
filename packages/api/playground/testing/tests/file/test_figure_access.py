@@ -50,7 +50,13 @@ def _shown(*nodes: dict):
 
 @pytest.fixture
 def thread() -> SimpleNamespace:
-    stored = SimpleNamespace(users=[SimpleNamespace(user_id="member")], process_class=None, process_id=None)
+    stored = SimpleNamespace(
+        id=ObjectId(THREAD_ID),
+        users=[SimpleNamespace(user_id="member")],
+        agents=[SimpleNamespace(agent_class=AGENT[0], agent_id=AGENT[1])],
+        process_class=None,
+        process_id=None,
+    )
     with patch(f"{_MODULE}.ThreadEntity.get_thread_by_id", AsyncMock(return_value=stored)):
         yield stored
 
@@ -148,6 +154,15 @@ async def test_should_grant_a_figure_whose_folder_path_holds_spaces(events: Magi
     events.side_effect = _shown(_figure_node(f"s3://{BUCKET}/{key}", source=f"s3://{BUCKET}/Geräte (alt)/a b.pdf"))
 
     await _view(_user(), key=key)
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("thread", "agent_access")
+async def test_should_grant_a_figure_whose_description_holds_brackets(events: MagicMock) -> None:
+    description = "„Commercial Bank“, ausgesprochen „[ ˈkə-ˈmər-ʃəl ˈbæŋk ]“, darunter [Investopedia]"
+    events.side_effect = _shown({**_figure_node(), "content": f"![{description}]({REFERENCE})"})
+
+    await _view(_user())
 
 
 @pytest.mark.asyncio

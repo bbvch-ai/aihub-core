@@ -8,7 +8,7 @@ import pytest
 # rag_agent first: rag.preconditions/step_functions only import cleanly in the runtime (rag_agent-first) order.
 import swiss_ai_hub.agent.agents.rag_agent  # noqa: F401
 from swiss_ai_hub.agent import Agent, AgentRunner
-from swiss_ai_hub.core.agents import ANONYMISE_CONFIG_KEY, CRON_CONFIG_KEY, AgentConfig
+from swiss_ai_hub.core.agents import ANONYMISE_CONFIG_KEY, AgentConfig
 from swiss_ai_hub.core.events.agent import ChatFeature
 from swiss_ai_hub.core.form import ConfigSpecs
 from swiss_ai_hub.core.form.elements.checkbox import Checkbox
@@ -74,11 +74,9 @@ def test_should_offer_the_anonymisation_toggle(agent: type[Agent], config: type[
     runner = AgentRunner(agent_type=agent, agent_config=config.as_form())
 
     names = [element.name for element in runner._published_form()]
-    platform = [name for name in names if name in (ANONYMISE_CONFIG_KEY, CRON_CONFIG_KEY)]
 
     assert isinstance(runner.published_config.anonymise, Checkbox)
-    assert names[-len(platform) :] == platform
-    assert platform[0] == ANONYMISE_CONFIG_KEY
+    assert names[-1] == ANONYMISE_CONFIG_KEY
     specs = ConfigSpecs.from_form(runner.published_config, runner.agent_class)
     assert specs.config_schema["properties"][ANONYMISE_CONFIG_KEY]["type"] == "boolean"
 

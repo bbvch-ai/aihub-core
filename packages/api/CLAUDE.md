@@ -25,6 +25,7 @@ packages/api/
 │   │   ├── memory/             # User & organization memory
 │   │   ├── evaluation/         # Dataset & evaluation management
 │   │   ├── role/               # Permission & role management
+│   │   ├── schedule/           # Schedules: system (admin) and personal (owner's message to a chat agent) cron runs
 │   │   ├── incident/           # Incident reports filed as GitHub issues (404 unless IncidentSettings.enabled; form = core incident_form.yml)
 │   │   ├── user_knowledge/     # My Files: a user's own sandbox home (list/read/upload/rename/move/delete, confined to the home)
 │   │   ├── tenant_admin/       # Sysadmin tenant metadata management (list/configure/update/delete tenants)
@@ -73,9 +74,18 @@ tenant prefix. Three auth dependency patterns are available on the `Controller` 
 
 - `user_with_permission(template)` — for tenant-scoped endpoints; checks the AccessChecker template against the acting
   tenant's rules.
-- `authenticated_user()` — for global endpoints that any authenticated user may hit.
+- `authenticated_user()` — for global endpoints that any authenticated user may hit. A scoped API token still needs the
+  controller's `aihub.user.service.<name>` rule in its scope.
 - `sys_admin_user()` — for sysadmin-only endpoints; gates on `UserIdentity.is_sys_admin` (the `AIHubSysAdmin` Keycloak
   realm role) and returns 403 otherwise. Used by `TenantAdminController`.
+
+`OpenaiController`'s `/mods` endpoints require `OpenWebuiAuthHandler` (service token plus signed user headers) and the
+OpenAI service permission. `POST /configuration` resolves current tenant selections and returns a deterministic revision
+of tenant, host compatibility and ordered enabled mods/settings; the administrator save counter is excluded. Publication
+GET/HEAD routes require JSON `X-AIHub-Mod-Compatibility` and authorize only an exact current selection. HEAD checks the
+selected publication without reading S3. The normal browser auth dependency must not be substituted here: source
+archives are for the native backend, with no browser source route. Backend execution captures current selections per
+operation; browser view nonces correlate events, not authorization.
 
 **Tenant states**: Tenants now have three observable states surfaced by `TenantAdminController` — **Active** (Keycloak
 group + metadata), **Orphaned** (metadata-only, group missing), **Unconfigured** (group exists, no metadata). The
@@ -171,6 +181,12 @@ transcript.
 `contains_speech` stays as a pre-filter rather than the whole answer: it detects sound at -40 dB, where the provider
 detects speech, so tone and noise pass it and are rejected upstream.
 
+## Language of Plain Model Chats
+
+OpenWebUI's own OpenAI connection forwards no language header, so its filter `aihub_language_filter.py` puts the user's
+language into the body as `locale`. `ChatCompletionRequest.localized` applies it over the header's locale, for the
+model-identity prompt and the API's own texts. It is never sent to LiteLLM.
+
 ## Plain-Model Output Limit
 
 `OpenaiService.chat_completion` (direct calls to a model, not an agent: OpenWebUI's own OpenAI connection, add-ins, API
@@ -222,7 +238,12 @@ authorization beyond endpoint-level permissions.
 
 **Thread access**: every thread and event endpoint decides through `ThreadAccess` (`routes/thread/thread_access.py`).
 Members and sysadmins may read a thread; process access counts only for a thread that has a process. Only members post
-into a thread. A client may name a new thread itself (the OpenWebUI pipe derives the id from the chat), which
+into a thread. A member's scoped API token reaches a thread only when its scope covers every agent stored on it
+(`ThreadDTO.stored_agents`, since `agents` leaves out agents whose configuration cannot be loaded) and every agent with
+an event in it (`ThreadEntity.within_token_scope`, async because the event lookup runs in a worker thread); thread
+listings apply the same rule. The response of a post (agent stream and JSON routes, chat completions) drops each event
+whose agent lies outside the scope (`ChatService.event_within_token_scope`), since a delegated sub-agent shares the
+run's display. A client may name a new thread itself (the OpenWebUI pipe derives the id from the chat), which
 `ThreadService.get_or_create_thread_to_post_in` creates for the caller. Scheduled-run thread ids are keyed with
 `AIHUB_CONFIG_ENCRYPTION_KEY` (`ThreadEntity.scheduled_thread_id`), so no client can compute one and claim it first.
 
@@ -250,6 +271,30 @@ appears when an `aihub.admin.service.X` endpoint exists. The permission-string g
 `agent_/process_/service_{user,admin}_rule` builders) lives on `AccessChecker`, not restated here. A curated plane
 (sysadmin-api) that can't build the catalog locally subclasses `AccessController` and overrides the endpoints to proxy
 them to the main API.
+
+**Tenant access matrix** (#2289): `AccessController.get_tenant_access_matrix` (`GET /access/tenant-matrix`,
+sysadmin-only, proxied by sysadmin-api) shows the effective level (none/user/admin) of up to `MAX_MATRIX_TENANTS` (7)
+active tenants on every resource: `tenant_ids` names them (unknown ids ignored, more than 7 is a 422), and without it
+the first 7 by name are evaluated. The evaluator is linear in tenants and holds the GIL, hence the cap. The agent,
+process and knowledge enumeration is shared with the catalogue through `AccessResourceEnumerator`; knowledge comes from
+`KnowledgeService.get_database_names` (names and labels only, no per-folder document count).
+`AccessMatrixResourceCatalog` builds the rows: service gates and their resource-wide capabilities, agent classes (admin
+= the concrete class rule, user = anything beneath it), agent/process instances, knowledge databases (the admin rule
+only, the grant view's "Manage": admin or none, never user) and namespaces, models (capped at user); process classes and
+model capabilities are headers without cells. Rows nest like the grant view: every top-level row is a service section
+(its gate row), followed by its resource-wide capabilities and then the family keyed by that service name (agent,
+process, knowledge, model); a family whose service is not mounted stays top-level. `description`, `user_capability` and
+`admin_capability` come from the same `@access_catalog_entry` labels and ops constants as the capability catalogue
+(`SERVICE_USE_LABEL`, `AccessCapabilityService.model_note`). Each row lists `user_gates` (any one open grants use) and
+an `admin_gate`: agent instance `agent`+`openai` (openai only for conversational agents), namespace `knowledge`+`file`,
+model `openai` only, the rest their own service. Gates whose controller is not mounted are dropped.
+`AccessMatrixEvaluator` (pure, takes any `{subject_id: AccessChecker}`, the building block for the per-user matrix
+#2290): the admin gate open keeps the rule level; only a user gate open caps it at user; no gate open empties the cell
+and names the closed gates. Not shown: the bot and OpenWebUI's own visibility/knowledge sync check resource rules
+without any service gate, and agents read the folders their profile lists without one (knowledge tools narrow them to
+what the asking user may read; RAG and namespace-selection profiles without `restrict_to_user_access` check no folder
+rule), so a blocked folder cell means users cannot open it, not that no agent reads it. Do not add agent/openai gates to
+folders. Ignores `Controller.additionally_required_permission` (no production mount sets it).
 
 ## Dynamic Endpoint Registration
 
@@ -286,7 +331,10 @@ the subclasses only broadcast, name and register classes.
 - **One rule everywhere**: `is_online_since(threshold)`, the scheduler, `get_online_conversational` and endpoint removal
   all use it. Services read the threshold once per request and pass `is_online` into the DTO factories.
 - **Cold start**: until that many rounds exist, the wall-clock window they would span stands in.
-- **After the round**: the agent service's Langfuse/OpenWebUI syncs run in `_after_round`, outside the timeout.
+- **After the round**: the agent service's Langfuse/OpenWebUI syncs run in `_after_round`, outside the timeout. Last, on
+  the lease holder and once the lifespan has connected the access hooks, `DefaultTenantAgentService.reconcile` creates
+  each new tenant's default Universal Agent assistant and sweeps those of deleted tenants (ADR
+  `2026_12_08_default_universal_agent_per_new_tenant`).
 
 **`ModelCreationService`** + **`EventModelCreationService`**: Convert announced JSON schemas into Pydantic models at
 runtime using `jambo.SchemaConverter.build()`. Agent input models are built from `EventSpecs.api_input_schema`, which
@@ -304,11 +352,17 @@ and locale. Never add field- or event-specific logic to the API for this; see AD
 
 **Request size**: `request_limits/BodySizeLimitMiddleware` refuses any request body over `API_REQUEST_MAX_BODY_BYTES`
 (64 MB) while it arrives, whatever its content type: FastAPI reads the whole body of every endpoint that takes one, so a
-JSON-only limit could be bypassed by sending another type or none. A `multipart/form-data` request is left out only when
-the route it matches parses a form (its `body_field` is a `Form`/`File`, which Starlette spools to disk) — the label
-alone is caller-controlled, and a JSON route reads a multipart-labelled body whole. The paths passed as
-`exempt_path_suffixes` (the parsing upload, which streams and bounds itself at 100 MB) are left out. It is registered
-first in `ApiRunner._get_api_app`, so CORS still wraps its 413.
+JSON-only limit could be bypassed by sending another type or none. A form upload is a `multipart/form-data` request to a
+route that parses a form (its `body_field` is a `Form`/`File`, which Starlette spools to disk) — the label alone is
+caller-controlled, and a JSON route reads a multipart-labelled body whole. A form upload is left out unless its path is
+in `form_upload_limits`. The My Files upload (`UserKnowledgeController.UPLOAD_PATH`) is bounded at
+`ApiRequestLimitSettings.my_files_max_upload_bytes` (from `API_REQUEST_MY_FILES_MAX_UPLOAD_MB`, whole MB of 1,048,576
+bytes, default 50) + `MULTIPART_OVERHEAD_BYTES` (64 KB for the boundary and part headers) and refused with 413 ("The
+file is too large."): before the form is parsed when its declared length passes the bound, and while it is parsed once
+the bytes received pass it. Both happen before auth, since FastAPI reads the form before it resolves dependencies.
+`UserKnowledgeService._read_bounded` still checks the file. The web reads the same limit from
+`FolderListingDTO.max_upload_bytes`. The paths passed as `exempt_path_suffixes` (the parsing upload, which streams and
+bounds itself at 100 MB) are left out. It is registered first in `ApiRunner._get_api_app`, so CORS still wraps its 413.
 
 ## Agent-API Communication
 
@@ -340,6 +394,10 @@ without needing it baked into event payloads.
 - Read-only from client: inbound messages after auth are ignored (security)
 - Multi-connection per user: `WebSocketManager` tracks connections per user ID, syncs across tabs/devices
 - Event routing: `WebSocketSender` finds thread participants via `ThreadEntity`, broadcasts to all their connections
+- Token scope: a scoped token without `aihub.user.service.event` is closed with `4003`; a scoped connection only gets an
+  event when its emitting agent and every agent stored on or speaking in its thread lie within its scope. The sender
+  looks the speakers up (`WebSocketSender.thread_agents`, cached 60 s) only while a member has a connection whose scope
+  leaves out some agent (`WebSocketManager.has_scoped_connection`); without them a scoped connection gets nothing
 
 ## Lifetime Manager
 
@@ -373,14 +431,34 @@ it takes no FastAPI objects and registers no routes, so the move into `aihub-dae
 watermark, per-occurrence claims, retention window) is in Redis and nowhere else. Tuned entirely through
 `SchedulerSettings` (`SCHEDULER_*`), including `SCHEDULER_EVENT_RETENTION_DAYS`, which is **0 (off)** by default —
 pruning a tenant's run history has to be switched on, never started by a deploy. Started *after*
-`initialize_startup_tenant()` so a first tick cannot outrun tenant and role setup. Its MongoEngine read (the schedulable
-classes) goes through one `asyncio.to_thread` hop per tick and the profiles are awaited from Beanie, because this
+`initialize_startup_tenant()` so a first tick cannot outrun tenant and role setup, and after
+`move_profile_crons_to_schedules()`, the transitional migration that turned each profile's old `cron` field into a
+system schedule. Its reads (schedulable classes, active schedules, their profiles) are awaited from Beanie, because this
 process also serves every HTTP and WebSocket request.
 
-A schedule's cost is checked when the profile is **saved**, not metered while it runs: `InstanceConfigHelper`
-`.validate_cron_field` calls `ScheduleAdmission`, which computes how many runs the expression declares and rejects it
-with a 400 if it passes `SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH` (default every-minute, so it refuses nothing
-expressible) or `SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH` across all profiles (default off). This bounds how *often* an agent
+**Schedules** (#2655, ADR `2026_12_11_schedules_as_platform_resource`) are `ScheduleEntity` records managed by
+`ScheduleController` (`routes/schedule/`, tenant-scoped `/schedules`). Every route needs `aihub.user.service.schedule`
+(the personal-schedule rule; the admin rule implies it, and so does `aihub.user.>`, so the default `AIHubUser` role
+grants personal schedules) and `ScheduleAccess` decides per schedule: a system schedule needs
+`aihub.admin.service.schedule` plus admin access to its target profile; a personal one (#2656, ADR
+`2026_12_14_personal_schedules_run_in_the_owners_name`) is changed and resumed only by its owner, while a schedule admin
+may see, pause and delete it. Another tenant's schedule, and another user's personal one for a non-admin, is a 404.
+Personal schedules are saved only if the caller, without the sysadmin bypass, passes
+`ScheduleOwnerResolver.block_reason`. They have no scope of their own until #2779 brings one back: a request sending
+`scope` is a 422, and the ADR's §5 lists what that takes. A schedule a scoped API token saves keeps the token's scope
+(`ScheduleEntity.token_scope`, ADR `2026_12_15_token_scope_travels_into_agent_runs`). Create, resume and every cron
+change move `effective_since` to now, so missed runs never fire. The thread id is set by the server only
+(`ThreadEntity.schedule_thread_id`), never returned, and the request DTOs forbid unknown fields: retention prunes
+exactly these threads. Deleting a profile deletes its schedules in every tenant; deleting a tenant (sysadmin-api)
+deletes the tenant's schedules.
+
+A schedule's cost is checked when it is **saved or resumed**, not metered while it runs: `ScheduleService` calls
+`ScheduleAdmission`, which computes how many runs the expression declares and rejects it with a 400 if it passes
+`SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH` (default every-minute, so it refuses nothing expressible) or
+`SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH` across all active schedules (default off). A personal schedule is also counted with
+its owner's other active personal schedules in the tenant against `SCHEDULER_MAX_RUNS_PER_OWNER_PER_MONTH` (default
+1500, 0 disables it). No ceiling counts a blocked schedule (its `blocked_reason` set); an owner's save or resume clears
+the reason once the owner check passes, and is then checked against the ceilings. This bounds how *often* an agent
 starts, not what it spends — that is #1766/#1767/#1452/#441. See ADR `2026_08_11_cron_scheduled_agent_runs` §9 for why
 runtime metering was implemented and withdrawn.
 

@@ -47,6 +47,9 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.infrastructure.open_terminal.open_terminal_settings import OpenTerminalSettings
     from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_home_path import SandboxHomePath
     from swiss_ai_hub.core.infrastructure.opentelemetry.aihub_instrumentor import AihubInstrumentor
+    from swiss_ai_hub.core.infrastructure.opentelemetry.fastapi_instrumentation_service import (
+        FastApiInstrumentationService,
+    )
     from swiss_ai_hub.core.infrastructure.opentelemetry.open_telemetry_settings import OpenTelemetrySettings
     from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.no_trace import no_trace
     from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
@@ -82,6 +85,11 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.infrastructure.searxng.searxng_settings import SearxngSettings
     from swiss_ai_hub.core.infrastructure.searxng.searxng_time_range import SearxngTimeRange
     from swiss_ai_hub.core.infrastructure.sharepoint.share_point_settings import SharePointSettings
+    from swiss_ai_hub.core.infrastructure.staan.staan_client import StaanClient
+    from swiss_ai_hub.core.infrastructure.staan.staan_market import StaanMarket
+    from swiss_ai_hub.core.infrastructure.staan.staan_result import StaanResult
+    from swiss_ai_hub.core.infrastructure.staan.staan_settings import StaanSettings
+    from swiss_ai_hub.core.infrastructure.staan.staan_unavailable_error import StaanUnavailableError
     from swiss_ai_hub.core.infrastructure.structured_pipeline.structured_pipeline_settings import (
         StructuredPipelineSettings,
     )
@@ -100,6 +108,7 @@ __all__ = [
     "AccessGrant",
     "AIHubSettings",
     "AihubInstrumentor",
+    "FastApiInstrumentationService",
     "StartupTenantSettings",
     "TenantDefaultAccessSettings",
     "LangfuseProvisioner",
@@ -134,6 +143,11 @@ __all__ = [
     "SearxngSafeSearch",
     "SearxngSettings",
     "SearxngTimeRange",
+    "StaanClient",
+    "StaanMarket",
+    "StaanResult",
+    "StaanSettings",
+    "StaanUnavailableError",
     "MongoConnectionRegistry",
     "MongoSettings",
     "NatsSettings",
@@ -179,6 +193,7 @@ _LAZY_IMPORTS = {
     "AccessGrant": "swiss_ai_hub.core.infrastructure.openwebui.access_grant",
     "AIHubSettings": "swiss_ai_hub.core.infrastructure.api.ai_hub_settings",
     "AihubInstrumentor": "swiss_ai_hub.core.infrastructure.opentelemetry.aihub_instrumentor",
+    "FastApiInstrumentationService": "swiss_ai_hub.core.infrastructure.opentelemetry.fastapi_instrumentation_service",
     "StartupTenantSettings": "swiss_ai_hub.core.infrastructure.api.startup_tenant_settings",
     "TenantDefaultAccessSettings": "swiss_ai_hub.core.infrastructure.api.tenant_default_access_settings",
     "LangfuseProvisioner": "swiss_ai_hub.core.infrastructure.langfuse.langfuse_provisioner",
@@ -213,6 +228,11 @@ _LAZY_IMPORTS = {
     "SearxngSafeSearch": "swiss_ai_hub.core.infrastructure.searxng.searxng_safe_search",
     "SearxngSettings": "swiss_ai_hub.core.infrastructure.searxng.searxng_settings",
     "SearxngTimeRange": "swiss_ai_hub.core.infrastructure.searxng.searxng_time_range",
+    "StaanClient": "swiss_ai_hub.core.infrastructure.staan.staan_client",
+    "StaanMarket": "swiss_ai_hub.core.infrastructure.staan.staan_market",
+    "StaanResult": "swiss_ai_hub.core.infrastructure.staan.staan_result",
+    "StaanSettings": "swiss_ai_hub.core.infrastructure.staan.staan_settings",
+    "StaanUnavailableError": "swiss_ai_hub.core.infrastructure.staan.staan_unavailable_error",
     "MongoConnectionRegistry": "swiss_ai_hub.core.infrastructure.mongo.mongo_connection_registry",
     "MongoSettings": "swiss_ai_hub.core.infrastructure.mongo.mongo_settings",
     "NatsSettings": "swiss_ai_hub.core.infrastructure.nats.nats_settings",

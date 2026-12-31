@@ -1,9 +1,7 @@
-import asyncio
-import itertools
 from typing import ClassVar
 
-from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from pydantic import ValidationError
+from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.events.agent import (
     ChatFeature,
     SearchWebEvent,
@@ -14,22 +12,23 @@ from swiss_ai_hub.core.events.agent import (
     WebFetchFailure,
     WebSearchedEvent,
 )
-from swiss_ai_hub.core.generative_ai import IngestedNode, combine_nodes_in_order
 from swiss_ai_hub.core.i18n import LocaleHandler
-from swiss_ai_hub.core.infrastructure import SearxngClient
 
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.capability import Capability
 from swiss_ai_hub.agent.capabilities.requested_features import RequestedFeatures
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.capabilities.web_fetch.fetched_web_page import FetchedWebPage
 from swiss_ai_hub.agent.capabilities.web_fetch.url_extractor import UrlExtractor
 from swiss_ai_hub.agent.capabilities.web_fetch.web_page_fetcher import WebPageFetcher
 from swiss_ai_hub.agent.capabilities.web_search.web_search_arguments import WebSearchArguments
+from swiss_ai_hub.agent.capabilities.web_search.web_search_block import WebSearchBlock
 from swiss_ai_hub.agent.capabilities.web_search.web_search_config import WebSearchConfig
 from swiss_ai_hub.agent.capabilities.web_search.web_search_fields import WebSearchFields
 from swiss_ai_hub.agent.capabilities.web_search.web_search_hit import WebSearchHit
+from swiss_ai_hub.agent.capabilities.web_search.web_search_hits import WebSearchHits
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 from swiss_ai_hub.agent.workflow.decorators.precondition import precondition
@@ -50,10 +49,11 @@ async def answers_a_search_call(searched: WebSearchedEvent, decided: ToolCallsDe
 
 class WebSearch(Capability):
     """
-    Searching the web through the platform's SearXNG, as one call and as a tool any agent can offer:
+    Searching the web through Staan, or the platform's SearXNG when Staan is not set up or cannot answer, as one call
+    and as a tool any agent can offer:
 
     - `search(queries)` is answered with `WebSearchedEvent`: the hits, and one context block with the best hits read
-      whole and the snippets of the rest, empty while the profile has web search off or the user's Web Search toggle
+      whole and excerpts of the rest, empty while the profile has web search off or the user's Web Search toggle
       is. Pass the block to `Conversation.compose(...)`.
     - In a tool set, the model searches when it decides it needs to, offered only while the toggle is on.
 
@@ -106,9 +106,14 @@ class WebSearch(Capability):
         icon="mdi:search-web",
     )
     async def web_search_step(
-        agent: Agent, request: SearchWebEvent, web: WebSearchFields, run_context: RunContext, t: LocaleHandler
+        agent: Agent,
+        request: SearchWebEvent,
+        web: WebSearchFields,
+        agent_config: AgentConfig,
+        run_context: RunContext,
+        t: LocaleHandler,
     ) -> WebSearchedEvent:
-        """Search, read the best hits whole and keep the snippets of the rest, as one block.
+        """Search, read the best hits whole and keep excerpts of the rest, as one block.
 
         Nothing is searched unless the profile searches the web and the user switched on Web Search for this message:
         a search sends words from the conversation outside the platform. Failing to reach SearXNG or the browser
@@ -119,19 +124,21 @@ class WebSearch(Capability):
         toggled_on = await RequestedFeatures.contains(ChatFeature.WEB_SEARCH, run_context, type(agent))
         if config is None or not queries or not toggled_on:
             return WebSearchedEvent(tool_call_id=request.tool_call_id)
-        hits, unresponsive_engines = await WebSearch._hits(queries, config)
-        to_read = UrlExtractor.classify([hit.url for hit in hits[: config.read_top_results]]).urls
-        read = await WebPageFetcher.fetch_all(to_read, config.timeout_seconds, config.page_characters(len(to_read)))
+        found = await WebSearchHits.search(queries, config, t.locale)
+        hits = found.hits
+        read = await WebSearch._read_best(hits[: config.read_top_results], config)
         pages = {page.url: page for page in read if isinstance(page, FetchedWebPage)}
         failures = [failure for failure in read if isinstance(failure, WebFetchFailure)]
-        nodes = [WebSearch._node(hit, pages.get(hit.url), t) for hit in hits]
+        max_tokens = WebSearch._result_tokens(request, agent_config)
+        block = WebSearchBlock.of(found, pages, queries, request.cite_sources, t, max_tokens)
         return WebSearchedEvent(
             queries=queries,
             results=[hit.to_result(read=hit.url in pages) for hit in hits],
-            block=WebSearch._block(queries, nodes, t, request.cite_sources),
-            grounding_nodes=nodes,
+            block=block.messages,
+            grounding_nodes=block.nodes,
             failures=failures,
-            unresponsive_engines=unresponsive_engines,
+            unresponsive_engines=found.unresponsive_engines,
+            notice=t("agent.web_search.notice.fallback") if found.fell_back else None,
             tool_call_id=request.tool_call_id,
         )
 
@@ -163,61 +170,27 @@ class WebSearch(Capability):
         agent: Agent, searched: WebSearchedEvent, decided: ToolCallsDecidedEvent
     ) -> ToolResultEvent:
         """Hand the hits back to the loop: their text for the model, their block for a gathered answer."""
-        content = "\n\n".join(message.content for message in searched.block if message.content)
         return ToolResultEvent(
-            tool_call_id=searched.tool_call_id, name=SEARCH_WEB_TOOL, content=content, block=searched.block
+            tool_call_id=searched.tool_call_id,
+            name=SEARCH_WEB_TOOL,
+            content=WebSearchBlock.text_of(searched.block),
+            block=searched.block,
         )
 
     @staticmethod
-    async def _hits(queries: list[str], config: WebSearchConfig) -> tuple[list[WebSearchHit], list[str]]:
-        """Every query's hits, taken in turns so each query is represented, each site once, the best first; and the
-        engines that did not answer, so a search they all refused does not pass for one that matched nothing."""
-        client = SearxngClient()
-        answers = await asyncio.gather(
-            *(
-                client.search(
-                    query,
-                    engines=config.engines,
-                    language=config.language,
-                    safe_search=config.safe_search,
-                    time_range=config.time_range,
-                    max_results=config.max_results,
-                )
-                for query in queries
-            )
-        )
-        unique: dict[str, WebSearchHit] = {}
-        for rank in itertools.zip_longest(*(answer.results for answer in answers)):
-            for result in rank:
-                if result is not None:
-                    unique.setdefault(result.url, WebSearchHit.from_searxng(result))
-        unresponsive = list(dict.fromkeys(engine for answer in answers for engine in answer.unresponsive_engines))
-        return list(unique.values())[: config.max_results], unresponsive
+    async def _read_best(best: list[WebSearchHit], config: WebSearchConfig) -> list[FetchedWebPage | WebFetchFailure]:
+        """The best hits whole: as the provider read them where it did, through the browser otherwise. Pages a site
+        refuses the browser reach the answer this way, and every page read shares the search's character budget."""
+        provided = [hit for hit in best if hit.has_page]
+        to_fetch = UrlExtractor.classify([hit.url for hit in best if not hit.has_page]).urls
+        characters = config.page_characters(len(provided) + len(to_fetch))
+        fetched = await WebPageFetcher.fetch_all(to_fetch, config.timeout_seconds, characters)
+        return [*(hit.to_fetched_page(characters) for hit in provided), *fetched]
 
     @staticmethod
-    def _node(hit: WebSearchHit, page: FetchedWebPage | None, t: LocaleHandler) -> IngestedNode:
-        """A hit read whole is its page; any other hit is its snippet, marked as such."""
-        if page is None:
-            return hit.to_ingested_node(t("agent.web_search.prompt.snippet_marker"))
-        node = page.to_ingested_node()
-        if page.truncated:
-            node = node.model_copy(
-                update={"content": f"{node.content}\n\n{t('agent.web_fetch.prompt.truncated_marker')}"}
-            )
-        return node.model_copy(update={"document_title": page.title or hit.title or hit.url})
-
-    @staticmethod
-    def _block(
-        queries: list[str], nodes: list[IngestedNode], t: LocaleHandler, cite_sources: bool
-    ) -> list[ChatMessage]:
-        """The hits as retrieved knowledge is rendered, or a note that the search found nothing."""
-        if not nodes:
-            listing = "\n".join(f"- {query}" for query in queries)
-            return [
-                ChatMessage(role=MessageRole.SYSTEM, content=t("agent.web_search.prompt.no_results", queries=listing))
-            ]
-        source_rule = "lib.prompt.citations.instruction" if cite_sources else "agent.web_search.prompt.name_sources"
-        return [
-            combine_nodes_in_order(nodes, t, AgentLocaleString.from_i18n_path("agent.web_search.prompt.context")),
-            ChatMessage(role=MessageRole.SYSTEM, content=t(source_rule)),
-        ]
+    def _result_tokens(request: SearchWebEvent, agent_config: AgentConfig) -> int | None:
+        """Where the tool loop will cut the answer to its call, so the hits are fitted to it instead of the last ones
+        being cut off; an explicit call's block is not cut."""
+        if request.tool_call_id is None or not isinstance(agent_config, ToolLoopFields):
+            return None
+        return agent_config.tool_loop.max_result_tokens

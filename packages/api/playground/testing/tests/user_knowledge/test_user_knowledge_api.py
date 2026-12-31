@@ -17,6 +17,8 @@ from swiss_ai_hub.core.generative_ai import ExtractedDocument, ParseCacheBucket
 from swiss_ai_hub.core.infrastructure import OpenTerminalError
 from swiss_ai_hub.core.testing.auth_utils import TEST_USER_OID, TestAuthHandler, fake_user
 
+from swiss_ai_hub.api.request_limits.api_request_limit_settings import ApiRequestLimitSettings
+from swiss_ai_hub.api.request_limits.body_size_limit_middleware import BodySizeLimitMiddleware
 from swiss_ai_hub.api.routes.user_knowledge import user_knowledge_service
 from swiss_ai_hub.api.routes.user_knowledge.user_knowledge_controller import UserKnowledgeController
 from swiss_ai_hub.api.runners.api_test_runner import ApiTestRunner
@@ -314,13 +316,60 @@ async def test_a_path_outside_the_home_or_the_top_itself_is_refused(
 
 @pytest.mark.asyncio
 async def test_an_upload_over_the_limit_is_refused_before_it_reaches_the_sandbox(
-    client: AsyncClient, sandbox: Any
+    client: AsyncClient, sandbox: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with patch.object(user_knowledge_service.UserKnowledgeService, "MAX_UPLOAD_BYTES", 3):
-        response = await client.post(f"{ENDPOINT}/files", files={"file": ("a.txt", b"four")})
+    # The app's middleware keeps the 50 MB it was built with, so only the service's own check sees 1 MB.
+    monkeypatch.setenv("API_REQUEST_MY_FILES_MAX_UPLOAD_MB", "1")
+
+    response = await client.post(f"{ENDPOINT}/files", files={"file": ("a.txt", b"x" * (1024 * 1024 + 1))})
 
     assert response.status_code == 413
+    assert response.json()["detail"] == "The file is too large."
     sandbox.upload.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_an_upload_declaring_more_than_the_limit_is_refused_before_its_body_is_read(
+    client: AsyncClient, sandbox: Any
+) -> None:
+    declared = (
+        ApiRequestLimitSettings().my_files_max_upload_bytes + BodySizeLimitMiddleware.MULTIPART_OVERHEAD_BYTES + 1
+    )
+    consumed = False
+
+    async def body():
+        nonlocal consumed
+        consumed = True
+        yield b"x"
+
+    response = await client.post(
+        f"{ENDPOINT}/files",
+        content=body(),
+        headers={"Content-Length": str(declared), "Content-Type": "multipart/form-data; boundary=x"},
+    )
+
+    assert response.status_code == 413
+    assert response.json()["detail"] == "The file is too large."
+    assert consumed is False
+    sandbox.upload.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_the_listing_names_the_upload_limit(client: AsyncClient, sandbox: Any) -> None:
+    response = await client.get(ENDPOINT)
+
+    assert response.json()["max_upload_bytes"] == ApiRequestLimitSettings().my_files_max_upload_bytes
+
+
+@pytest.mark.asyncio
+async def test_the_listing_follows_the_configured_limit(
+    client: AsyncClient, sandbox: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("API_REQUEST_MY_FILES_MAX_UPLOAD_MB", "7")
+
+    response = await client.get(ENDPOINT)
+
+    assert response.json()["max_upload_bytes"] == 7 * 1024 * 1024
 
 
 @pytest.mark.asyncio

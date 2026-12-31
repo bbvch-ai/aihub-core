@@ -45,6 +45,13 @@ class WebSearchedEvent(SemanticEvent):
             "search every engine refused does not read as one that matched nothing."
         ),
     ] = []
+    notice: Annotated[
+        str | None,
+        Field(
+            description="A general note for the user, in their language, when the premium search could not answer "
+            "and the standard one did, so lower quality results are not a surprise; none otherwise."
+        ),
+    ] = None
     tool_call_id: Annotated[
         str | None,
         Field(description="The tool call this answers when the model chose the search in a tool loop; none otherwise."),

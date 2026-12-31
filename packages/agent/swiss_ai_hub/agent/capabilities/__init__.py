@@ -3,12 +3,17 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_choice import AgentToolChoice
+    from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
+    from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools import AgentTools
+    from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools_config import AgentToolsConfig
     from swiss_ai_hub.agent.capabilities.attached_files.attached_files import READ_ATTACHED_FILES_TOOL, AttachedFiles
     from swiss_ai_hub.agent.capabilities.attached_files.attached_files_fields import AttachedFilesFields
     from swiss_ai_hub.agent.capabilities.capability import Capability
     from swiss_ai_hub.agent.capabilities.catalog import CapabilityCatalog
     from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
     from swiss_ai_hub.agent.capabilities.conversation.conversation_fields import ConversationFields
+    from swiss_ai_hub.agent.capabilities.conversation.here_and_now import HereAndNow
     from swiss_ai_hub.agent.capabilities.knowledge.knowledge import SEARCH_KNOWLEDGE_TOOL, Knowledge
     from swiss_ai_hub.agent.capabilities.knowledge.knowledge_fields import KnowledgeFields
     from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_config import KnowledgeToolConfig
@@ -31,6 +36,11 @@ if TYPE_CHECKING:
     from swiss_ai_hub.agent.capabilities.memory.memory import RECALL_MEMORY_TOOL, Memory
     from swiss_ai_hub.agent.capabilities.memory.memory_fields import MemoryFields
     from swiss_ai_hub.agent.capabilities.memory.user_memory_config import UserMemoryConfig
+    from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import (
+        AGGREGATE_EXTRACTED_TABLE_TOOL,
+        READ_EXTRACTED_TABLE_ROWS_TOOL,
+        ExtractedTableTools,
+    )
     from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_request_event import (
         ExtractionCallFormRequestEvent,
     )
@@ -68,11 +78,17 @@ if TYPE_CHECKING:
     from swiss_ai_hub.agent.capabilities.web_search.web_search_fields import WebSearchFields
 
 __all__ = [
+    "AgentTools",
+    "AgentToolFields",
+    "AgentToolsConfig",
+    "AgentToolChoice",
     "EXTRACT_RECORDS_TOOL",
     "LIST_KNOWLEDGE_DOCUMENTS_TOOL",
     "READ_ATTACHED_FILES_TOOL",
     "READ_KNOWLEDGE_DOCUMENT_TOOL",
     "RECALL_MEMORY_TOOL",
+    "AGGREGATE_EXTRACTED_TABLE_TOOL",
+    "READ_EXTRACTED_TABLE_ROWS_TOOL",
     "SEARCH_KNOWLEDGE_CONTENT_TOOL",
     "SEARCH_KNOWLEDGE_TOOL",
     "SELECT_KNOWLEDGE_DOCUMENTS_TOOL",
@@ -85,6 +101,7 @@ __all__ = [
     "ExtractionCallFormRequestEvent",
     "ExtractionCallFormResponseEvent",
     "ExtractionHistory",
+    "HereAndNow",
     "Knowledge",
     "KnowledgeDocumentCollection",
     "KnowledgeDocumentConfig",
@@ -97,6 +114,7 @@ __all__ = [
     "KnowledgeToolScope",
     "Memory",
     "MemoryFields",
+    "ExtractedTableTools",
     "RecordExtraction",
     "RecordExtractionConfig",
     "RecordExtractionFields",
@@ -128,8 +146,15 @@ _KNOWLEDGE_DOCUMENT_TOOLS_MODULE = "swiss_ai_hub.agent.capabilities.knowledge_do
 _MEMORY_MODULE = "swiss_ai_hub.agent.capabilities.memory.memory"
 _RECORD_EXTRACTION_MODULE = "swiss_ai_hub.agent.capabilities.record_extraction.record_extraction"
 _RECORD_SELECTION_TOOLS_MODULE = "swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools"
+_EXTRACTED_TABLE_TOOLS_MODULE = "swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools"
 
 _LAZY_IMPORTS: dict[str, str] = {
+    "AGGREGATE_EXTRACTED_TABLE_TOOL": _EXTRACTED_TABLE_TOOLS_MODULE,
+    "READ_EXTRACTED_TABLE_ROWS_TOOL": _EXTRACTED_TABLE_TOOLS_MODULE,
+    "AgentTools": "swiss_ai_hub.agent.capabilities.agent_tools.agent_tools",
+    "AgentToolFields": "swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields",
+    "AgentToolsConfig": "swiss_ai_hub.agent.capabilities.agent_tools.agent_tools_config",
+    "AgentToolChoice": "swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_choice",
     "EXTRACT_RECORDS_TOOL": _RECORD_EXTRACTION_MODULE,
     "LIST_KNOWLEDGE_DOCUMENTS_TOOL": _KNOWLEDGE_DOCUMENT_TOOLS_MODULE,
     "READ_ATTACHED_FILES_TOOL": _ATTACHED_FILES_MODULE,
@@ -151,6 +176,7 @@ _LAZY_IMPORTS: dict[str, str] = {
         "swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_response_event"
     ),
     "ExtractionHistory": "swiss_ai_hub.agent.capabilities.record_extraction.extraction_history",
+    "HereAndNow": "swiss_ai_hub.agent.capabilities.conversation.here_and_now",
     "Knowledge": _KNOWLEDGE_MODULE,
     "KnowledgeDocumentCollection": (
         "swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_collection"
@@ -169,6 +195,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "RecordExtractionConfig": "swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_config",
     "RecordExtractionFields": "swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields",
     "RecordSelectionTools": _RECORD_SELECTION_TOOLS_MODULE,
+    "ExtractedTableTools": _EXTRACTED_TABLE_TOOLS_MODULE,
     "RequestedFeatures": "swiss_ai_hub.agent.capabilities.requested_features",
     "SandboxTools": "swiss_ai_hub.agent.capabilities.sandbox.sandbox_tools",
     "SandboxWorkspace": "swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace",

@@ -5,6 +5,7 @@ the validated config of the event being handled holds plaintext, and an agent wh
 key. That paths are computed lazily is pinned in `playground/minimal_workflow/configured_workflow/tests`.
 """
 
+import json
 from collections.abc import AsyncIterator
 from contextlib import ExitStack, asynccontextmanager
 from typing import Any
@@ -12,16 +13,20 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from cryptography.fernet import Fernet
+from openinference.semconv.trace import SpanAttributes
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from swiss_ai_hub.core.events.agent import ExceptionEvent
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.imap import DraftEmailSettings, ImapClientConfig
-from swiss_ai_hub.core.secrets import SecretEncryptionService
+from swiss_ai_hub.core.secrets import SecretEncryptionService, SecretRedactor
 from swiss_ai_hub.core.testing import async_test
 
 from swiss_ai_hub.agent.agents.imap_agent.configs.imap_agent_config import ImapAgentConfig
 from swiss_ai_hub.agent.agents.imap_agent.events.read_mail_start_event import ReadMailStartEvent
 from swiss_ai_hub.agent.agents.imap_agent.imap_agent import ImapAgent
-from swiss_ai_hub.agent.agents.release_notes_agent.release_notes_agent_config import ReleaseNotesAgentConfig
+from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.dispatchers.agent_dispatcher import AgentDispatcher
 from swiss_ai_hub.agent.imap.tests.mail_doubles import infrastructure_patches, make_client
@@ -156,11 +161,41 @@ async def test_plaintext_passes_through_without_a_key(no_key: None):
     assert {config.password for config in opened} == {_PASSWORD}
 
 
+@async_test
+async def test_spans_of_a_run_on_encrypted_secrets_carry_no_plaintext(key: str):
+    """Redaction rests on the secret paths `_decrypted` computes from the first ciphertext, so the whole chain is
+    driven here: a profile served encrypted, decrypted for the step, and the spans the step leaves behind."""
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    runner = _ServedConfigRunner(served=_encrypted_dump(key), agent_type=ImapAgent, agent_config=_imap_config())
+    original_start = runner.start
+
+    async def start_with_recorded_spans() -> None:
+        await original_start()
+        runner.dispatcher.agent_run_tracer.tracer = provider.get_tracer(__name__)
+
+    runner.start = start_with_recorded_spans
+
+    opened, _ = await _read_mail(runner)
+
+    assert {config.password for config in opened} == {_PASSWORD}
+    spans = exporter.get_finished_spans()
+    assert spans, "no step span was recorded"
+    recorded = [
+        (span.attributes.get(SpanAttributes.INPUT_VALUE, ""), span.attributes.get(SpanAttributes.OUTPUT_VALUE, ""))
+        for span in spans
+    ]
+    assert all(_PASSWORD not in value for pair in recorded for value in pair)
+    assert all(_PASSWORD not in (span.status.description or "") for span in spans)
+    assert any(SecretRedactor.REDACTED in json.dumps(json.loads(value), ensure_ascii=False) for value, _ in recorded)
+
+
 @pytest.mark.parametrize(
     ("config_type", "paths"),
     [
         (ImapAgentConfig, {"imap.password", "imap.client_secret"}),
-        (ReleaseNotesAgentConfig, {"jira.api_token"}),
+        (JiraAgentConfig, {"jira.api_token"}),
     ],
 )
 def test_secret_field_paths_are_read_off_the_class_form(config_type: type, paths: set[str]):

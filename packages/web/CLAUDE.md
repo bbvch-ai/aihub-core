@@ -27,6 +27,7 @@ packages/web/
 │   ├── agent/               # useAgentInstances, useAgentClasses, mutations
 │   ├── thread/              # useThreads, useThreadEvents (WebSocket real-time)
 │   ├── tenant/              # useTenant — reads tenant id from either route shape (`[tenant]` or `[tenant_id]`)
+│   ├── branding/            # useTenantBranding, useDefaultBranding, useResolvedBranding, useApplyBranding (see Branding)
 │   ├── tenant-admin/        # useTenantAdminList, useConfigureTenant, useUpdateTenant, useDeleteTenant, useUnconfiguredTenantIds
 │   ├── form/                # useFormKitTransform (backend schema → FormKit nodes)
 │   ├── userFiles/           # useUserFiles, useUserFileContent, useUploadUserFiles, useCreateUserFolder, useMoveUserFile, useDeleteUserFile (My Files; components in `components/UserFiles/`)
@@ -34,15 +35,16 @@ packages/web/
 │   └── ...                  # auth, chat, dashboard, document, evaluation, file, etc.
 ├── i18n/locales/            # de.yaml, en.yaml, fr.yaml, it.yaml
 ├── layouts/                 # default.vue, anonymous.vue, sysadmin.vue (sysadmin-only routes)
-├── middleware/              # auth.global.ts (OIDC guard on all routes)
+├── middleware/              # auth.global.ts (OIDC guard on all routes); suite-app.ts, agent-instance.ts (page guards that refuse onto error.vue)
 ├── pages/                   # File-based routing
 │   ├── [tenant]/service/    # Tenant-scoped admin pages (regular users + tenant admins)
 │   └── sysadmin/            # Sysadmin tenant management (requires AIHubSysAdmin realm role)
-├── plugins/                 # 0.runtime-config.client.ts (config), api-client.client.ts (SDK), oidc-client.ts, apexcharts.client.ts
+├── plugins/                 # 0.runtime-config.client.ts (config), api-client.client.ts (SDK), oidc-client.ts, apexcharts.client.ts, can-directive.client.ts (v-can)
 ├── sdk/client/              # Auto-generated HeyAPI TypeScript client (NEVER edit)
+├── tests/                   # node:test suites (`make test`) for plain TS modules and the v-can plugin, with Nuxt globals stubbed; not shipped
 ├── themes/                  # aihub-theme.ts (PrimeVue Aura preset customization)
 ├── types/                   # Shared TypeScript types (NavItem, DashboardWidget, etc.)
-└── utils/                   # Plain helpers with no Vue/Nuxt context (apiResponseGuard — SDK onResponse hook; ssoSessionCheck — once-per-session SSO probe flag; markdownSanitizeSchema — MDC allowlist)
+└── utils/                   # Plain helpers with no Vue/Nuxt context (apiResponseGuard — SDK onResponse hook; ssoSessionCheck — once-per-session SSO probe flag; httpError — status and fatal error for a middleware's refusal; markdownSanitizeSchema — MDC allowlist; accessRuleMatcher + accessCapabilityDraft — in-browser preview of capability edits; accessLevelBatcher — collects the access checks of one render into one request)
 ```
 
 ## Auth and locale
@@ -56,7 +58,10 @@ device. `logout()` is a top-level `signoutRedirect()`, not a cross-origin `fetch
 A page embedding an iframe that signs in through Keycloak's SSO cookie (the OpenWebUI chat) declares
 `definePageMeta({ embedsSsoIframe: true })`. `middleware/auth.global.ts` then renews the session on entering it and
 sends the user to a top-level login if Keycloak has ended the session, so the frame never shows Keycloak's login form.
-See the 2026-10-30 addendum of ADR `2026_02_19_parent_app_owns_auth_state_for_iframe_services`.
+On such a page these checks run in the background so the iframe loads meanwhile, and the chat page covers the
+iframe with `ChatStartupOverlay` until Open WebUI reports that the chat started (`useChatStartup`, the `aihub:chat`
+protocol in `infra/deployment/docker/open-webui/mods/README.md`). See the 2026-10-30 and 2026-12-18 addenda of ADR
+`2026_02_19_parent_app_owns_auth_state_for_iframe_services`.
 
 ## Nuxt Layer Architecture
 
@@ -181,10 +186,10 @@ The backend defines form schemas (`FormkitElement[]`), the frontend renders them
 `<FormKitSchema :schema="schema" />` → rendered form.
 
 **Custom FormKit inputs** (registered in `formkit.config.ts`, which `nuxt.config.ts` points `formkit.configFile` at):
-`agentSelector`, `chipsInput`, `cronInput`, `knowledgeDatabaseSelector`, `iconSelector`, `localeInput`,
-`modelBoundNumber`, `modelGatedCheckbox`, `modelSelect`, `secretFileInput`, `tenantSelect`, `vectorStoreInput`.
-`modelBoundNumber` and `modelGatedCheckbox` read the model picked elsewhere on the form through `useReferencedModel`,
-which follows the root node's `commit` the way `KnowledgeCollectionSelector` does.
+`agentSelector`, `chipsInput`, `columnSelect`, `documentTypeSelect`, `knowledgeDatabaseSelector`, `iconSelector`, `localeInput`, `modelBoundNumber`,
+`modelGatedCheckbox`, `modelSelect`, `secretFileInput`, `tenantSelect`, `vectorStoreInput`. `modelBoundNumber` and
+`modelGatedCheckbox` read the model picked elsewhere on the form through `useReferencedModel`, which follows the root
+node's `commit` the way `KnowledgeCollectionSelector` does.
 
 **Custom validation rules** are registered in the same file under `rules`, with their messages under `messages` (one
 entry per locale). The backend attaches a rule to a field via `PrimeVueElement.additional_validation_rules`, which
@@ -202,8 +207,38 @@ locales.
 Custom input components receive props via `context` (not Vue props): read from `context.value`, write via
 `context.node.input(newValue)`.
 
+**Number inputs clamp to their maximum while typing.** PrimeVue's `InputNumber` applies `max` only on blur, so typed and
+pasted digits used to show values no save accepts and, past 2^53, garbled numbers (aihub-core-private#76). A digit or
+paste that would pass the maximum sets the field to the maximum, as PrimeVue does on blur: typing 20000 where 3600 is
+the most shows 3,600. `formkit.config.ts` therefore replaces `primeInputNumber` with `BoundedInputNumber`, and
+`ModelBoundNumber` and the role usage limit wrap their input the same way: `useNumberInputCeiling` handlers on the
+wrapper in the **capture** phase, so they run before PrimeVue's own. Any `InputNumber` placed by hand needs the same
+wrapper, and a `setValue` that writes its model. Without a `max`, a field is held to the values whose digits, fraction
+included, fit a double: the FormKit wrapper rounds to `maxFractionDigits` (6 by default from the backend) by
+multiplying, which garbles anything above about 9 billion.
+
 **Repeater elements** must be extracted separately and rendered via `<FormKitRepeater>` — the standard `repeater` type
-is not supported inside `<FormKitSchema>`.
+is not supported inside `<FormKitSchema>`. A repeater inside a nullable group is therefore drawn outside it, so
+`RepeaterConfig.enabledBy` lists the "Enable X" toggles of the groups around it and `isRepeaterEnabled` hides it (and
+its wizard step) while any of them is off.
+
+## Access-Aware UI
+
+`v-can` (`plugins/can-directive.client.ts`), `<CanAccess>` and `useCanAccess` (`composables/access/`) ask
+`POST /{tenant_id}/my-account/access-levels` for the user's level on a permission template and hide or disable what the
+answer rules out. The README's "Show only what the user may do" is the usage doc. Never decide access in the browser
+from rules: `accessRuleMatcher` previews a role editor's draft and knows nothing of the tenant ceiling, the sysadmin
+bypass or a token's scope.
+
+- Each template is its own query (`['tenant', id, 'access-level', template]`, 5 min). `AccessLevelBatcher` sends the
+  templates asked for within one task as one request, so a check per component is cheap. Tenant switches and role
+  mutations already invalidate the whole cache.
+- Gate background calls (pollers, intervals) on `useCanAccess` and call its `recheckAccess()` on a 403: Pinia Colada's
+  `refetch()` ignores `enabled`, so an interval must check the flag itself (`useNotificationPoller` is the example).
+- Use the template the backend route guards with, placeholders filled. A malformed one fails only its own check.
+- `v-can` hides like `v-show`, so what it hides still mounts and fetches. Use `<CanAccess>` (v-if semantics, `#fallback`
+  slot) when hidden content would call an API the user cannot reach.
+- Checks are false until answered: pass `undefined` as the template while its parts are unknown.
 
 ## Real-Time Events (WebSocket)
 
@@ -288,6 +323,35 @@ registration. Don't add manual imports for them.
 Class-based: `.dark` on `<html>`. Both Tailwind (`darkMode: ['class']`) and PrimeVue theme (`darkModeSelector: '.dark'`)
 use this. Use `dark:` Tailwind prefix for dark-mode styles.
 
+## Branding
+
+A tenant's colours, font, title, logo and favicon are applied at runtime by `useApplyBranding` (ADR
+`2026_11_30_tenant_branding_as_runtime_theme_preset`). `layouts/default.vue` applies the route tenant's branding, or the
+instance's own (`useDefaultBranding`) where no tenant is in the route. The anonymous layout applies none, so its screens
+apply the instance's own themselves (`Auth/LoginPanel.vue`, `pages/select-tenant.vue`, `pages/auth/callback.vue`), since
+no tenant is known there. `error.vue` replaces the whole app. An address that matches no page has no tenant in its
+route, so it reads the tenant from the address itself and shows that tenant's branding (`useTenantBranding` with the
+tenant passed in, fetched only once membership is confirmed), else the branding last applied (`useLastAppliedBranding`).
+Rules that follow:
+
+- **Colours go through the preset.** `utils/brandingPreset.ts` turns them into a `usePreset(AIHubPreset, overrides)`
+  call, and `tailwindcss-primeui` carries the primary palette to Tailwind's `primary-*` classes. Use `primary`/`surface`
+  tokens or classes for anything that should follow the brand; a hard-coded colour will not.
+- **Text buttons follow the brand.** A `variant="text"` button with the default severity takes the primary colour for
+  its icon, hover and press, and that colour is near-black only while a tenant is unbranded. Where it must stay neutral,
+  add `NEUTRAL_TEXT_BUTTON_CLASSES` (`utils/neutralTextButton.ts`), as every button of the navigation rail and top bar
+  does except the active app.
+- **The theme is global.** `useApplyBranding` restores `AIHubPreset` when its component goes away, so call it once per
+  screen: from the default layout, from `error.vue`, or from a screen of the anonymous layout. Never call it from a page
+  inside the default layout, where it would sit next to the layout's own call.
+- **Fonts** come from the `--aihub-font-family` variable in `assets/css/main.css`; do not set `font-family` elsewhere.
+- **Logo and favicon** come from `useResolvedBranding`, which falls back to `assets/images/logo.png` and `favicon.png`.
+- **No flash between brands.** `useTenantBranding` and `useDefaultBranding` keep each branding they fetch in session
+  storage (`utils/brandingCache.ts`) and return it as `placeholderData` while the fresh copy loads. Key the entry by the
+  tenant the request asked for, not by the route when the answer arrives: a tenant switch can land in between.
+  `useTenantBranding` is a plain composable, not a `defineQuery`, so its key follows the layout's own route: while the
+  layout replaces the error page, that route is already the next page's, and the one on screen has no tenant yet.
+
 ## Sysadmin Layout
 
 Tenant administration lives in the `packages/sysadmin-web` layer (its own `sysadmin.vue` layout + pages), used
@@ -321,7 +385,8 @@ The UI strictly separates blueprint from profile:
 | `pnpm generate-sdk` | Regenerate TypeScript SDK from API OpenAPI spec          |
 | `pnpm build`        | Production build (static generation)                     |
 
-`make test` is a no-op — no frontend tests are configured.
+`make test` runs `node --test tests/*.test.mjs`: plain TS modules transpiled with `typescript.transpileModule`, as in
+sysadmin-web. There is no Vitest.
 
 ## Development Workflow (New Feature)
 

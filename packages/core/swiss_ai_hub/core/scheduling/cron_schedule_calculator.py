@@ -86,3 +86,12 @@ class CronScheduleCalculator:
         """The first occurrence strictly after `after`, in UTC."""
         local_after = after.astimezone(schedule.zone_info)
         return croniter(schedule.expression, local_after).get_next(datetime).astimezone(UTC)
+
+    @staticmethod
+    def next_occurrences(schedule: CronSchedule, after: datetime, count: int) -> list[datetime]:
+        """The next `count` occurrences strictly after `after`, in UTC and ascending order.
+
+        Computed on every read rather than stored, so the next run shown for a schedule cannot go stale.
+        """
+        cron = croniter(schedule.expression, after.astimezone(schedule.zone_info))
+        return [cron.get_next(datetime).astimezone(UTC) for _ in range(count)]

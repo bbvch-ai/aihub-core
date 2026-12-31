@@ -2,15 +2,18 @@
 
 import {
   type Client,
+  type ClientMeta,
   type Composable,
   formDataBodySerializer,
   type Options as Options2,
+  type RequestResult,
   type TDataShape,
 } from "./client";
 import { client } from "./client.gen";
 import {
   createDatabaseResponseTransformer,
   createDatasetResponseTransformer,
+  createScheduleResponseTransformer,
   createTokenEndpointResponseTransformer,
   getAccessCapabilitiesResponseTransformer,
   getAgentEventTimeseriesResponseTransformer,
@@ -18,12 +21,18 @@ import {
   getDatasetResponseTransformer,
   getDatasetsResponseTransformer,
   getNotificationsResponseTransformer,
+  getScheduleResponseTransformer,
+  getSchedulesResponseTransformer,
   listTokensEndpointResponseTransformer,
+  pauseScheduleResponseTransformer,
+  previewScheduleResponseTransformer,
   requestClassificationResponseTransformer,
+  resumeScheduleResponseTransformer,
   updateDatabaseSourceResponseTransformer,
   updateDatasetResponseTransformer,
   updateNotificationResponseTransformer,
   updateNotificationsBulkResponseTransformer,
+  updateScheduleResponseTransformer,
 } from "./transformers.gen";
 import type {
   AddAgentToThreadData,
@@ -41,6 +50,11 @@ import type {
   ChatCompletionWithAssistantsData,
   ChatCompletionWithAssistantsError,
   ChatCompletionWithAssistantsResponse,
+  CheckOpenwebuiModPublicationData,
+  CheckOpenwebuiModPublicationError,
+  CountDocumentTypesData,
+  CountDocumentTypesError,
+  CountDocumentTypesResponse,
   CreateAgentInstanceData,
   CreateAgentInstanceError,
   CreateAgentInstanceResponse,
@@ -62,6 +76,9 @@ import type {
   CreateRoleData,
   CreateRoleError,
   CreateRoleResponse,
+  CreateScheduleData,
+  CreateScheduleError,
+  CreateScheduleResponse,
   CreateSpeechData,
   CreateSpeechError,
   CreateThreadData,
@@ -98,12 +115,18 @@ import type {
   DeleteRoleData,
   DeleteRoleError,
   DeleteRoleResponse2,
+  DeleteScheduleData,
+  DeleteScheduleError,
+  DeleteScheduleResponse,
   DeleteUserFileData,
   DeleteUserFileError,
   DeleteUserFileResponse,
   DeleteUserMemoryData,
   DeleteUserMemoryError,
   DeleteUserMemoryResponse,
+  DownloadOpenwebuiModArchiveData,
+  DownloadOpenwebuiModArchiveError,
+  DownloadOpenwebuiModArchiveResponse,
   GenerateImageData,
   GenerateImageError,
   GenerateImageResponse,
@@ -148,8 +171,8 @@ import type {
   GetAuthProviderResponse,
   GetAuthProvidersData,
   GetAuthProvidersResponse,
-  GetChatDisclaimerData,
-  GetChatDisclaimerResponse,
+  GetBrandingImageData,
+  GetBrandingImageError,
   GetDatabasesData,
   GetDatabasesResponse,
   GetDatasetData,
@@ -157,6 +180,8 @@ import type {
   GetDatasetResponse,
   GetDatasetsData,
   GetDatasetsResponse,
+  GetDefaultBrandingData,
+  GetDefaultBrandingResponse,
   GetDefaultTenantRulesData,
   GetDefaultTenantRulesResponse,
   GetDocumentByIdData,
@@ -187,6 +212,8 @@ import type {
   GetIncidentFormResponse,
   GetIngestorsData,
   GetIngestorsResponse,
+  GetKeycloakStylesheetData,
+  GetKeycloakStylesheetResponse,
   GetLitellmModelData,
   GetLitellmModelError,
   GetLitellmModelResponse,
@@ -259,6 +286,16 @@ import type {
   GetRoleResponse,
   GetRolesData,
   GetRolesResponse,
+  GetScheduleCapabilitiesData,
+  GetScheduleCapabilitiesResponse,
+  GetScheduleData,
+  GetScheduleError,
+  GetScheduleResponse,
+  GetSchedulesData,
+  GetSchedulesResponse,
+  GetScheduleTargetsData,
+  GetScheduleTargetsError,
+  GetScheduleTargetsResponse,
   GetSourcePipelinesData,
   GetSourcePipelinesResponse,
   GetSuiteData,
@@ -268,9 +305,15 @@ import type {
   GetSummaryNodesForDocumentResponse,
   GetSupportedFileTypesData,
   GetSupportedFileTypesResponse,
+  GetTenantAccessMatrixData,
+  GetTenantAccessMatrixError,
+  GetTenantAccessMatrixResponse,
   GetTenantAuthProviderData,
   GetTenantAuthProviderError,
   GetTenantAuthProviderResponse,
+  GetTenantBrandingData,
+  GetTenantBrandingError,
+  GetTenantBrandingResponse,
   GetThreadData,
   GetThreadError,
   GetThreadResponse,
@@ -302,6 +345,12 @@ import type {
   MoveUserFileData,
   MoveUserFileError,
   MoveUserFileResponse,
+  PauseScheduleData,
+  PauseScheduleError,
+  PauseScheduleResponse,
+  PreviewScheduleData,
+  PreviewScheduleError,
+  PreviewScheduleResponse,
   PreviewUserFileData,
   PreviewUserFileError,
   PreviewUserFileResponse,
@@ -320,12 +369,21 @@ import type {
   RequestClassificationData,
   RequestClassificationError,
   RequestClassificationResponse,
+  ResolveMyAccessLevelsData,
+  ResolveMyAccessLevelsError,
+  ResolveMyAccessLevelsResponse,
+  ResolveOpenwebuiModConfigurationData,
+  ResolveOpenwebuiModConfigurationError,
+  ResolveOpenwebuiModConfigurationResponse,
   ResolveOpenwebuiReferencesData,
   ResolveOpenwebuiReferencesError,
   ResolveOpenwebuiReferencesResponse,
   ResolveThreadForDisplayData,
   ResolveThreadForDisplayError,
   ResolveThreadForDisplayResponse,
+  ResumeScheduleData,
+  ResumeScheduleError,
+  ResumeScheduleResponse,
   RevokeRoleData,
   RevokeRoleError,
   RevokeRoleResponse,
@@ -383,6 +441,9 @@ import type {
   UpdateRoleData,
   UpdateRoleError,
   UpdateRoleResponse,
+  UpdateScheduleData,
+  UpdateScheduleError,
+  UpdateScheduleResponse,
   UpdateUserMemoryData,
   UpdateUserMemoryError,
   UpdateUserMemoryResponse,
@@ -413,7 +474,7 @@ export type Options<
    * You can pass arbitrary values through the `meta` object. This can be
    * used to access values that aren't defined as part of the SDK function.
    */
-  meta?: Record<string, unknown>;
+  meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
 /**
@@ -427,7 +488,7 @@ export const getHealth = <
   DefaultT extends GetHealthResponse = GetHealthResponse,
 >(
   options: Options<TComposable, GetHealthData, GetHealthResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetHealthResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetHealthResponse | DefaultT,
@@ -446,7 +507,7 @@ export const getReady = <
   DefaultT extends GetReadyResponse = GetReadyResponse,
 >(
   options: Options<TComposable, GetReadyData, GetReadyResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetReadyResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetReadyResponse | DefaultT,
@@ -467,7 +528,7 @@ export const getAuthProviders = <
     GetAuthProvidersResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetAuthProvidersResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetAuthProvidersResponse | DefaultT,
@@ -488,7 +549,7 @@ export const getAuthProvider = <
     GetAuthProviderResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetAuthProviderResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetAuthProviderResponse | DefaultT,
@@ -510,13 +571,128 @@ export const getTenantAuthProvider = <
     GetTenantAuthProviderResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetTenantAuthProviderResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetTenantAuthProviderResponse | DefaultT,
     GetTenantAuthProviderError,
     DefaultT
   >({ url: "/auth-providers/tenants/{tenant_id}", ...options });
+
+/**
+ * Get Default Branding
+ *
+ * The instance's own branding, shown on the login page.
+ */
+export const getDefaultBranding = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetDefaultBrandingResponse = GetDefaultBrandingResponse,
+>(
+  options: Options<
+    TComposable,
+    GetDefaultBrandingData,
+    GetDefaultBrandingResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  GetDefaultBrandingResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).get<
+    TComposable,
+    GetDefaultBrandingResponse | DefaultT,
+    unknown,
+    DefaultT
+  >({ url: "/branding/default", ...options });
+
+/**
+ * Get Keycloak Stylesheet
+ *
+ * The instance's branding as a stylesheet, linked by the hub's theme for Keycloak's sign-in page.
+ */
+export const getKeycloakStylesheet = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetKeycloakStylesheetResponse =
+    GetKeycloakStylesheetResponse,
+>(
+  options: Options<
+    TComposable,
+    GetKeycloakStylesheetData,
+    GetKeycloakStylesheetResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  GetKeycloakStylesheetResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).get<
+    TComposable,
+    GetKeycloakStylesheetResponse | DefaultT,
+    unknown,
+    DefaultT
+  >({ url: "/branding/default/keycloak.css", ...options });
+
+/**
+ * Get Tenant Branding
+ *
+ * The branding of a tenant the caller belongs to.
+ */
+export const getTenantBranding = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetTenantBrandingResponse = GetTenantBrandingResponse,
+>(
+  options: Options<
+    TComposable,
+    GetTenantBrandingData,
+    GetTenantBrandingResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, GetTenantBrandingResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).get<
+    TComposable,
+    GetTenantBrandingResponse | DefaultT,
+    GetTenantBrandingError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/branding/tenants/{tenant_id}",
+    ...options,
+  });
+
+/**
+ * Get Branding Image
+ *
+ * A logo or favicon, cacheable for good because a new upload gets a new id.
+ */
+export const getBrandingImage = <
+  TComposable extends Composable = "$fetch",
+  DefaultT = undefined,
+>(
+  options: Options<TComposable, GetBrandingImageData, unknown, DefaultT>,
+): RequestResult<TComposable, unknown | DefaultT, DefaultT> =>
+  (options.client ?? client).get<
+    TComposable,
+    unknown | DefaultT,
+    GetBrandingImageError,
+    DefaultT
+  >({ url: "/branding/images/{image_id}", ...options });
 
 /**
  * Get Suite
@@ -526,7 +702,7 @@ export const getSuite = <
   DefaultT extends GetSuiteResponse = GetSuiteResponse,
 >(
   options: Options<TComposable, GetSuiteData, GetSuiteResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetSuiteResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetSuiteResponse | DefaultT,
@@ -534,8 +710,16 @@ export const getSuite = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/suites/",
     ...options,
@@ -556,7 +740,7 @@ export const getMyTenants = <
     GetMyTenantsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetMyTenantsResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetMyTenantsResponse | DefaultT,
@@ -564,8 +748,16 @@ export const getMyTenants = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/my-tenants",
     ...options,
@@ -586,7 +778,7 @@ export const getMyActiveTenant = <
     GetMyActiveTenantResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetMyActiveTenantResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetMyActiveTenantResponse | DefaultT,
@@ -594,8 +786,16 @@ export const getMyActiveTenant = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/my-tenants/active",
     ...options,
@@ -616,7 +816,7 @@ export const setMyActiveTenant = <
     SetMyActiveTenantResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, SetMyActiveTenantResponse | DefaultT, DefaultT> =>
   (options.client ?? client).put<
     TComposable,
     SetMyActiveTenantResponse | DefaultT,
@@ -624,8 +824,16 @@ export const setMyActiveTenant = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/my-tenants/active",
     ...options,
@@ -650,7 +858,7 @@ export const getMyAccount = <
     GetMyAccountResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetMyAccountResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetMyAccountResponse | DefaultT,
@@ -658,8 +866,16 @@ export const getMyAccount = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/my-account",
     ...options,
@@ -686,7 +902,7 @@ export const getMyIdentity = <
     GetMyIdentityResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetMyIdentityResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetMyIdentityResponse | DefaultT,
@@ -694,11 +910,68 @@ export const getMyIdentity = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/my-account/identity",
     ...options,
+  });
+
+/**
+ * Resolve My Access Levels
+ *
+ * Resolves permission templates against the caller's own access, so a page can offer only what the user
+ * may do. Each template is checked on its own: a route additionally requires its service rule
+ * (`aihub.user.service.<name>`), so send that too to mirror the whole route guard.
+ */
+export const resolveMyAccessLevels = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends ResolveMyAccessLevelsResponse =
+    ResolveMyAccessLevelsResponse,
+>(
+  options: Options<
+    TComposable,
+    ResolveMyAccessLevelsData,
+    ResolveMyAccessLevelsResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  ResolveMyAccessLevelsResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).post<
+    TComposable,
+    ResolveMyAccessLevelsResponse | DefaultT,
+    ResolveMyAccessLevelsError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/my-account/access-levels",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**
@@ -716,7 +989,7 @@ export const getMyDashboard = <
     GetMyDashboardResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetMyDashboardResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetMyDashboardResponse | DefaultT,
@@ -724,8 +997,16 @@ export const getMyDashboard = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/my-account/dashboard",
     ...options,
@@ -746,7 +1027,7 @@ export const updateMyDashboard = <
     UpdateMyDashboardResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, UpdateMyDashboardResponse | DefaultT, DefaultT> =>
   (options.client ?? client).put<
     TComposable,
     UpdateMyDashboardResponse | DefaultT,
@@ -754,8 +1035,16 @@ export const updateMyDashboard = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/my-account/dashboard",
     ...options,
@@ -780,7 +1069,7 @@ export const updateMyLocale = <
     UpdateMyLocaleResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, UpdateMyLocaleResponse | DefaultT, DefaultT> =>
   (options.client ?? client).put<
     TComposable,
     UpdateMyLocaleResponse | DefaultT,
@@ -788,8 +1077,16 @@ export const updateMyLocale = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/my-account/locale",
     ...options,
@@ -809,7 +1106,7 @@ export const getUser = <
   DefaultT extends GetUserResponse = GetUserResponse,
 >(
   options: Options<TComposable, GetUserData, GetUserResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetUserResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetUserResponse | DefaultT,
@@ -817,8 +1114,16 @@ export const getUser = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/users/{user_id}",
     ...options,
@@ -834,7 +1139,7 @@ export const getUsers = <
   DefaultT extends GetUsersResponse = GetUsersResponse,
 >(
   options: Options<TComposable, GetUsersData, GetUsersResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetUsersResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetUsersResponse | DefaultT,
@@ -842,8 +1147,16 @@ export const getUsers = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/users/",
     ...options,
@@ -859,7 +1172,7 @@ export const assignRole = <
   DefaultT extends AssignRoleResponse = AssignRoleResponse,
 >(
   options: Options<TComposable, AssignRoleData, AssignRoleResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, AssignRoleResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     AssignRoleResponse | DefaultT,
@@ -867,8 +1180,16 @@ export const assignRole = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/users/{user_id}/roles",
     ...options,
@@ -888,7 +1209,7 @@ export const revokeRole = <
   DefaultT extends RevokeRoleResponse = RevokeRoleResponse,
 >(
   options: Options<TComposable, RevokeRoleData, RevokeRoleResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, RevokeRoleResponse | DefaultT, DefaultT> =>
   (options.client ?? client).delete<
     TComposable,
     RevokeRoleResponse | DefaultT,
@@ -896,8 +1217,16 @@ export const revokeRole = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/users/{user_id}/roles/{role_name}",
     ...options,
@@ -913,7 +1242,7 @@ export const getLocale = <
   DefaultT extends GetLocaleResponse = GetLocaleResponse,
 >(
   options: Options<TComposable, GetLocaleData, GetLocaleResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetLocaleResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetLocaleResponse | DefaultT,
@@ -921,8 +1250,16 @@ export const getLocale = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/i18n/my-locale",
     ...options,
@@ -944,7 +1281,11 @@ export const getAgentEventsInThread = <
     GetAgentEventsInThreadResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetAgentEventsInThreadResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetAgentEventsInThreadResponse | DefaultT,
@@ -952,8 +1293,16 @@ export const getAgentEventsInThread = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/events/agents/threads/{thread_id}",
     ...options,
@@ -976,7 +1325,11 @@ export const resolveThreadForDisplay = <
     ResolveThreadForDisplayResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  ResolveThreadForDisplayResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     ResolveThreadForDisplayResponse | DefaultT,
@@ -984,8 +1337,16 @@ export const resolveThreadForDisplay = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/events/agents/displays/{display_id}/thread",
     ...options,
@@ -1012,7 +1373,11 @@ export const getAgentEventTimeseries = <
     GetAgentEventTimeseriesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetAgentEventTimeseriesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetAgentEventTimeseriesResponse | DefaultT,
@@ -1021,8 +1386,16 @@ export const getAgentEventTimeseries = <
   >({
     responseTransformer: getAgentEventTimeseriesResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/events/agents/timeseries/{time_range}",
     ...options,
@@ -1047,7 +1420,7 @@ export const getLlmSpendByUser = <
     GetLlmSpendByUserResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetLlmSpendByUserResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetLlmSpendByUserResponse | DefaultT,
@@ -1055,8 +1428,16 @@ export const getLlmSpendByUser = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/events/spend/users",
     ...options,
@@ -1079,7 +1460,11 @@ export const getLlmSpendByTenant = <
     GetLlmSpendByTenantResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetLlmSpendByTenantResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetLlmSpendByTenantResponse | DefaultT,
@@ -1087,8 +1472,16 @@ export const getLlmSpendByTenant = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/events/spend/tenants",
     ...options,
@@ -1109,7 +1502,7 @@ export const getLitellmModels = <
     GetLitellmModelsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetLitellmModelsResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetLitellmModelsResponse | DefaultT,
@@ -1117,8 +1510,16 @@ export const getLitellmModels = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/models",
     ...options,
@@ -1144,7 +1545,11 @@ export const getLitellmModelsByMode = <
     GetLitellmModelsByModeResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetLitellmModelsByModeResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetLitellmModelsByModeResponse | DefaultT,
@@ -1152,8 +1557,16 @@ export const getLitellmModelsByMode = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/models/mode/{mode}",
     ...options,
@@ -1174,7 +1587,7 @@ export const getLitellmModel = <
     GetLitellmModelResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetLitellmModelResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetLitellmModelResponse | DefaultT,
@@ -1182,8 +1595,16 @@ export const getLitellmModel = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/models/{model_name}",
     ...options,
@@ -1192,7 +1613,8 @@ export const getLitellmModel = <
 /**
  * Get User Threads
  *
- * Returns all threads that the authenticated user is a member of.
+ * Returns all threads that the authenticated user is a member of. A scoped API token sees only the
+ * threads whose agents all lie within its scope.
  */
 export const getUserThreads = <
   TComposable extends Composable = "$fetch",
@@ -1204,7 +1626,7 @@ export const getUserThreads = <
     GetUserThreadsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetUserThreadsResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetUserThreadsResponse | DefaultT,
@@ -1212,8 +1634,16 @@ export const getUserThreads = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/threads/",
     ...options,
@@ -1235,7 +1665,7 @@ export const createThread = <
     CreateThreadResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, CreateThreadResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     CreateThreadResponse | DefaultT,
@@ -1243,8 +1673,16 @@ export const createThread = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/threads/",
     ...options,
@@ -1265,7 +1703,7 @@ export const getThread = <
   DefaultT extends GetThreadResponse = GetThreadResponse,
 >(
   options: Options<TComposable, GetThreadData, GetThreadResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetThreadResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetThreadResponse | DefaultT,
@@ -1273,8 +1711,16 @@ export const getThread = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/threads/{thread_id}",
     ...options,
@@ -1295,7 +1741,7 @@ export const addAgentToThread = <
     AddAgentToThreadResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, AddAgentToThreadResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     AddAgentToThreadResponse | DefaultT,
@@ -1303,8 +1749,16 @@ export const addAgentToThread = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/threads/{thread_id}/agents",
     ...options,
@@ -1330,7 +1784,11 @@ export const removeAgentFromThread = <
     RemoveAgentFromThreadResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  RemoveAgentFromThreadResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).delete<
     TComposable,
     RemoveAgentFromThreadResponse | DefaultT,
@@ -1338,8 +1796,16 @@ export const removeAgentFromThread = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/threads/{thread_id}/agents/{agent_class}/{agent_id}",
     ...options,
@@ -1360,7 +1826,7 @@ export const addUserToThread = <
     AddUserToThreadResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, AddUserToThreadResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     AddUserToThreadResponse | DefaultT,
@@ -1368,8 +1834,16 @@ export const addUserToThread = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/threads/{thread_id}/users",
     ...options,
@@ -1394,7 +1868,11 @@ export const removeUserFromThread = <
     RemoveUserFromThreadResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  RemoveUserFromThreadResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).delete<
     TComposable,
     RemoveUserFromThreadResponse | DefaultT,
@@ -1402,8 +1880,16 @@ export const removeUserFromThread = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/threads/{thread_id}/users/{remove_user_id}",
     ...options,
@@ -1416,6 +1902,8 @@ export const removeUserFromThread = <
  *
  * Chat HITLs are HITL requests where the question appears as a regular chat message
  * and the user responds by typing a normal chat message (not via popup dialog).
+ * A thread that does not exist yet has nothing open: Open WebUI asks before the first
+ * message of a new chat creates it.
  */
 export const getOpenChatHitl = <
   TComposable extends Composable = "$fetch",
@@ -1427,7 +1915,7 @@ export const getOpenChatHitl = <
     GetOpenChatHitlResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetOpenChatHitlResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetOpenChatHitlResponse | DefaultT,
@@ -1435,8 +1923,16 @@ export const getOpenChatHitl = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/threads/{thread_id}/open-chat-hitl",
     ...options,
@@ -1460,7 +1956,11 @@ export const getExtractedTableDownloadUrl = <
     GetExtractedTableDownloadUrlResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetExtractedTableDownloadUrlResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetExtractedTableDownloadUrlResponse | DefaultT,
@@ -1468,8 +1968,16 @@ export const getExtractedTableDownloadUrl = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/threads/{thread_id}/extracted-tables/{extraction_id}/download-url",
     ...options,
@@ -1491,7 +1999,7 @@ export const getAgentClasses = <
     GetAgentClassesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetAgentClassesResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetAgentClassesResponse | DefaultT,
@@ -1499,8 +2007,16 @@ export const getAgentClasses = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/agents/classes",
     ...options,
@@ -1521,7 +2037,7 @@ export const getAgentClass = <
     GetAgentClassResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetAgentClassResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetAgentClassResponse | DefaultT,
@@ -1529,8 +2045,16 @@ export const getAgentClass = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/agents/classes/{agent_class}",
     ...options,
@@ -1552,7 +2076,11 @@ export const getAgentClassInstances = <
     GetAgentClassInstancesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetAgentClassInstancesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetAgentClassInstancesResponse | DefaultT,
@@ -1560,8 +2088,16 @@ export const getAgentClassInstances = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/agents/classes/{agent_class}/instances",
     ...options,
@@ -1582,7 +2118,11 @@ export const createAgentInstance = <
     CreateAgentInstanceResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  CreateAgentInstanceResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     CreateAgentInstanceResponse | DefaultT,
@@ -1590,8 +2130,16 @@ export const createAgentInstance = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/agents/classes/{agent_class}/instances",
     ...options,
@@ -1616,7 +2164,11 @@ export const deleteAgentInstance = <
     DeleteAgentInstanceResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  DeleteAgentInstanceResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).delete<
     TComposable,
     DeleteAgentInstanceResponse | DefaultT,
@@ -1624,8 +2176,16 @@ export const deleteAgentInstance = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/agents/classes/{agent_class}/instances/{agent_id}",
     ...options,
@@ -1646,7 +2206,7 @@ export const getAgentInstance = <
     GetAgentInstanceResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetAgentInstanceResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetAgentInstanceResponse | DefaultT,
@@ -1654,8 +2214,16 @@ export const getAgentInstance = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/agents/classes/{agent_class}/instances/{agent_id}",
     ...options,
@@ -1676,7 +2244,11 @@ export const updateAgentInstance = <
     UpdateAgentInstanceResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  UpdateAgentInstanceResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).put<
     TComposable,
     UpdateAgentInstanceResponse | DefaultT,
@@ -1684,8 +2256,16 @@ export const updateAgentInstance = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/agents/classes/{agent_class}/instances/{agent_id}",
     ...options,
@@ -1711,7 +2291,11 @@ export const getAgentInstanceThreads = <
     GetAgentInstanceThreadsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetAgentInstanceThreadsResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetAgentInstanceThreadsResponse | DefaultT,
@@ -1719,8 +2303,16 @@ export const getAgentInstanceThreads = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/agents/classes/{agent_class}/instances/{agent_id}/threads",
     ...options,
@@ -1743,7 +2335,11 @@ export const getAllAgentInstances = <
     GetAllAgentInstancesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetAllAgentInstancesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetAllAgentInstancesResponse | DefaultT,
@@ -1751,8 +2347,16 @@ export const getAllAgentInstances = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/agents/instances",
     ...options,
@@ -1773,7 +2377,11 @@ export const initiateFileUpload = <
     InitiateFileUploadResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  InitiateFileUploadResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     InitiateFileUploadResponse | DefaultT,
@@ -1781,8 +2389,16 @@ export const initiateFileUpload = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/agents/classes/{agent_class}/instances/{agent_id}/files/upload/initiate",
     ...options,
@@ -1810,7 +2426,11 @@ export const validateFileUpload = <
     ValidateFileUploadResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  ValidateFileUploadResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     ValidateFileUploadResponse | DefaultT,
@@ -1818,8 +2438,16 @@ export const validateFileUpload = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/agents/classes/{agent_class}/instances/{agent_id}/files/upload/validate",
     ...options,
@@ -1841,7 +2469,7 @@ export const getImage = <
   DefaultT = undefined,
 >(
   options: Options<TComposable, GetImageData, unknown, DefaultT>,
-) =>
+): RequestResult<TComposable, unknown | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     unknown | DefaultT,
@@ -1849,8 +2477,16 @@ export const getImage = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/agents/classes/{agent_class}/instances/{agent_id}/images/{name}",
     ...options,
@@ -1872,7 +2508,7 @@ export const getProcessClasses = <
     GetProcessClassesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetProcessClassesResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetProcessClassesResponse | DefaultT,
@@ -1880,8 +2516,16 @@ export const getProcessClasses = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/processes/classes",
     ...options,
@@ -1902,7 +2546,7 @@ export const getProcessClass = <
     GetProcessClassResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetProcessClassResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetProcessClassResponse | DefaultT,
@@ -1910,8 +2554,16 @@ export const getProcessClass = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/processes/classes/{process_class}",
     ...options,
@@ -1933,7 +2585,11 @@ export const getProcessClassInstances = <
     GetProcessClassInstancesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetProcessClassInstancesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetProcessClassInstancesResponse | DefaultT,
@@ -1941,8 +2597,16 @@ export const getProcessClassInstances = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/processes/classes/{process_class}/instances",
     ...options,
@@ -1964,7 +2628,11 @@ export const createProcessInstance = <
     CreateProcessInstanceResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  CreateProcessInstanceResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     CreateProcessInstanceResponse | DefaultT,
@@ -1972,8 +2640,16 @@ export const createProcessInstance = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/processes/classes/{process_class}/instances",
     ...options,
@@ -1999,7 +2675,11 @@ export const deleteProcessInstance = <
     DeleteProcessInstanceResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  DeleteProcessInstanceResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).delete<
     TComposable,
     DeleteProcessInstanceResponse | DefaultT,
@@ -2007,8 +2687,16 @@ export const deleteProcessInstance = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/processes/classes/{process_class}/instances/{process_id}",
     ...options,
@@ -2029,7 +2717,11 @@ export const getProcessInstance = <
     GetProcessInstanceResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetProcessInstanceResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetProcessInstanceResponse | DefaultT,
@@ -2037,8 +2729,16 @@ export const getProcessInstance = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/processes/classes/{process_class}/instances/{process_id}",
     ...options,
@@ -2060,7 +2760,11 @@ export const updateProcessInstance = <
     UpdateProcessInstanceResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  UpdateProcessInstanceResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).put<
     TComposable,
     UpdateProcessInstanceResponse | DefaultT,
@@ -2068,8 +2772,16 @@ export const updateProcessInstance = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/processes/classes/{process_class}/instances/{process_id}",
     ...options,
@@ -2096,7 +2808,11 @@ export const getAllProcessInstances = <
     GetAllProcessInstancesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetAllProcessInstancesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetAllProcessInstancesResponse | DefaultT,
@@ -2104,8 +2820,16 @@ export const getAllProcessInstances = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/processes/instances",
     ...options,
@@ -2127,7 +2851,11 @@ export const getProcessWalkthroughs = <
     GetProcessWalkthroughsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetProcessWalkthroughsResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetProcessWalkthroughsResponse | DefaultT,
@@ -2135,8 +2863,16 @@ export const getProcessWalkthroughs = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/processes/classes/{process_class}/instances/{process_id}/walkthroughs",
     ...options,
@@ -2157,7 +2893,11 @@ export const getProcessStartForms = <
     GetProcessStartFormsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetProcessStartFormsResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetProcessStartFormsResponse | DefaultT,
@@ -2165,8 +2905,16 @@ export const getProcessStartForms = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/processes/classes/{process_class}/instances/{process_id}/start_forms",
     ...options,
@@ -2187,7 +2935,11 @@ export const getProcessOpenForms = <
     GetProcessOpenFormsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetProcessOpenFormsResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetProcessOpenFormsResponse | DefaultT,
@@ -2195,8 +2947,16 @@ export const getProcessOpenForms = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/processes/classes/{process_class}/instances/{process_id}/{process_walkthrough_id}/open_forms",
     ...options,
@@ -2217,7 +2977,11 @@ export const sendProcessStartForm = <
     SendProcessStartFormResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  SendProcessStartFormResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     SendProcessStartFormResponse | DefaultT,
@@ -2225,8 +2989,16 @@ export const sendProcessStartForm = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/processes/classes/{process_class}/instances/{process_id}/submit_start_form",
     ...options,
@@ -2251,7 +3023,11 @@ export const sendProcessOpenForm = <
     SendProcessOpenFormResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  SendProcessOpenFormResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     SendProcessOpenFormResponse | DefaultT,
@@ -2259,8 +3035,16 @@ export const sendProcessOpenForm = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/processes/classes/{process_class}/instances/{process_id}/{process_walkthrough_id}/submit_open_form",
     ...options,
@@ -2285,7 +3069,11 @@ export const listTokensEndpoint = <
     ListTokensEndpointResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  ListTokensEndpointResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     ListTokensEndpointResponse | DefaultT,
@@ -2294,8 +3082,16 @@ export const listTokensEndpoint = <
   >({
     responseTransformer: listTokensEndpointResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/tokens/",
     ...options,
@@ -2304,7 +3100,7 @@ export const listTokensEndpoint = <
 /**
  * Create API Token
  *
- * Creates a new API token.
+ * Creates a new API token limited to the given scope, full access by default. Only a login or a full-access API token can create one.
  */
 export const createTokenEndpoint = <
   TComposable extends Composable = "$fetch",
@@ -2316,7 +3112,11 @@ export const createTokenEndpoint = <
     CreateTokenEndpointResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  CreateTokenEndpointResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     CreateTokenEndpointResponse | DefaultT,
@@ -2325,8 +3125,16 @@ export const createTokenEndpoint = <
   >({
     responseTransformer: createTokenEndpointResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/tokens/",
     ...options,
@@ -2351,7 +3159,11 @@ export const revokeTokenEndpoint = <
     RevokeTokenEndpointResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  RevokeTokenEndpointResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).delete<
     TComposable,
     RevokeTokenEndpointResponse | DefaultT,
@@ -2359,8 +3171,16 @@ export const revokeTokenEndpoint = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/tokens/{token_id}",
     ...options,
@@ -2376,7 +3196,7 @@ export const deleteRole = <
   DefaultT extends DeleteRoleResponse2 = DeleteRoleResponse2,
 >(
   options: Options<TComposable, DeleteRoleData, DeleteRoleResponse2, DefaultT>,
-) =>
+): RequestResult<TComposable, DeleteRoleResponse2 | DefaultT, DefaultT> =>
   (options.client ?? client).delete<
     TComposable,
     DeleteRoleResponse2 | DefaultT,
@@ -2384,8 +3204,16 @@ export const deleteRole = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/roles/{role_id}",
     ...options,
@@ -2401,7 +3229,7 @@ export const getRole = <
   DefaultT extends GetRoleResponse = GetRoleResponse,
 >(
   options: Options<TComposable, GetRoleData, GetRoleResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetRoleResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetRoleResponse | DefaultT,
@@ -2409,8 +3237,16 @@ export const getRole = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/roles/{role_id}",
     ...options,
@@ -2426,7 +3262,7 @@ export const updateRole = <
   DefaultT extends UpdateRoleResponse = UpdateRoleResponse,
 >(
   options: Options<TComposable, UpdateRoleData, UpdateRoleResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, UpdateRoleResponse | DefaultT, DefaultT> =>
   (options.client ?? client).patch<
     TComposable,
     UpdateRoleResponse | DefaultT,
@@ -2434,8 +3270,16 @@ export const updateRole = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/roles/{role_id}",
     ...options,
@@ -2455,7 +3299,7 @@ export const getRoles = <
   DefaultT extends GetRolesResponse = GetRolesResponse,
 >(
   options: Options<TComposable, GetRolesData, GetRolesResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetRolesResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetRolesResponse | DefaultT,
@@ -2463,8 +3307,16 @@ export const getRoles = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/roles/",
     ...options,
@@ -2480,7 +3332,7 @@ export const createRole = <
   DefaultT extends CreateRoleResponse = CreateRoleResponse,
 >(
   options: Options<TComposable, CreateRoleData, CreateRoleResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, CreateRoleResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     CreateRoleResponse | DefaultT,
@@ -2488,8 +3340,16 @@ export const createRole = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/roles/",
     ...options,
@@ -2497,6 +3357,404 @@ export const createRole = <
       "Content-Type": "application/json",
       ...options.headers,
     },
+  });
+
+/**
+ * Get Schedule Capabilities
+ *
+ * Whether the caller is a schedule admin, so the page offers system schedules only to those who may.
+ */
+export const getScheduleCapabilities = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetScheduleCapabilitiesResponse =
+    GetScheduleCapabilitiesResponse,
+>(
+  options: Options<
+    TComposable,
+    GetScheduleCapabilitiesData,
+    GetScheduleCapabilitiesResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  GetScheduleCapabilitiesResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).get<
+    TComposable,
+    GetScheduleCapabilitiesResponse | DefaultT,
+    unknown,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/capabilities",
+    ...options,
+  });
+
+/**
+ * Get Schedules
+ *
+ * The caller's own schedules; for a schedule admin, every schedule of the acting tenant they may see.
+ */
+export const getSchedules = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetSchedulesResponse = GetSchedulesResponse,
+>(
+  options: Options<
+    TComposable,
+    GetSchedulesData,
+    GetSchedulesResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, GetSchedulesResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).get<
+    TComposable,
+    GetSchedulesResponse | DefaultT,
+    unknown,
+    DefaultT
+  >({
+    responseTransformer: getSchedulesResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules",
+    ...options,
+  });
+
+/**
+ * Create Schedule
+ *
+ * Creates an active schedule in the acting tenant; it fires nothing that fell due before now.
+ */
+export const createSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends CreateScheduleResponse = CreateScheduleResponse,
+>(
+  options: Options<
+    TComposable,
+    CreateScheduleData,
+    CreateScheduleResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, CreateScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).post<
+    TComposable,
+    CreateScheduleResponse | DefaultT,
+    CreateScheduleError,
+    DefaultT
+  >({
+    responseTransformer: createScheduleResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Get Schedule Targets
+ *
+ * The agent profiles the caller may aim a schedule of this kind at: for a system schedule, schedulable
+ * ones the caller administers; for a personal one, chat agents the caller may use.
+ */
+export const getScheduleTargets = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetScheduleTargetsResponse = GetScheduleTargetsResponse,
+>(
+  options: Options<
+    TComposable,
+    GetScheduleTargetsData,
+    GetScheduleTargetsResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  GetScheduleTargetsResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).get<
+    TComposable,
+    GetScheduleTargetsResponse | DefaultT,
+    GetScheduleTargetsError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/targets",
+    ...options,
+  });
+
+/**
+ * Preview Schedule
+ *
+ * The next runs of a cron being edited, and why saving it would be refused, if it would.
+ */
+export const previewSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends PreviewScheduleResponse = PreviewScheduleResponse,
+>(
+  options: Options<
+    TComposable,
+    PreviewScheduleData,
+    PreviewScheduleResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, PreviewScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).post<
+    TComposable,
+    PreviewScheduleResponse | DefaultT,
+    PreviewScheduleError,
+    DefaultT
+  >({
+    responseTransformer: previewScheduleResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/preview",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Delete Schedule
+ */
+export const deleteSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends DeleteScheduleResponse = DeleteScheduleResponse,
+>(
+  options: Options<
+    TComposable,
+    DeleteScheduleData,
+    DeleteScheduleResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, DeleteScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).delete<
+    TComposable,
+    DeleteScheduleResponse | DefaultT,
+    DeleteScheduleError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/{schedule_id}",
+    ...options,
+  });
+
+/**
+ * Get Schedule
+ */
+export const getSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetScheduleResponse = GetScheduleResponse,
+>(
+  options: Options<TComposable, GetScheduleData, GetScheduleResponse, DefaultT>,
+): RequestResult<TComposable, GetScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).get<
+    TComposable,
+    GetScheduleResponse | DefaultT,
+    GetScheduleError,
+    DefaultT
+  >({
+    responseTransformer: getScheduleResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/{schedule_id}",
+    ...options,
+  });
+
+/**
+ * Update Schedule
+ *
+ * Renames a schedule or changes its cron; a changed cron fires nothing that fell due before now.
+ */
+export const updateSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends UpdateScheduleResponse = UpdateScheduleResponse,
+>(
+  options: Options<
+    TComposable,
+    UpdateScheduleData,
+    UpdateScheduleResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, UpdateScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).put<
+    TComposable,
+    UpdateScheduleResponse | DefaultT,
+    UpdateScheduleError,
+    DefaultT
+  >({
+    responseTransformer: updateScheduleResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/{schedule_id}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Pause Schedule
+ */
+export const pauseSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends PauseScheduleResponse = PauseScheduleResponse,
+>(
+  options: Options<
+    TComposable,
+    PauseScheduleData,
+    PauseScheduleResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, PauseScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).post<
+    TComposable,
+    PauseScheduleResponse | DefaultT,
+    PauseScheduleError,
+    DefaultT
+  >({
+    responseTransformer: pauseScheduleResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/{schedule_id}/pause",
+    ...options,
+  });
+
+/**
+ * Resume Schedule
+ *
+ * Resumes a paused schedule. The runs it missed while paused are not fired.
+ */
+export const resumeSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends ResumeScheduleResponse = ResumeScheduleResponse,
+>(
+  options: Options<
+    TComposable,
+    ResumeScheduleData,
+    ResumeScheduleResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, ResumeScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).post<
+    TComposable,
+    ResumeScheduleResponse | DefaultT,
+    ResumeScheduleError,
+    DefaultT
+  >({
+    responseTransformer: resumeScheduleResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/{schedule_id}/resume",
+    ...options,
   });
 
 /**
@@ -2515,7 +3773,11 @@ export const getAccessCapabilities = <
     GetAccessCapabilitiesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetAccessCapabilitiesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     GetAccessCapabilitiesResponse | DefaultT,
@@ -2524,8 +3786,16 @@ export const getAccessCapabilities = <
   >({
     responseTransformer: getAccessCapabilitiesResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/access/capabilities",
     ...options,
@@ -2550,7 +3820,7 @@ export const getAccessPresets = <
     GetAccessPresetsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetAccessPresetsResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetAccessPresetsResponse | DefaultT,
@@ -2558,8 +3828,16 @@ export const getAccessPresets = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/access/presets",
     ...options,
@@ -2581,7 +3859,11 @@ export const getDefaultTenantRules = <
     GetDefaultTenantRulesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetDefaultTenantRulesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetDefaultTenantRulesResponse | DefaultT,
@@ -2589,40 +3871,172 @@ export const getDefaultTenantRules = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/access/default-tenant-rules",
     ...options,
   });
 
 /**
- * Get Chat Disclaimer
+ * Tenant Access Matrix
  *
- * Read the current tenant's chat disclaimer in the user's requested language.
+ * Returns the selected active tenants' effective access level (none, user or admin) to every service, agent, process, knowledge database and model of this instance.
  */
-export const getChatDisclaimer = <
+export const getTenantAccessMatrix = <
   TComposable extends Composable = "$fetch",
-  DefaultT extends GetChatDisclaimerResponse = GetChatDisclaimerResponse,
+  DefaultT extends GetTenantAccessMatrixResponse =
+    GetTenantAccessMatrixResponse,
 >(
   options: Options<
     TComposable,
-    GetChatDisclaimerData,
-    GetChatDisclaimerResponse,
+    GetTenantAccessMatrixData,
+    GetTenantAccessMatrixResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetTenantAccessMatrixResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
-    GetChatDisclaimerResponse | DefaultT,
-    unknown,
+    GetTenantAccessMatrixResponse | DefaultT,
+    GetTenantAccessMatrixError,
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
-    url: "/{tenant_id}/openai/chat-disclaimer",
+    url: "/{tenant_id}/access/tenant-matrix",
+    ...options,
+  });
+
+/**
+ * Resolve Openwebui Mod Configuration
+ *
+ * Resolves current tenant selections using Open WebUI's service token and signed user headers.
+ */
+export const resolveOpenwebuiModConfiguration = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends ResolveOpenwebuiModConfigurationResponse =
+    ResolveOpenwebuiModConfigurationResponse,
+>(
+  options: Options<
+    TComposable,
+    ResolveOpenwebuiModConfigurationData,
+    ResolveOpenwebuiModConfigurationResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  ResolveOpenwebuiModConfigurationResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).post<
+    TComposable,
+    ResolveOpenwebuiModConfigurationResponse | DefaultT,
+    ResolveOpenwebuiModConfigurationError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/openai/mods/configuration",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Download Openwebui Mod Archive
+ */
+export const downloadOpenwebuiModArchive = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends DownloadOpenwebuiModArchiveResponse =
+    DownloadOpenwebuiModArchiveResponse,
+>(
+  options: Options<
+    TComposable,
+    DownloadOpenwebuiModArchiveData,
+    DownloadOpenwebuiModArchiveResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  DownloadOpenwebuiModArchiveResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).get<
+    TComposable,
+    DownloadOpenwebuiModArchiveResponse | DefaultT,
+    DownloadOpenwebuiModArchiveError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/openai/mods/publications/{revision}/{kind}",
+    ...options,
+  });
+
+/**
+ * Check Openwebui Mod Publication
+ *
+ * Reauthorizes a cached archive without downloading it again.
+ */
+export const checkOpenwebuiModPublication = <
+  TComposable extends Composable = "$fetch",
+  DefaultT = undefined,
+>(
+  options: Options<
+    TComposable,
+    CheckOpenwebuiModPublicationData,
+    unknown,
+    DefaultT
+  >,
+): RequestResult<TComposable, unknown | DefaultT, DefaultT> =>
+  (options.client ?? client).head<
+    TComposable,
+    unknown | DefaultT,
+    CheckOpenwebuiModPublicationError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/openai/mods/publications/{revision}/frontend",
     ...options,
   });
 
@@ -2636,7 +4050,7 @@ export const getModels = <
   DefaultT extends GetModelsResponse = GetModelsResponse,
 >(
   options: Options<TComposable, GetModelsData, GetModelsResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetModelsResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetModelsResponse | DefaultT,
@@ -2644,8 +4058,16 @@ export const getModels = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/openai/models",
     ...options,
@@ -2667,7 +4089,11 @@ export const getModelWithAssistants = <
     GetModelWithAssistantsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetModelWithAssistantsResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetModelWithAssistantsResponse | DefaultT,
@@ -2675,8 +4101,16 @@ export const getModelWithAssistants = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/openai/models/{full_path}",
     ...options,
@@ -2697,7 +4131,7 @@ export const getEmbeddings = <
     GetEmbeddingsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetEmbeddingsResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     GetEmbeddingsResponse | DefaultT,
@@ -2705,8 +4139,16 @@ export const getEmbeddings = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/openai/embeddings",
     ...options,
@@ -2732,7 +4174,11 @@ export const chatCompletionWithAssistants = <
     ChatCompletionWithAssistantsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  ChatCompletionWithAssistantsResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     ChatCompletionWithAssistantsResponse | DefaultT,
@@ -2740,8 +4186,16 @@ export const chatCompletionWithAssistants = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/openai/chat/completions",
     ...options,
@@ -2766,7 +4220,7 @@ export const generateImage = <
     GenerateImageResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GenerateImageResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     GenerateImageResponse | DefaultT,
@@ -2774,8 +4228,16 @@ export const generateImage = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/openai/images/generations",
     ...options,
@@ -2800,7 +4262,11 @@ export const createTranscription = <
     CreateTranscriptionResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  CreateTranscriptionResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     CreateTranscriptionResponse | DefaultT,
@@ -2809,8 +4275,16 @@ export const createTranscription = <
   >({
     ...formDataBodySerializer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/openai/audio/transcriptions",
     ...options,
@@ -2830,7 +4304,7 @@ export const createSpeech = <
   DefaultT = undefined,
 >(
   options: Options<TComposable, CreateSpeechData, unknown, DefaultT>,
-) =>
+): RequestResult<TComposable, unknown | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     unknown | DefaultT,
@@ -2838,8 +4312,16 @@ export const createSpeech = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/openai/audio/speech",
     ...options,
@@ -2859,7 +4341,7 @@ export const getDatasets = <
   DefaultT extends GetDatasetsResponse = GetDatasetsResponse,
 >(
   options: Options<TComposable, GetDatasetsData, GetDatasetsResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetDatasetsResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetDatasetsResponse | DefaultT,
@@ -2868,8 +4350,16 @@ export const getDatasets = <
   >({
     responseTransformer: getDatasetsResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/datasets/",
     ...options,
@@ -2890,7 +4380,7 @@ export const createDataset = <
     CreateDatasetResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, CreateDatasetResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     CreateDatasetResponse | DefaultT,
@@ -2899,8 +4389,16 @@ export const createDataset = <
   >({
     responseTransformer: createDatasetResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/datasets/",
     ...options,
@@ -2920,7 +4418,7 @@ export const getDataset = <
   DefaultT extends GetDatasetResponse = GetDatasetResponse,
 >(
   options: Options<TComposable, GetDatasetData, GetDatasetResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetDatasetResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetDatasetResponse | DefaultT,
@@ -2929,8 +4427,16 @@ export const getDataset = <
   >({
     responseTransformer: getDatasetResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/datasets/{dataset_id}",
     ...options,
@@ -2951,7 +4457,7 @@ export const updateDataset = <
     UpdateDatasetResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, UpdateDatasetResponse | DefaultT, DefaultT> =>
   (options.client ?? client).put<
     TComposable,
     UpdateDatasetResponse | DefaultT,
@@ -2960,8 +4466,16 @@ export const updateDataset = <
   >({
     responseTransformer: updateDatasetResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/datasets/{dataset_id}",
     ...options,
@@ -2986,7 +4500,7 @@ export const getIngestors = <
     GetIngestorsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetIngestorsResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetIngestorsResponse | DefaultT,
@@ -2994,8 +4508,16 @@ export const getIngestors = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/ingestors",
     ...options,
@@ -3016,7 +4538,11 @@ export const getSourcePipelines = <
     GetSourcePipelinesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetSourcePipelinesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetSourcePipelinesResponse | DefaultT,
@@ -3024,8 +4550,16 @@ export const getSourcePipelines = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/source-pipelines",
     ...options,
@@ -3042,7 +4576,7 @@ export const deleteDatabase = <
   DefaultT = undefined,
 >(
   options: Options<TComposable, DeleteDatabaseData, unknown, DefaultT>,
-) =>
+): RequestResult<TComposable, unknown | DefaultT, DefaultT> =>
   (options.client ?? client).delete<
     TComposable,
     unknown | DefaultT,
@@ -3050,8 +4584,16 @@ export const deleteDatabase = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}",
     ...options,
@@ -3072,7 +4614,7 @@ export const createDatabase = <
     CreateDatabaseResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, CreateDatabaseResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     CreateDatabaseResponse | DefaultT,
@@ -3081,8 +4623,16 @@ export const createDatabase = <
   >({
     responseTransformer: createDatabaseResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}",
     ...options,
@@ -3108,7 +4658,11 @@ export const updateDatabaseSource = <
     UpdateDatabaseSourceResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  UpdateDatabaseSourceResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).put<
     TComposable,
     UpdateDatabaseSourceResponse | DefaultT,
@@ -3117,8 +4671,16 @@ export const updateDatabaseSource = <
   >({
     responseTransformer: updateDatabaseSourceResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/source",
     ...options,
@@ -3147,7 +4709,11 @@ export const requestClassification = <
     RequestClassificationResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  RequestClassificationResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     RequestClassificationResponse | DefaultT,
@@ -3156,8 +4722,16 @@ export const requestClassification = <
   >({
     responseTransformer: requestClassificationResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/classification",
     ...options,
@@ -3174,7 +4748,7 @@ export const deleteNamespace = <
   DefaultT = undefined,
 >(
   options: Options<TComposable, DeleteNamespaceData, unknown, DefaultT>,
-) =>
+): RequestResult<TComposable, unknown | DefaultT, DefaultT> =>
   (options.client ?? client).delete<
     TComposable,
     unknown | DefaultT,
@@ -3182,8 +4756,16 @@ export const deleteNamespace = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/namespaces/{namespace}",
     ...options,
@@ -3204,7 +4786,7 @@ export const createNamespace = <
     CreateNamespaceResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, CreateNamespaceResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     CreateNamespaceResponse | DefaultT,
@@ -3212,8 +4794,16 @@ export const createNamespace = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/namespaces/{namespace}",
     ...options,
@@ -3238,7 +4828,7 @@ export const updateNamespace = <
     UpdateNamespaceResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, UpdateNamespaceResponse | DefaultT, DefaultT> =>
   (options.client ?? client).put<
     TComposable,
     UpdateNamespaceResponse | DefaultT,
@@ -3246,8 +4836,16 @@ export const updateNamespace = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/namespaces/{namespace}",
     ...options,
@@ -3273,7 +4871,7 @@ export const getDatabases = <
     GetDatabasesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetDatabasesResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetDatabasesResponse | DefaultT,
@@ -3282,11 +4880,66 @@ export const getDatabases = <
   >({
     responseTransformer: getDatabasesResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases",
     ...options,
+  });
+
+/**
+ * Count the documents of collections by type
+ *
+ * How many documents of the collections ingestion classified as each type, the untyped last, for a
+ * profile picking the one type it reads. Collections the user may not read are left out.
+ */
+export const countDocumentTypes = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends CountDocumentTypesResponse = CountDocumentTypesResponse,
+>(
+  options: Options<
+    TComposable,
+    CountDocumentTypesData,
+    CountDocumentTypesResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  CountDocumentTypesResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).post<
+    TComposable,
+    CountDocumentTypesResponse | DefaultT,
+    CountDocumentTypesError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/knowledge/document-types",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**
@@ -3308,7 +4961,11 @@ export const resolveOpenwebuiReferences = <
     ResolveOpenwebuiReferencesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  ResolveOpenwebuiReferencesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     ResolveOpenwebuiReferencesResponse | DefaultT,
@@ -3316,8 +4973,16 @@ export const resolveOpenwebuiReferences = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/openwebui-references",
     ...options,
@@ -3343,7 +5008,11 @@ export const batchDeleteDocuments = <
     BatchDeleteDocumentsResponse2,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  BatchDeleteDocumentsResponse2 | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).delete<
     TComposable,
     BatchDeleteDocumentsResponse2 | DefaultT,
@@ -3351,8 +5020,16 @@ export const batchDeleteDocuments = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/namespaces/{namespace}/documents",
     ...options,
@@ -3380,7 +5057,11 @@ export const getDocumentsForNamespace = <
     GetDocumentsForNamespaceResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetDocumentsForNamespaceResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetDocumentsForNamespaceResponse | DefaultT,
@@ -3388,8 +5069,16 @@ export const getDocumentsForNamespace = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/namespaces/{namespace}/documents",
     ...options,
@@ -3406,7 +5095,7 @@ export const deleteDocument = <
   DefaultT = undefined,
 >(
   options: Options<TComposable, DeleteDocumentData, unknown, DefaultT>,
-) =>
+): RequestResult<TComposable, unknown | DefaultT, DefaultT> =>
   (options.client ?? client).delete<
     TComposable,
     unknown | DefaultT,
@@ -3414,8 +5103,16 @@ export const deleteDocument = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/namespaces/{namespace}/documents/{document_id}",
     ...options,
@@ -3436,7 +5133,7 @@ export const getDocumentById = <
     GetDocumentByIdResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetDocumentByIdResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetDocumentByIdResponse | DefaultT,
@@ -3444,8 +5141,16 @@ export const getDocumentById = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/namespaces/{namespace}/documents/{document_id}",
     ...options,
@@ -3466,7 +5171,11 @@ export const getNodesForDocument = <
     GetNodesForDocumentResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetNodesForDocumentResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetNodesForDocumentResponse | DefaultT,
@@ -3474,8 +5183,16 @@ export const getNodesForDocument = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/namespaces/{namespace}/documents/{document_id}/nodes",
     ...options,
@@ -3497,7 +5214,11 @@ export const getSummaryNodesForDocument = <
     GetSummaryNodesForDocumentResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetSummaryNodesForDocumentResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetSummaryNodesForDocumentResponse | DefaultT,
@@ -3505,8 +5226,16 @@ export const getSummaryNodesForDocument = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/namespaces/{namespace}/documents/{document_id}/summaries",
     ...options,
@@ -3531,7 +5260,11 @@ export const initiateDocumentUpload = <
     InitiateDocumentUploadResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  InitiateDocumentUploadResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     InitiateDocumentUploadResponse | DefaultT,
@@ -3539,8 +5272,16 @@ export const initiateDocumentUpload = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/namespaces/{namespace}/documents/upload/initiate",
     ...options,
@@ -3570,7 +5311,11 @@ export const validateDocumentUpload = <
     ValidateDocumentUploadResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  ValidateDocumentUploadResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     ValidateDocumentUploadResponse | DefaultT,
@@ -3578,8 +5323,16 @@ export const validateDocumentUpload = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/namespaces/{namespace}/documents/upload/validate",
     ...options,
@@ -3606,7 +5359,11 @@ export const getSupportedFileTypes = <
     GetSupportedFileTypesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetSupportedFileTypesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetSupportedFileTypesResponse | DefaultT,
@@ -3614,8 +5371,16 @@ export const getSupportedFileTypes = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/supported-types",
     ...options,
@@ -3636,7 +5401,7 @@ export const getDocumentUrl = <
     GetDocumentUrlResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetDocumentUrlResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetDocumentUrlResponse | DefaultT,
@@ -3644,8 +5409,16 @@ export const getDocumentUrl = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/knowledge/databases/{database}/namespaces/{namespace}/documents/{document_id}/url",
     ...options,
@@ -3664,7 +5437,7 @@ export const getFileUrl = <
   DefaultT extends GetFileUrlResponse = GetFileUrlResponse,
 >(
   options: Options<TComposable, GetFileUrlData, GetFileUrlResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetFileUrlResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetFileUrlResponse | DefaultT,
@@ -3672,8 +5445,16 @@ export const getFileUrl = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/files/logged-in/url/{container}/{file_path}",
     ...options,
@@ -3689,7 +5470,7 @@ export const getAnonymousFileUrl = <
   DefaultT = undefined,
 >(
   options: Options<TComposable, GetAnonymousFileUrlData, unknown, DefaultT>,
-) =>
+): RequestResult<TComposable, unknown | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     unknown | DefaultT,
@@ -3715,7 +5496,7 @@ export const getAnonymousFileRedirect = <
     unknown,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, unknown | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     unknown | DefaultT,
@@ -3741,7 +5522,7 @@ export const getNotifications = <
     GetNotificationsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetNotificationsResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetNotificationsResponse | DefaultT,
@@ -3750,8 +5531,16 @@ export const getNotifications = <
   >({
     responseTransformer: getNotificationsResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/notifications",
     ...options,
@@ -3773,7 +5562,11 @@ export const updateNotificationsBulk = <
     UpdateNotificationsBulkResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  UpdateNotificationsBulkResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).patch<
     TComposable,
     UpdateNotificationsBulkResponse | DefaultT,
@@ -3782,8 +5575,16 @@ export const updateNotificationsBulk = <
   >({
     responseTransformer: updateNotificationsBulkResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/notifications/",
     ...options,
@@ -3808,7 +5609,11 @@ export const updateNotification = <
     UpdateNotificationResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  UpdateNotificationResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).patch<
     TComposable,
     UpdateNotificationResponse | DefaultT,
@@ -3817,8 +5622,16 @@ export const updateNotification = <
   >({
     responseTransformer: updateNotificationResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/notifications/{notification_id}",
     ...options,
@@ -3844,7 +5657,11 @@ export const getIncidentAvailability = <
     GetIncidentAvailabilityResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetIncidentAvailabilityResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetIncidentAvailabilityResponse | DefaultT,
@@ -3852,8 +5669,16 @@ export const getIncidentAvailability = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/incidents/availability",
     ...options,
@@ -3874,7 +5699,7 @@ export const getIncidentForm = <
     GetIncidentFormResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetIncidentFormResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetIncidentFormResponse | DefaultT,
@@ -3882,8 +5707,16 @@ export const getIncidentForm = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/incidents/form",
     ...options,
@@ -3907,7 +5740,7 @@ export const createIncident = <
     CreateIncidentResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, CreateIncidentResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     CreateIncidentResponse | DefaultT,
@@ -3916,8 +5749,16 @@ export const createIncident = <
   >({
     ...formDataBodySerializer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/incidents",
     ...options,
@@ -3940,7 +5781,7 @@ export const deleteUserFile = <
     DeleteUserFileResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, DeleteUserFileResponse | DefaultT, DefaultT> =>
   (options.client ?? client).delete<
     TComposable,
     DeleteUserFileResponse | DefaultT,
@@ -3948,8 +5789,16 @@ export const deleteUserFile = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/user-knowledge",
     ...options,
@@ -3968,7 +5817,7 @@ export const listUserFiles = <
     ListUserFilesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, ListUserFilesResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     ListUserFilesResponse | DefaultT,
@@ -3976,8 +5825,16 @@ export const listUserFiles = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/user-knowledge",
     ...options,
@@ -3991,7 +5848,7 @@ export const getUserFileContent = <
   DefaultT = undefined,
 >(
   options: Options<TComposable, GetUserFileContentData, unknown, DefaultT>,
-) =>
+): RequestResult<TComposable, unknown | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     unknown | DefaultT,
@@ -3999,8 +5856,16 @@ export const getUserFileContent = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/user-knowledge/content",
     ...options,
@@ -4019,7 +5884,7 @@ export const previewUserFile = <
     PreviewUserFileResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, PreviewUserFileResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     PreviewUserFileResponse | DefaultT,
@@ -4027,8 +5892,16 @@ export const previewUserFile = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/user-knowledge/preview",
     ...options,
@@ -4047,7 +5920,7 @@ export const uploadUserFile = <
     UploadUserFileResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, UploadUserFileResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     UploadUserFileResponse | DefaultT,
@@ -4056,8 +5929,16 @@ export const uploadUserFile = <
   >({
     ...formDataBodySerializer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/user-knowledge/files",
     ...options,
@@ -4080,7 +5961,7 @@ export const createUserFolder = <
     CreateUserFolderResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, CreateUserFolderResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     CreateUserFolderResponse | DefaultT,
@@ -4088,8 +5969,16 @@ export const createUserFolder = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/user-knowledge/folders",
     ...options,
@@ -4112,7 +6001,7 @@ export const moveUserFile = <
     MoveUserFileResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, MoveUserFileResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     MoveUserFileResponse | DefaultT,
@@ -4120,8 +6009,16 @@ export const moveUserFile = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/user-knowledge/move",
     ...options,
@@ -4145,7 +6042,11 @@ export const deleteAllUserMemories = <
     DeleteAllUserMemoriesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  DeleteAllUserMemoriesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).delete<
     TComposable,
     DeleteAllUserMemoriesResponse | DefaultT,
@@ -4153,8 +6054,16 @@ export const deleteAllUserMemories = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/user-memories",
     ...options,
@@ -4173,7 +6082,7 @@ export const getUserMemories = <
     GetUserMemoriesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetUserMemoriesResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetUserMemoriesResponse | DefaultT,
@@ -4181,8 +6090,16 @@ export const getUserMemories = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/user-memories",
     ...options,
@@ -4201,7 +6118,11 @@ export const searchUserMemories = <
     SearchUserMemoriesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  SearchUserMemoriesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     SearchUserMemoriesResponse | DefaultT,
@@ -4209,8 +6130,16 @@ export const searchUserMemories = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/user-memories/search",
     ...options,
@@ -4229,7 +6158,7 @@ export const deleteUserMemory = <
     DeleteUserMemoryResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, DeleteUserMemoryResponse | DefaultT, DefaultT> =>
   (options.client ?? client).delete<
     TComposable,
     DeleteUserMemoryResponse | DefaultT,
@@ -4237,8 +6166,16 @@ export const deleteUserMemory = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/user-memories/{memory_id}",
     ...options,
@@ -4257,7 +6194,7 @@ export const updateUserMemory = <
     UpdateUserMemoryResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, UpdateUserMemoryResponse | DefaultT, DefaultT> =>
   (options.client ?? client).patch<
     TComposable,
     UpdateUserMemoryResponse | DefaultT,
@@ -4265,8 +6202,16 @@ export const updateUserMemory = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/user-memories/{memory_id}",
     ...options,
@@ -4290,7 +6235,11 @@ export const deleteAllOrganizationMemories = <
     DeleteAllOrganizationMemoriesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  DeleteAllOrganizationMemoriesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).delete<
     TComposable,
     DeleteAllOrganizationMemoriesResponse | DefaultT,
@@ -4298,8 +6247,16 @@ export const deleteAllOrganizationMemories = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/organization-memories",
     ...options,
@@ -4319,7 +6276,11 @@ export const getOrganizationMemories = <
     GetOrganizationMemoriesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetOrganizationMemoriesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetOrganizationMemoriesResponse | DefaultT,
@@ -4327,8 +6288,16 @@ export const getOrganizationMemories = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/organization-memories",
     ...options,
@@ -4348,7 +6317,11 @@ export const searchOrganizationMemories = <
     SearchOrganizationMemoriesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  SearchOrganizationMemoriesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     SearchOrganizationMemoriesResponse | DefaultT,
@@ -4356,8 +6329,16 @@ export const searchOrganizationMemories = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/organization-memories/search",
     ...options,
@@ -4377,7 +6358,11 @@ export const deleteOrganizationMemory = <
     DeleteOrganizationMemoryResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  DeleteOrganizationMemoryResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).delete<
     TComposable,
     DeleteOrganizationMemoryResponse | DefaultT,
@@ -4385,8 +6370,16 @@ export const deleteOrganizationMemory = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/organization-memories/{memory_id}",
     ...options,
@@ -4406,7 +6399,11 @@ export const updateOrganizationMemory = <
     UpdateOrganizationMemoryResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  UpdateOrganizationMemoryResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).patch<
     TComposable,
     UpdateOrganizationMemoryResponse | DefaultT,
@@ -4414,8 +6411,16 @@ export const updateOrganizationMemory = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/organization-memories/{memory_id}",
     ...options,
@@ -4440,7 +6445,7 @@ export const processDocument = <
     ProcessDocumentResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, ProcessDocumentResponse | DefaultT, DefaultT> =>
   (options.client ?? client).put<
     TComposable,
     ProcessDocumentResponse | DefaultT,
@@ -4448,8 +6453,16 @@ export const processDocument = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/parsing/process",
     ...options,
@@ -4473,7 +6486,7 @@ export const translateText = <
     TranslateTextResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, TranslateTextResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     TranslateTextResponse | DefaultT,
@@ -4481,8 +6494,16 @@ export const translateText = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/translation/",
     ...options,
@@ -4506,7 +6527,11 @@ export const receiveOpenwebuiWebhook = <
     ReceiveOpenwebuiWebhookResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  ReceiveOpenwebuiWebhookResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     ReceiveOpenwebuiWebhookResponse | DefaultT,

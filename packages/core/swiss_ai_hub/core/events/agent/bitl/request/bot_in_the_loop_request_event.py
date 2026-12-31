@@ -1,8 +1,9 @@
 from typing import Annotated, ClassVar, Self
 
-from pydantic import Field
+from pydantic import Field, PrivateAttr
 
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
+from swiss_ai_hub.core.events.agent.bitl.timeout.bot_in_the_loop_timeout_event import BotInTheLoopTimeoutEvent
 from swiss_ai_hub.core.events.agent.control.control_event import ControlEvent
 from swiss_ai_hub.core.form.constraints import Pattern
 from swiss_ai_hub.core.form.elements.input_text import InputText
@@ -135,6 +136,8 @@ class BotInTheLoopRequestEvent(ControlEvent):
         "lib.events.bitl_request_event.description"
     )
 
+    _timeout: type[BotInTheLoopTimeoutEvent] | None = PrivateAttr(None)
+
     user: Annotated[
         UserIdentity,
         Field(
@@ -153,3 +156,30 @@ class BotInTheLoopRequestEvent(ControlEvent):
             "event, ensuring the correct workflow step resumes once the human replies.",
         ),
     ]
+    timeout_seconds: Annotated[
+        float | None,
+        Field(
+            gt=0,
+            le=BotInTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS,
+            description="How long to wait for an answer in the channel before the run receives a "
+            "`BotInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
+        ),
+    ] = None
+
+    def __init__(
+        self,
+        timeout: Annotated[
+            type[BotInTheLoopTimeoutEvent] | None,
+            "The asking helper's `timeout`, so a custom helper's steps receive the class they wait for.",
+        ] = None,
+        **data,
+    ):
+        super().__init__(**data)
+        self._timeout = timeout
+
+    def timed_out(self) -> BotInTheLoopTimeoutEvent:
+        """What the run receives at this request's deadline: the asking helper's timeout class, else the base one."""
+        if self.timeout_seconds is None:
+            raise ValueError(f"{self.event_name} {self.event_id} has no timeout, so it never times out")
+        timeout_class = self._timeout or BotInTheLoopTimeoutEvent
+        return timeout_class(request_event_id=self.event_id, timeout_seconds=self.timeout_seconds)

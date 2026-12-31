@@ -1,6 +1,5 @@
 ---
 test: Ceci est un test français
-default_chat_disclaimer: L’IA peut faire des erreurs. Veuillez vérifier les réponses.
 output_budget_exhausted: Le modèle a utilisé tout son budget de sortie pour raisonner et n’a produit aucune réponse. Essayez une saisie plus courte ou un modèle sans raisonnement.
 translation:
   prompt: |
@@ -27,3 +26,10 @@ model_limits:
     structured_output: sortie structurée
     reasoning: raisonnement
     hosting_location: lieu d’hébergement
+access_refused:
+  assistant: "Vous n'avez pas accès à cet assistant."
+  model: "Vous n'avez pas accès à ce modèle."
+  hint: "Demandez l'accès à un administrateur."
+  config_hint: "Choisissez des ressources auxquelles vous avez accès, ou demandez l'accès à un administrateur."
+  knowledge_collection: "%{database} › %{collection}"
+  whole_knowledge_database: "%{name} (toutes les collections)"

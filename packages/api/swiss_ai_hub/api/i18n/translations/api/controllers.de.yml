@@ -2,6 +2,9 @@
 auth_provider:
   name: Authentifizierung
   description: Verfügbare Identitätsanbieter für die Anmeldung
+branding:
+  name: Branding
+  description: Logo, Farben und Titel, mit denen ein Mandant den Hub zeigt
 agent:
   name: KI-Assistenten
   description: KI-Assistenten durchsuchen und nutzen
@@ -78,3 +81,6 @@ organization_memory:
 webhook:
   name: Webhooks
   description: Webhook-Empfänger für externe Dienste
+schedule:
+  name: Zeitpläne
+  description: Agentenprofile automatisch nach Cron-Zeitplänen ausführen

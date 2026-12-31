@@ -31,18 +31,24 @@ class ToolApprovalRule(Form):
                 option_value="value",
                 filter=True,
             ),
-            policy=Select(
-                label=AgentLocaleString.from_i18n_path("agent.tool_loop.config.approval_policy.label"),
-                options=[
-                    {
-                        "label": AgentLocaleString.from_i18n_path(f"agent.tool_loop.config.policies.{policy.value}"),
-                        "value": policy.value,
-                    }
-                    for policy in ToolApprovalPolicy
-                ],
-                option_label="label",
-                option_value="value",
-            ),
+            policy=cls.policy_input(AgentLocaleString.from_i18n_path("agent.tool_loop.config.approval_policy.label")),
+        )
+
+    @staticmethod
+    def policy_input(label: LocaleString, help_text: LocaleString | None = None) -> Select:
+        """The approval policies as a picker, for every setting that chooses one."""
+        return Select(
+            label=label,
+            help=help_text,
+            options=[
+                {
+                    "label": AgentLocaleString.from_i18n_path(f"agent.tool_loop.config.policies.{policy.value}"),
+                    "value": policy.value,
+                }
+                for policy in ToolApprovalPolicy
+            ],
+            option_label="label",
+            option_value="value",
         )
 
     @staticmethod

@@ -5,14 +5,14 @@ guardrails the dispatcher puts in place around a step and on a delegation, not N
 """
 
 from contextlib import asynccontextmanager
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from nats.js import JetStreamContext
 from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.dispatcher import EventsAndKwargs
-from swiss_ai_hub.core.events.agent import AgentInTheLoop, StartEvent, StopEvent, UserMessageEvent
+from swiss_ai_hub.core.events.agent import AgentInTheLoop, NoticeKind, StartEvent, StopEvent, UserMessageEvent
 from swiss_ai_hub.core.generative_ai import GatewayGuardrails
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.testing.auth_utils import fake_user
@@ -76,6 +76,7 @@ def _redis() -> Mock:
 def dispatcher() -> AgentDispatcher:
     topic_manager = Mock(spec=AgentClassTopicManager)
     topic_manager.get_stream = Mock(return_value=("stream", "agent._RecordingAgent.*"))
+    topic_manager.agent_class = "_RecordingAgent"
     dispatcher = AgentDispatcher(
         agent=_RecordingAgent,
         agent_config=_config(anonymise=False),
@@ -86,7 +87,9 @@ def dispatcher() -> AgentDispatcher:
         locale_handler=Mock(spec=AgentLocaleHandler),
     )
     dispatcher.step_store = Mock(
-        was_called_with_events=AsyncMock(return_value=False), report_execution_context_with_events=AsyncMock()
+        was_called_with_events=AsyncMock(return_value=False),
+        report_execution_context_with_events=AsyncMock(),
+        is_execution_context_crashed=AsyncMock(return_value=False),
     )
 
     @asynccontextmanager
@@ -94,7 +97,10 @@ def dispatcher() -> AgentDispatcher:
         yield Mock()
 
     dispatcher.agent_run_tracer = Mock(
-        trace_step_start=span, trace_step_stop=AsyncMock(), start_aitl_wrapper_span=AsyncMock()
+        trace_step_start=span,
+        trace_step_stop=AsyncMock(),
+        start_aitl_wrapper_span=AsyncMock(),
+        close_aitl_wrapper_span=MagicMock(),
     )
     dispatcher._build_method_kwargs = AsyncMock(return_value=EventsAndKwargs(events=[], kwargs={"event": StartEvent()}))
     dispatcher.js_publisher = Mock(publish_event=AsyncMock())
@@ -141,10 +147,8 @@ async def test_should_anonymise_a_delegated_run_whose_own_profile_does_not(dispa
 @pytest.mark.asyncio
 async def test_should_tell_the_delegated_run_to_anonymise(dispatcher) -> None:
     request = AgentInTheLoop.invoke(agent_class="RAGAgent", agent_id="rag", start_event=StartEvent())
-    subscriber = Mock(start=AsyncMock())
-    target = "swiss_ai_hub.agent.dispatchers.agent_dispatcher.AgentNCSubscriber.for_thread_control_events"
 
-    with patch(target, return_value=subscriber), GatewayGuardrails.requesting(PII):
+    with GatewayGuardrails.requesting(PII):
         await dispatcher.trigger_agent_in_the_loop(request, _topic())
 
     assert dispatcher.js_publisher.publish_event.await_args.args[2] == {RunAnonymisation.HEADER: "true"}
@@ -153,10 +157,8 @@ async def test_should_tell_the_delegated_run_to_anonymise(dispatcher) -> None:
 @pytest.mark.asyncio
 async def test_should_send_no_header_when_the_delegating_run_does_not_anonymise(dispatcher) -> None:
     request = AgentInTheLoop.invoke(agent_class="RAGAgent", agent_id="rag", start_event=StartEvent())
-    target = "swiss_ai_hub.agent.dispatchers.agent_dispatcher.AgentNCSubscriber.for_thread_control_events"
 
-    with patch(target, return_value=Mock(start=AsyncMock())):
-        await dispatcher.trigger_agent_in_the_loop(request, _topic())
+    await dispatcher.trigger_agent_in_the_loop(request, _topic())
 
     assert dispatcher.js_publisher.publish_event.await_args.args[2] is None
 
@@ -189,14 +191,15 @@ async def test_should_show_the_notice_once_per_anonymised_chat(dispatcher, anony
 
 
 @pytest.mark.asyncio
-async def test_should_word_the_notice_in_the_run_locale_at_the_top_of_the_answer() -> None:
-    displayer = Mock(display_chunk=AsyncMock())
+async def test_should_word_the_notice_in_the_run_locale_beside_the_answer() -> None:
+    displayer = Mock(display_chunk=AsyncMock(), display_notice=AsyncMock())
     t = Mock(return_value="Personendaten wurden ersetzt.")
 
     await RunAnonymisation.show_notice(displayer, t)
 
     t.assert_called_once_with("agent.base_agent.notice.anonymised")
-    assert displayer.display_chunk.await_args.args[0] == "_Personendaten wurden ersetzt._\n\n"
+    displayer.display_chunk.assert_not_awaited()
+    assert displayer.display_notice.await_args.args == (NoticeKind.ANONYMISED, "Personendaten wurden ersetzt.")
 
 
 def test_should_ignore_a_header_that_does_not_say_true() -> None:

@@ -4,10 +4,12 @@ once per iteration; at its limits it answers with what it has.
 """
 
 import inspect
+import json
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
@@ -16,10 +18,12 @@ from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
     ChatFeature,
+    ImageContent,
     KnowledgeReference,
     KnowledgeSearchedEvent,
     LLMEvent,
     Message,
+    NoticeKind,
     ResponseSchema,
     RunToolLoopEvent,
     SearchKnowledgeEvent,
@@ -36,6 +40,7 @@ from swiss_ai_hub.core.events.agent import (
     ToolLoopState,
     ToolResultEvent,
 )
+from swiss_ai_hub.core.generative_ai import LLMConfig
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 from swiss_ai_hub.core.persistence import MilvusVectorStoreConfig
@@ -49,12 +54,17 @@ from swiss_ai_hub.agent.capabilities.knowledge.knowledge_fields import Knowledge
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_config import KnowledgeToolConfig
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_fields import KnowledgeToolFields
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_source import KnowledgeToolSource
+from swiss_ai_hub.agent.capabilities.tool_loop.earlier_tool_turns import EarlierToolTurns
+from swiss_ai_hub.agent.capabilities.tool_loop.empty_answer_error import EmptyAnswerError
 from swiss_ai_hub.agent.capabilities.tool_loop.pending_tool_approvals import PendingToolApprovals
+from swiss_ai_hub.agent.capabilities.tool_loop.request_change import RequestChange
+from swiss_ai_hub.agent.capabilities.tool_loop.request_changes import RequestChanges
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_rule import ToolApprovalRule
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approvals import ToolApprovals
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop, every_call_answered
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_condenser import ToolLoopCondenser
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
@@ -123,6 +133,22 @@ class _Context:
     async def pop(self, key: str, default: Any = None) -> Any:
         return self.values.pop(key, default)
 
+    async def set_if_absent(self, key: str, value: Any) -> bool:
+        if key in self.values:
+            return False
+        self.values[key] = value
+        return True
+
+    async def update(self, key: str, change: Any, default: Any = None) -> Any:
+        self.values[key] = change(self.values.get(key, default))
+        return self.values[key]
+
+    async def delete(self, key: str) -> None:
+        self.values.pop(key, None)
+
+    async def get_all(self) -> dict:
+        return dict(self.values)
+
 
 class _Config(KnowledgeToolFields, KnowledgeFields, ToolLoopFields, AgentConfig):
     pass
@@ -174,7 +200,10 @@ def _conversation(reply: Message) -> MagicMock:
 def _displayer(reply: Message) -> MagicMock:
     turn = LLMEvent(input_messages=[], output_messages=[reply], chat_model_name="text-generation/test")
     return MagicMock(
-        display_llm_stream=AsyncMock(return_value=turn), display_event=AsyncMock(), display_chunk=AsyncMock()
+        display_llm_stream=AsyncMock(return_value=turn),
+        display_event=AsyncMock(),
+        display_chunk=AsyncMock(),
+        display_notice=AsyncMock(),
     )
 
 
@@ -238,6 +267,22 @@ class TestOfferedTools:
                     t=T,
                     topic=TOPIC,
                 )
+
+    @pytest.mark.asyncio
+    async def test_a_tool_reads_what_the_user_wrote_apart_from_every_other_turn(self):
+        turns = [
+            (MessageRole.SYSTEM, "instructions"),
+            (MessageRole.USER, "files in invoices/2025"),
+            (MessageRole.ASSISTANT, "I looked in invoices/2024"),
+            (MessageRole.USER, "now their totals"),
+        ]
+        request = RunToolLoopEvent(history=[ChatMessage(role=role, content=content) for role, content in turns])
+
+        context = await ToolLoop._context(
+            request, _config(), MagicMock(spec=EventDisplayer), T, None, None, None, _Context()
+        )
+
+        assert context.user_text == "files in invoices/2025\nnow their totals"
 
     @pytest.mark.asyncio
     async def test_the_declared_tools_are_offered_unless_their_toggle_is_off(self):
@@ -397,6 +442,28 @@ class TestDecisions:
         assert decided.state.messages[-1].tool_calls == reply.tool_calls
 
     @pytest.mark.asyncio
+    async def test_the_next_decision_sees_the_thinking_behind_the_calls(self):
+        """Without it, Kimi K2.6 now and then answers the next decision with nothing at all."""
+        reply = _calling(_tool_call("c1", "echo", "{}")).model_copy(
+            update={"reasoning_content": "Echo knows the time."}
+        )
+        (decided, *_), _ = await _decide(_state(), reply)
+        joined = await ToolLoop.join_step(
+            LoopAgent(),
+            decided=ToolCallsDecidedEvent.model_validate_json(decided.model_dump_json()),
+            results=[ToolResultEvent(tool_call_id="c1", name="echo", content="It is noon.")],
+            loop=_config(),
+            conversation=_conversation(ANSWER),
+            run_context=_Context(),
+        )
+
+        _, displayer = await _decide(joined.state, ANSWER)
+
+        question, calls, result = displayer.display_llm_stream.await_args.args[2]
+        assert calls.additional_kwargs["reasoning_content"] == "Echo knows the time."
+        assert not any("reasoning_content" in message.additional_kwargs for message in (question, result))
+
+    @pytest.mark.asyncio
     async def test_calls_beyond_the_run_budget_are_not_made(self):
         reply = _calling(_tool_call("c1", "echo", "{}"), _tool_call("c2", "echo", "{}"))
 
@@ -495,9 +562,11 @@ class TestDecisions:
     async def test_stopping_early_is_always_said_in_the_same_words(self):
         finished, displayer = await _decide(_state(iteration=5), ANSWER, max_iterations=5)
 
-        notice = displayer.display_chunk.await_args.args[0]
+        kind, notice = displayer.display_notice.await_args.args
+        assert kind == NoticeKind.STOPPED_EARLY
         assert "reached its limit of tool calls" in notice
-        assert finished.answer.output_messages[-1].content.endswith(notice)
+        assert notice not in finished.answer.output_messages[-1].content
+        displayer.display_chunk.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_gathering_shows_that_it_is_deciding(self):
@@ -517,6 +586,275 @@ class TestDecisions:
         displayer.display_llm_stream.assert_not_awaited()
 
 
+class TestTextWrittenWithACall:
+    """A model often writes its whole answer in the turn that also attaches the file for it. Chat clients fold such
+    text away, and the model, taking it as said, ended with "the file is ready" and no figures, or with nothing."""
+
+    ANSWERED = "The total is 26'900 CHF, 100% of %{text}."
+
+    @staticmethod
+    def _note(text: str) -> str:
+        return T("agent.tool_loop.prompt.unseen_text", text=text)
+
+    @staticmethod
+    def _round(text: str, call_id: str = "c1") -> list[Message]:
+        calling = _calling(_tool_call(call_id, "echo", "{}")).model_copy(update={"contents": [TextContent(text=text)]})
+        return [
+            calling,
+            Message(role="tool", tool_call_id=call_id, name="echo", contents=[TextContent(text="attached")]),
+        ]
+
+    async def _asked(self, *messages: Message, before: tuple[Message, ...] = (), **tool_loop: Any) -> list[ChatMessage]:
+        state = _state(iteration=1)
+        state = state.model_copy(update={"messages": [*before, *state.messages, *messages]})
+        return (await _decide(state, ANSWER, **tool_loop))[1].display_llm_stream.await_args.args[2]
+
+    @pytest.mark.asyncio
+    async def test_the_model_is_given_it_as_text_the_user_has_not_seen(self):
+        messages = await self._asked(*self._round(self.ANSWERED))
+
+        assert (messages[-1].role, messages[-1].content) == (MessageRole.USER, self._note(self.ANSWERED))
+        assert self.ANSWERED in messages[-1].content
+
+    @pytest.mark.asyncio
+    async def test_the_model_does_not_find_it_in_its_own_turn(self):
+        """Told only that the user had not seen it, Kimi still ended without the figures in three runs of ten."""
+        messages = await self._asked(*self._round(self.ANSWERED))
+
+        calling = next(message for message in messages if message.role == MessageRole.ASSISTANT)
+        assert not calling.content
+        assert [call["id"] for call in calling.additional_kwargs["tool_calls"]] == ["c1"]
+
+    @pytest.mark.asyncio
+    async def test_the_texts_of_several_rounds_come_in_order_in_one_turn(self):
+        messages = await self._asked(
+            *self._round("I look it up."), *self._round("", "c2"), *self._round(self.ANSWERED, "c3")
+        )
+
+        assert messages[-1].content == self._note(f"I look it up.\n\n{self.ANSWERED}")
+        assert messages[-2].role == MessageRole.TOOL
+
+    @pytest.mark.parametrize("text", ["", " \n"])
+    @pytest.mark.asyncio
+    async def test_a_call_made_without_text_gets_no_note(self, text: str):
+        messages = await self._asked(*self._round(text))
+
+        assert messages[-1].role == MessageRole.TOOL
+
+    @pytest.mark.asyncio
+    async def test_text_of_an_earlier_question_gets_no_note(self):
+        earlier = (Message.from_string(role="user", content="And last year?"), *self._round("The total is 9 CHF."))
+
+        messages = await self._asked(before=earlier)
+
+        assert messages[-1].content == HISTORY[-1].content
+        assert messages[1].content == "The total is 9 CHF."
+
+    @pytest.mark.asyncio
+    async def test_at_the_limit_one_user_turn_says_both(self):
+        messages = await self._asked(*self._round(self.ANSWERED), max_iterations=1)
+
+        limit = T("agent.tool_loop.prompt.limit_reached")
+        assert messages[-1].content == f"{limit}\n\n{self._note(self.ANSWERED)}"
+        assert (messages[-2].role, messages[-2].content) == (MessageRole.ASSISTANT, "echo:\nattached")
+
+    @pytest.mark.asyncio
+    async def test_a_loop_that_only_gathers_gets_no_note(self):
+        reply = _calling(_tool_call("c2", "echo", "{}"))
+        state = _state(ToolLoopMode.GATHER, iteration=1)
+        state = state.model_copy(update={"messages": [*state.messages, *self._round("Let me look.")]})
+        turn = LLMEvent(input_messages=[], output_messages=[reply], chat_model_name="text-generation/test")
+
+        with patch.object(ToolLoop, "_turn", AsyncMock(return_value=turn)) as asked:
+            await _decide(state, reply)
+
+        *_, calling, result = asked.await_args.args[0]
+        assert (calling.content, result.role) == ("Let me look.", MessageRole.TOOL)
+
+    @pytest.mark.asyncio
+    async def test_the_answer_s_prompt_ends_without_the_note(self):
+        """Follow-up questions are written from the answer's prompt, whose last user turn is the question."""
+        messages = [Message.from_llama_index(HISTORY[0]), *self._round(self.ANSWERED)]
+
+        finished, displayer = await _decide(_state(iteration=1).model_copy(update={"messages": messages}), ANSWER)
+
+        assert displayer.display_llm_stream.await_args.args[2][-1].content == self._note(self.ANSWERED)
+        assert finished.answer.input_messages == messages
+
+    @pytest.mark.asyncio
+    async def test_at_the_limit_the_answer_s_prompt_has_the_text_and_no_note(self):
+        messages = [Message.from_llama_index(HISTORY[0]), *self._round(self.ANSWERED)]
+        state = _state(iteration=1).model_copy(update={"messages": messages})
+
+        finished, _ = await _decide(state, ANSWER, max_iterations=1)
+
+        asked, tool_turns = finished.answer.input_messages
+        assert (asked.role, tool_turns.role) == ("user", "assistant")
+        assert tool_turns.content == f"{self.ANSWERED}\n\necho:\nattached"
+
+    @pytest.mark.asyncio
+    async def test_the_loop_s_conversation_keeps_the_turn_as_the_model_wrote_it(self):
+        state = _state(iteration=1)
+        state = state.model_copy(update={"messages": [*state.messages, *self._round(self.ANSWERED)]})
+
+        events, _ = await _decide(state, _calling(_tool_call("c2", "echo", "{}")))
+
+        assert events[0].state.messages[:-1] == state.messages
+
+
+class TestAskAgain:
+    ASKED = [
+        Message.from_string(role="user", content="What time is it?"),
+        _calling(_tool_call("c1", "echo", "{}")),
+        Message(role="tool", tool_call_id="c1", name="echo", contents=[TextContent(text="It is 12:00.")]),
+    ]
+
+    @pytest.fixture
+    def sent(self, monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+        """The body of every request that leaves for the gateway, each answered with "It is noon."."""
+        bodies: list[dict] = []
+        choice = {"index": 0, "delta": {"role": "assistant", "content": "It is noon."}, "finish_reason": "stop"}
+        chunk = {"id": "1", "object": "chat.completion.chunk", "created": 0, "model": "m", "choices": [choice]}
+
+        async def answered(_: httpx.AsyncHTTPTransport, request: httpx.Request) -> httpx.Response:
+            bodies.append(json.loads(await request.aread()))
+            headers = {"content-type": "text/event-stream"}
+            return httpx.Response(200, headers=headers, text=f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n")
+
+        model = {
+            "mode": "chat",
+            "max_input_tokens": 1000,
+            "max_output_tokens": 100,
+            "supports_function_calling": True,
+        }
+        monkeypatch.setenv("LITE_LLM_PROXY_BASE_URL", "http://litellm/v1")
+        monkeypatch.setenv("LITE_LLM_PROXY_API_KEY", "test")
+        monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", answered)
+        monkeypatch.setattr(LLMConfig, "get_model_info", lambda _: {"model_info": model})
+        monkeypatch.setattr(LLMConfig, "token_counter", property(lambda _: str.split))
+        return bodies
+
+    async def _ask_again(self, asked: list[Message] | None = None) -> tuple[LLMEvent, LLMConfig, EventDisplayer]:
+        llm = LLMConfig(model_name="text-generation/test")
+        displayer = EventDisplayer(publisher=AsyncMock(), topic_manager=MagicMock())
+        displayer.topic_manager.get_subject_for_display_event_in_thread.return_value = "agent.test.display"
+        empty = LLMEvent(input_messages=asked or self.ASKED, output_messages=[], chat_model_name=llm.model_name)
+        return await ToolLoop.ask_again(empty, MagicMock(llm=llm), displayer, T), llm, displayer
+
+    @pytest.mark.asyncio
+    async def test_the_prompt_goes_out_as_text_with_the_reminder_and_without_tools(self, sent: list[dict]):
+        answer, *_ = await self._ask_again()
+
+        assert answer.output_messages[-1].content == "It is noon."
+        assert "tools" not in sent[0]
+        assert [message["role"] for message in sent[0]["messages"]] == ["user", "assistant", "user"]
+        assert "It is 12:00." in str(sent[0]["messages"][1]["content"])
+        assert "tool_calls" not in sent[0]["messages"][1]
+        assert T("agent.tool_loop.prompt.empty_answer") in str(sent[0]["messages"][2]["content"])
+
+    @pytest.mark.asyncio
+    async def test_an_answer_written_beside_a_call_comes_back_as_text_the_user_has_not_seen(self, sent: list[dict]):
+        """The empty reply often follows such a turn, and the text is the answer the user is waiting for."""
+        question, calling, result = self.ASKED
+        written = calling.model_copy(update={"contents": [TextContent(text="It is noon in Bern.")]})
+
+        await self._ask_again([question, written, result])
+
+        *_, tool_turns, reminder = sent[0]["messages"]
+        assert "It is noon in Bern." not in str(tool_turns["content"])
+        assert "It is noon in Bern." in str(reminder["content"])
+        assert T("agent.tool_loop.prompt.empty_answer") in str(reminder["content"])
+
+    @pytest.mark.asyncio
+    async def test_thinking_is_off_for_this_request_only(self, sent: list[dict]):
+        """With the reminder alone Kimi K2.6 left more answers empty than without it."""
+        _, llm, displayer = await self._ask_again()
+        async with llm.cost_reporting_llm(displayer) as next_llm:
+            await displayer.display_llm_stream(llm, next_llm, HISTORY)
+
+        asked_again, next_request = sent
+        assert asked_again["chat_template_kwargs"] == {"thinking": False, "enable_thinking": False}
+        assert "chat_template_kwargs" not in next_request
+
+
+class TestWrittenAnswer:
+    @staticmethod
+    def _answer(*texts: str) -> LLMEvent:
+        output = [Message.from_string(role="assistant", content=text) for text in texts]
+        return LLMEvent(input_messages=[], output_messages=output, chat_model_name="m")
+
+    async def _written(
+        self, monkeypatch: pytest.MonkeyPatch, first: LLMEvent, second: LLMEvent, context: _Context
+    ) -> tuple[LLMEvent, AsyncMock]:
+        ask_again = AsyncMock(return_value=second)
+        monkeypatch.setattr(ToolLoop, "ask_again", ask_again)
+        finished = ToolLoopFinishedEvent(answer=first)
+        return await ToolLoop.written_answer(LoopAgent, finished, context, MagicMock(), MagicMock(), T), ask_again
+
+    @pytest.mark.asyncio
+    async def test_an_answer_with_text_is_not_asked_for_again(self, monkeypatch: pytest.MonkeyPatch):
+        answer, ask_again = await self._written(monkeypatch, self._answer("Done."), self._answer("Other."), _Context())
+
+        assert answer.output_messages[-1].content == "Done."
+        ask_again.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("texts", [(), ("",), (" \n",)])
+    async def test_an_answer_without_text_is_asked_for_once_more(
+        self, monkeypatch: pytest.MonkeyPatch, texts: tuple[str, ...]
+    ):
+        """The user got the result files the model had just attached, and not a word about them."""
+        answer, ask_again = await self._written(
+            monkeypatch, self._answer(*texts), self._answer("All match."), _Context()
+        )
+
+        assert answer.output_messages[-1].content == "All match."
+        ask_again.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_an_answer_whose_thinking_reached_the_output_limit_is_asked_for_once_more(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        first = self._answer("").model_copy(update={"finish_reason": "length"})
+
+        answer, ask_again = await self._written(monkeypatch, first, self._answer("All match."), _Context())
+
+        assert answer.output_messages[-1].content == "All match."
+        ask_again.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_the_answer_goes_on_with_the_users_question_and_not_with_the_reminder(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Follow-up questions and the stop event took the reminder for the user's last message, and carried the tool
+        results as assistant turns."""
+        asked = [Message.from_string(role="user", content="Do they match?")]
+        reminded = [*asked, Message.from_string(role="user", content="Your last reply had no text.")]
+        first = self._answer("").model_copy(update={"input_messages": asked})
+        second = self._answer("All match.").model_copy(update={"input_messages": reminded})
+
+        answer, _ = await self._written(monkeypatch, first, second, _Context())
+
+        assert answer.input_messages == asked
+
+    @pytest.mark.asyncio
+    async def test_a_second_answer_without_text_fails_the_run(self, monkeypatch: pytest.MonkeyPatch):
+        empty, context = self._answer(""), _Context()
+
+        with pytest.raises(EmptyAnswerError):
+            await self._written(monkeypatch, empty, empty, context)
+
+    @pytest.mark.asyncio
+    async def test_an_answer_asked_for_as_json_is_left_to_its_own_correction(self, monkeypatch: pytest.MonkeyPatch):
+        requested = ResponseSchema(name="report", json_schema={"type": "object"})
+        monkeypatch.setattr(f"{MODULE}.RequestedResponseSchema.of", AsyncMock(return_value=requested))
+
+        answer, ask_again = await self._written(monkeypatch, self._answer(""), self._answer("Text."), _Context())
+
+        assert answer.output_messages[-1].content == ""
+        ask_again.assert_not_awaited()
+
+
 class TestApproval:
     async def _gate(
         self,
@@ -526,12 +864,13 @@ class TestApproval:
         offered: bool = True,
         thread_context: _Context | None = None,
         user: UserIdentity | None = ALICE,
+        tool_call_id: str = "c1",
         **tool_loop: Any,
     ) -> Any:
         return await ToolLoop.gate_step(
             LoopAgent(),
             call=ToolEvent(
-                tool_call_id="c1",
+                tool_call_id=tool_call_id,
                 name=name,
                 parameters={"text": "a"} if parameters is None else parameters,
                 json_schema={"type": "object"} if offered else None,
@@ -788,6 +1127,113 @@ class TestApproval:
 
         assert ToolApprovals.policy("code", options, ToolLoopConfig()) == ToolApprovalPolicy.EVERY_CALL
 
+    async def _ask_two(
+        self, run_context: _Context, policy: ToolApprovalPolicy = ToolApprovalPolicy.EVERY_CALL
+    ) -> tuple[Any, Any]:
+        rule = ToolApprovalRule(tool="echo", policy=policy)
+        first = await self._gate("echo", run_context, approvals=[rule], tool_call_id="c1")
+        second = await self._gate("echo", run_context, approvals=[rule], tool_call_id="c2")
+        return first, second
+
+    @pytest.mark.asyncio
+    async def test_a_second_call_needing_approval_waits_until_the_first_is_answered(self):
+        run_context = _Context()
+
+        first, second = await self._ask_two(run_context)
+        answered = await self._respond(first, True, run_context)
+
+        assert isinstance(first, ToolApprovalRequestEvent)
+        assert second is None
+        approved, asked = answered
+        assert isinstance(approved, ToolCallApprovedEvent)
+        assert approved.tool_call_id == "c1"
+        assert isinstance(asked, ToolApprovalRequestEvent)
+        assert asked.tool_call_id == "c2"
+
+    @pytest.mark.asyncio
+    async def test_every_waiting_call_is_asked_in_turn_and_nothing_is_left_behind(self):
+        run_context = _Context()
+        first, _ = await self._ask_two(run_context)
+
+        _, asked = await self._respond(first, True, run_context)
+        last = await self._respond(asked, True, run_context)
+
+        assert isinstance(last, ToolCallApprovedEvent)
+        assert last.tool_call_id == "c2"
+        assert run_context.values == {}
+
+    @pytest.mark.asyncio
+    async def test_declining_a_tool_declines_its_waiting_calls_without_asking_again(self):
+        run_context = _Context()
+        first, _ = await self._ask_two(run_context)
+
+        events = await self._respond(first, False, run_context)
+
+        assert [(type(event), event.tool_call_id) for event in events] == [
+            (ToolResultEvent, "c1"),
+            (ToolResultEvent, "c2"),
+        ]
+        assert all(event.is_error and "declined" in event.content for event in events)
+        assert run_context.values == {"tool_loop:declined:echo": True}
+
+    @pytest.mark.asyncio
+    async def test_declining_one_tool_still_asks_a_waiting_call_to_another(self):
+        run_context = _Context()
+        rules = [ToolApprovalRule(tool=name, policy=ToolApprovalPolicy.EVERY_CALL) for name in ("echo", "broken")]
+        first = await self._gate("echo", run_context, approvals=rules, tool_call_id="c1")
+        await self._gate("broken", run_context, approvals=rules, tool_call_id="c2")
+
+        declined, asked = await self._respond(first, False, run_context, approvals=rules)
+
+        assert isinstance(declined, ToolResultEvent)
+        assert declined.tool_call_id == "c1"
+        assert isinstance(asked, ToolApprovalRequestEvent)
+        assert asked.tool_call_id == "c2"
+
+    @pytest.mark.asyncio
+    async def test_a_waiting_call_runs_without_asking_once_the_answer_before_it_covers_the_run(self):
+        run_context = _Context()
+        first, _ = await self._ask_two(run_context, ToolApprovalPolicy.ONCE_PER_RUN)
+
+        events = await self._respond(first, True, run_context, policy=ToolApprovalPolicy.ONCE_PER_RUN)
+
+        assert [(type(event), event.tool_call_id) for event in events] == [
+            (ToolCallApprovedEvent, "c1"),
+            (ToolCallApprovedEvent, "c2"),
+        ]
+        assert events[1].approved_by == ALICE.id
+        assert "tool_loop:asking_approval" not in run_context.values
+
+    @pytest.mark.asyncio
+    async def test_a_call_needing_no_approval_runs_while_another_is_being_asked(self):
+        run_context = _Context()
+        await self._gate("echo", run_context, approvals=[ToolApprovalRule(tool="echo", policy="every_call")])
+
+        approved = await self._gate("echo", run_context, tool_call_id="c2")
+
+        assert isinstance(approved, ToolCallApprovedEvent)
+
+    @pytest.mark.asyncio
+    async def test_a_dropped_answer_keeps_the_waiting_call_waiting(self):
+        run_context = _Context()
+        first, _ = await self._ask_two(run_context)
+
+        assert await self._respond(first, True, run_context, responded_by="bob") is None
+        assert await PendingToolApprovals.next_to_ask(run_context) is None
+
+    @pytest.mark.asyncio
+    async def test_a_request_lined_up_while_the_turn_is_freed_is_still_asked(self):
+        run_context = _Context()
+        first, second = await self._ask_two(run_context)
+        await PendingToolApprovals.take(first.event_id, run_context)
+        await PendingToolApprovals.release(first.event_id, run_context)
+
+        asked = await PendingToolApprovals.next_to_ask(run_context)
+
+        assert second is None
+        assert asked is not None
+        assert asked.tool_call_id == "c2"
+
 
 class TestFunctionTools:
     async def _run(self, name: str, arguments: dict) -> ToolResultEvent:
@@ -800,6 +1246,7 @@ class TestFunctionTools:
             displayer=MagicMock(spec=EventDisplayer),
             t=T,
             topic=TOPIC,
+            run_context=_Context(),
         )
 
     def test_the_steps_building_a_tool_context_receive_the_run_topic(self):
@@ -839,6 +1286,7 @@ class TestFunctionTools:
             displayer=MagicMock(spec=EventDisplayer),
             t=T,
             topic=TOPIC,
+            run_context=_Context(),
         )
 
         assert "echo" not in LoopAgent.tools.function_tools(context, restricted)
@@ -885,6 +1333,7 @@ class TestJoin:
             results=results,
             loop=_config(),
             conversation=_conversation(ANSWER),
+            run_context=_Context(),
         )
 
         state = event.state
@@ -905,6 +1354,7 @@ class TestJoin:
             results=[self._result("c1", "first"), self._result("c2", "second")],
             loop=_config(),
             conversation=_conversation(ANSWER),
+            run_context=_Context(),
         )
 
         assert event.state.gathered == []
@@ -920,10 +1370,192 @@ class TestJoin:
             results=results,
             loop=_config(max_result_tokens=50),
             conversation=_conversation(ANSWER),
+            run_context=_Context(),
         )
 
         assert "cut to fit" in event.state.messages[-2].content
         assert len(event.state.messages[-2].content.split()) < 80
+
+    @pytest.mark.asyncio
+    async def test_results_too_long_for_one_event_are_cut_the_longest_first(self):
+        """Twenty calls of 16,000 tokens each, once in one round; every text stands in the event twice."""
+        calls = [f"c{number}" for number in range(20)]
+        read = "Die Kündigungsfrist beträgt drei Monate. " * 1_600
+        results = [self._result(call, "Total: 3 tickets." if call == "c0" else read) for call in calls]
+        conversation = _conversation(ANSWER)
+
+        event = await ToolLoop.join_step(
+            LoopAgent(),
+            decided=ToolCallsDecidedEvent(state=_state(ToolLoopMode.ANSWER), tool_call_ids=calls),
+            results=results,
+            loop=_config(max_result_tokens=16_000),
+            conversation=conversation,
+            run_context=_Context(),
+        )
+
+        assert 700_000 < len(json.dumps(event.model_dump(mode="json"))) < 1_000_000
+        assert event.state.needs_condensing
+        short, *long = event.state.messages[-20:]
+        assert short.content == "Total: 3 tickets."
+        assert len({message.content for message in long}) == 1
+        assert long[0].content.endswith(
+            "[…cut: the results together were too long. Ask for less at once to read the rest.]"
+        )
+
+    def test_results_stay_when_cutting_them_would_not_make_the_event_fit(self):
+        chat = Message.from_string(role="user", content="ü" * 155_000)
+        result = Message.from_string(role="tool", content="a ticket " * 90)
+        state = _state(ToolLoopMode.ANSWER).model_copy(update={"messages": [chat, *[result] * 20]})
+
+        assert ToolLoopCondenser.within_an_event(state) == state
+
+
+def _change(text: str, user_words: str = "") -> RequestChange:
+    return RequestChange(text=text, user_words=user_words)
+
+
+class TestRequestChanges:
+    """Told in the tool result only, models went on with the user's message as first written."""
+
+    async def _joined(
+        self, state: ToolLoopState, run_context: _Context, *call_ids: str, thinking: str | None = None
+    ) -> ToolLoopState:
+        calling = _calling(*(_tool_call(call_id, "echo", "{}") for call_id in call_ids))
+        calling = calling.model_copy(update={"reasoning_content": thinking})
+        decided = ToolCallsDecidedEvent(
+            state=state.model_copy(update={"messages": [*state.messages, calling]}), tool_call_ids=list(call_ids)
+        )
+        event = await ToolLoop.join_step(
+            LoopAgent(),
+            decided=decided,
+            results=[ToolResultEvent(tool_call_id=call_id, name="echo", content="done") for call_id in call_ids],
+            loop=_config(),
+            conversation=_conversation(ANSWER),
+            run_context=run_context,
+        )
+        return event.state
+
+    @pytest.mark.asyncio
+    async def test_changes_end_the_users_message_in_the_order_of_the_calls_and_only_once(self):
+        run_context = _Context()
+        await RequestChanges.note("c2", _change("(second change)"), run_context)
+        await RequestChanges.note("c1", _change("(first change)"), run_context)
+        asked = f"{HISTORY[0].content}\n\n(first change)\n\n(second change)"
+
+        joined = await self._joined(_state(question="q #1"), run_context, "c1", "c2")
+        again = await self._joined(joined, run_context, "c1", "c2")
+        later = await self._joined(joined, run_context, "c3")
+
+        assert [message.role for message in joined.messages] == ["user", "assistant", "tool", "tool"]
+        assert joined.question == "q #1"
+        assert joined.messages[0].content == asked
+        assert again.messages[0].content == asked
+        assert later.messages[0].content == asked
+
+    def test_a_change_made_again_ends_the_message_as_the_last_word(self):
+        """2024, then 2023, then 2024 once more: skipped as known, the message would end with 2023."""
+        messages = [Message.from_string(role="user", content="invoice totals 2025")]
+
+        for change in ("(now 2024)", "(now 2023)", "(now 2024)"):
+            messages = RequestChanges.into(messages, [change])
+
+        assert messages[0].content == "invoice totals 2025\n\n(now 2023)\n\n(now 2024)"
+
+    @pytest.mark.asyncio
+    async def test_words_that_changed_no_request_are_not_added_to_the_message(self):
+        run_context = _Context()
+        await RequestChanges.note("c1", RequestChange(user_words="who wrote these?"), run_context)
+
+        joined = await self._joined(_state(), run_context, "c1")
+
+        assert joined.messages[0].content == HISTORY[0].content
+
+    @pytest.mark.asyncio
+    async def test_a_call_that_changed_nothing_leaves_the_message_as_written(self):
+        run_context = _Context()
+        await RequestChanges.note("other", _change("(another call's change)"), run_context)
+
+        joined = await self._joined(_state(), run_context, "c1")
+
+        assert joined.messages[0].content == HISTORY[0].content
+
+    def test_a_change_keeps_the_image_of_the_users_message_and_leaves_the_input_as_it_was(self):
+        image = ImageContent(url="data:image/png;base64,AAAA")
+        asked = Message(role="user", contents=[TextContent(text="What does this chart show?"), image])
+        messages = [asked, ANSWER]
+        before = [message.model_copy(deep=True) for message in messages]
+
+        changed = RequestChanges.into(messages, ["(my change)"])
+
+        assert changed[0].contents == [*asked.contents, TextContent(text="\n\n(my change)")]
+        assert image in changed[0].contents
+        assert changed[1:] == [ANSWER]
+        assert messages == before
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("text", ["(now 2024)", None])
+    async def test_a_reply_drops_the_thinking_about_the_request_before_it_and_only_that(self, text: str | None):
+        """Sent back after a change, it made Kimi ask for the old request again."""
+        run_context = _Context()
+        await RequestChanges.note("c2", RequestChange(text=text, user_words="2024"), run_context)
+
+        looked_up = await self._joined(_state(), run_context, "c1", thinking="They want 2025.")
+        replied = await self._joined(looked_up, run_context, "c2", thinking="Now the table of 2025.")
+        later = await self._joined(replied, run_context, "c3", thinking="It is 2024 now.")
+
+        assert self._thinking(looked_up) == ["They want 2025."]
+        assert self._thinking(replied) == []
+        assert self._thinking(later) == ["It is 2024 now."]
+
+    @staticmethod
+    def _thinking(state: ToolLoopState) -> list[str]:
+        return [message.reasoning_content for message in state.messages if message.reasoning_content]
+
+    @pytest.mark.asyncio
+    async def test_every_call_of_the_answer_is_still_kept_for_the_next_turn(self):
+        """A change as a message of its own would start a new question, and the calls before it would be lost."""
+        run_context, thread_context = _Context(), _Context()
+        await RequestChanges.note("c2", _change("(my change)"), run_context)
+        question = EarlierToolTurns.last_question(_state().messages)
+        first = await self._joined(_state(question=question), run_context, "c1")
+        second = await self._joined(first, run_context, "c2")
+
+        await _decide(second, ANSWER, thread_context=thread_context)
+        history = [*_state().messages, ANSWER, Message.from_string(role="user", content="And now?")]
+        restored = await EarlierToolTurns(thread_context, "tools").restore(history)
+
+        assert [message.tool_call_id for message in restored if message.role == "tool"] == ["c1", "c2"]
+
+    @pytest.mark.asyncio
+    async def test_a_later_tool_call_counts_only_what_the_user_typed_as_their_words(self):
+        """The change's text repeats parts a model wrote, whose folders would then count as the user's."""
+        run_context = _Context()
+        await RequestChanges.note("c0", _change("(all of invoices/2023)"), run_context)
+        await RequestChanges.note("c1", _change("(only invoices/2025)", user_words="only totals"), run_context)
+        seen: list[str] = []
+
+        class Listening(Toolbox):
+            async def echo(self, text: str) -> str:
+                """Echoes."""
+                seen.append(self.context.user_text)
+                return text
+
+        class ListeningAgent(Agent):
+            tools = ToolLoop.over(Listening)
+
+        await ToolLoop.run_function_step(
+            ListeningAgent(),
+            call=ToolCallApprovedEvent(tool_call_id="c2", name="echo", arguments={"text": "x"}, kind="function"),
+            request=RunToolLoopEvent(history=HISTORY),
+            agent_config=_config(),
+            loop=_config(),
+            displayer=MagicMock(spec=EventDisplayer),
+            t=T,
+            topic=TOPIC,
+            run_context=run_context,
+        )
+
+        assert seen == [f"{HISTORY[0].content}\nonly totals"]
 
 
 class TestKnowledgeAsATool:
@@ -942,6 +1574,51 @@ class TestKnowledgeAsATool:
         assert isinstance(request, SearchKnowledgeEvent)
         assert (request.query, request.tool_call_id) == ("vacation days", "c1")
         assert request.references == [KnowledgeReference(database="hr", namespace="policies")]
+
+    @pytest.mark.asyncio
+    async def test_the_profiles_unreadable_collections_ride_along_to_be_named_as_refused(self):
+        config = KnowledgeToolFields(knowledge_tool=_sources("policies", "reports"))
+        access = MagicMock()
+        access.has_access_to_knowledge_namespace.side_effect = lambda _database, namespace: namespace == "policies"
+        call = ToolCallApprovedEvent(
+            tool_call_id="c1", name="search_knowledge", arguments={"query": "vacation days"}, kind="capability"
+        )
+
+        request = await Knowledge.search_tool_call_step(
+            LoopAgent(), call=call, request=RunToolLoopEvent(), tool=config, access=access
+        )
+
+        assert request.references == [
+            KnowledgeReference(database="hr", namespace="policies"),
+            KnowledgeReference(database="hr", namespace="reports"),
+        ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("collections", "expected"),
+        [
+            (["hr/policies"], ["policies"]),
+            (["hr/policies", "hr/reports"], ["policies", "reports"]),
+        ],
+    )
+    async def test_a_narrowed_search_names_only_the_unreadable_collections_it_asked_for(
+        self, collections: list[str], expected: list[str]
+    ):
+        config = KnowledgeToolFields(knowledge_tool=_sources("policies", "reports"))
+        access = MagicMock()
+        access.has_access_to_knowledge_namespace.side_effect = lambda _database, namespace: namespace == "policies"
+        call = ToolCallApprovedEvent(
+            tool_call_id="c1",
+            name="search_knowledge",
+            arguments={"query": "vacation days", "collections": collections},
+            kind="capability",
+        )
+
+        request = await Knowledge.search_tool_call_step(
+            LoopAgent(), call=call, request=RunToolLoopEvent(), tool=config, access=access
+        )
+
+        assert [reference.namespace for reference in request.references] == expected
 
     @pytest.mark.asyncio
     async def test_what_the_search_found_goes_back_to_the_loop(self):
@@ -1018,6 +1695,19 @@ class TestDeclaration:
             "code",
         ]
 
+    def test_a_loop_with_the_shared_settings_publishes_their_whole_form(self):
+        """A blueprint may keep a settings class of its own out of the form, as the Jira Assistant does."""
+        published = ToolLoop.published_config(_config(), LoopAgent)
+
+        assert type(published.tool_loop) is ToolLoopConfig
+        assert set(published.tool_loop.get_configurable_fields()) == {
+            "max_iterations",
+            "max_tool_calls",
+            "disable_tools",
+            "disabled_tools",
+            "approvals",
+        }
+
     def test_the_tool_pickers_can_be_searched(self):
         published = ToolLoop.published_config(_config(), LoopAgent)
 
@@ -1036,3 +1726,25 @@ class TestDeclaration:
         events, _ = await _decide(_state(), _calling(_tool_call("c1", "echo", '{"text": "a"}')))
 
         assert events[1].label == "Echo"
+
+
+class TestApprovalSummary:
+    SUMMARY = LocaleString(en="Shout {text}")
+
+    def test_a_tool_s_own_summary_stands_alone_unless_it_asks_for_the_arguments(self):
+        options = ToolOptions(approval_summary=self.SUMMARY)
+
+        assert options.summary_in({"text": "a", "volume": 3}, "en") == "Shout a"
+
+    def test_a_tool_without_a_summary_lists_its_arguments(self):
+        assert ToolOptions().summary_in({"text": "a", "volume": 3}, "en") == "- text: a\n- volume: 3"
+
+    def test_a_summary_asking_for_the_arguments_lists_every_one_under_it(self):
+        options = ToolOptions(approval_summary=self.SUMMARY, list_arguments=True)
+
+        assert options.summary_in({"text": "a", "volume": 3}, "en") == "Shout a\n- text: a\n- volume: 3"
+
+    def test_a_call_without_arguments_keeps_its_summary_alone(self):
+        options = ToolOptions(approval_summary=LocaleString(en="Shout"), list_arguments=True)
+
+        assert options.summary_in({}, "en") == "Shout"

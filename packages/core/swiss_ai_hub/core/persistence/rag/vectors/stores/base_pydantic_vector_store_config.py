@@ -32,5 +32,6 @@ class BasePydanticVectorStoreConfig(Form, abc.ABC):
             label=LocaleString.from_i18n_path("lib.milvus.base.dimensions.label"),
             help=LocaleString.from_i18n_path("lib.milvus.base.dimensions.help"),
             min=1,
+            max=32768,
             step=1,
         )

@@ -16,6 +16,14 @@
 # header names to variables read them as one, so a client could spoof a header a middleware sets. Dropping every header
 # name with a character other than a letter, digit or dash closes that; Traefik 3.7.12+ warns for each entry point
 # without it.
+# readTimeout (websecure): Go's http.Server ReadTimeout, one budget from a request's first byte to the end of its body.
+# Traefik's default of 60 s cut slow My Files uploads off with a gateway error; 180 s lets a file at the default 50 MB
+# My Files limit (API_REQUEST_MY_FILES_MAX_UPLOAD_MB, MB of 1048576 bytes) through at about 0.28 MB/s (2.3 Mbit/s); a
+# higher limit needs limit / 180 s. Traefik 3.7 sets it per entry point only (per-router
+# respondingTimeouts arrive in 3.8) and has no readHeaderTimeout, so every route here, request headers and TLS handshake
+# included, now gives a slow client 180 s instead of 60 s: a weaker guard against slow-loris clients, but still a bound.
+# The Kubernetes ingress (aihub-k8s) sets readTimeout: 0s, no bound at all. `web` only redirects to HTTPS and answers
+# ACME challenges, so it keeps the default.
 entryPoints:
   web:
     address: :80
@@ -23,6 +31,9 @@ entryPoints:
       aliasHeadersStrategy: delete
   websecure:
     address: :443
+    transport:
+      respondingTimeouts:
+        readTimeout: 180s
     http:
       aliasHeadersStrategy: delete
       tls: true

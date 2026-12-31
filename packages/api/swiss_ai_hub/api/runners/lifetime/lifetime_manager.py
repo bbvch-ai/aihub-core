@@ -39,8 +39,10 @@ from swiss_ai_hub.api.persistance.threads.thread_title_persister import ThreadTi
 from swiss_ai_hub.api.routes.agent.agent_file_upload_service import AgentFileUploadService
 from swiss_ai_hub.api.routes.incident.github_issue_client import GitHubIssueClient
 from swiss_ai_hub.api.rpc.agent_config_responder import AgentConfigResponder
+from swiss_ai_hub.api.rpc.callable_agents_responder import CallableAgentsResponder
 from swiss_ai_hub.api.rpc.process_config_responder import ProcessConfigResponder
 from swiss_ai_hub.api.runners.lifetime.initialize_db import (
+    add_agent_admin_schedule_rule,
     add_knowledge_root_rule,
     add_process_root_rule,
     adopt_legacy_organization_memories,
@@ -51,10 +53,13 @@ from swiss_ai_hub.api.runners.lifetime.initialize_db import (
     initialize_knowledge_buckets,
     initialize_startup_tenant,
     lower_llm_request_timeouts,
+    move_profile_crons_to_schedules,
+    remove_retired_cron_form_elements,
     remove_stale_role_names,
     retarget_legacy_organization_memory_profiles,
     strip_retired_agent_config_keys,
     unset_oversized_input_limits,
+    warn_about_renamed_scheduler_settings,
     widen_empty_retriever_namespace_scopes,
 )
 from swiss_ai_hub.api.services.agent_endpoints_discovery_service import AgentEndpointsDiscoveryService
@@ -135,6 +140,8 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
     # holding a profile masks its secrets, which needs the key, so without this a missing key surfaces only at
     # runtime, where discovery drops each profile it cannot build and the OpenWebUI sync deletes its model. Runs
     # before the config responder and discovery start, and needs nothing but Mongo.
+    # Transitional (#2655): before the first read of stored class forms, which a retired element would make raise.
+    await remove_retired_cron_form_elements()
     await ConfigSecrets.ensure_key_for_stored_secrets()
 
     # Connect to Redis
@@ -231,6 +238,9 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         agent_config_responder = AgentConfigResponder(nc=nc)
         await agent_config_responder.start()
 
+        callable_agents_responder = CallableAgentsResponder(nc=nc)
+        await callable_agents_responder.start()
+
         process_config_responder = ProcessConfigResponder(nc=nc)
         await process_config_responder.start()
 
@@ -257,6 +267,7 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         app.state.external_agent_event_distributor = external_agent_event_distributor
         app.state.external_process_event_distributor = external_process_event_distributor
         app.state.agent_config_responder = agent_config_responder
+        app.state.callable_agents_responder = callable_agents_responder
         app.state.process_config_responder = process_config_responder
 
         api_app = app.state.api_app
@@ -300,6 +311,7 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         await initialize_startup_tenant()
         add_process_root_rule()
         add_knowledge_root_rule()
+        add_agent_admin_schedule_rule()
         await finalize_role_setup(redis)
         await initialize_knowledge_buckets()
         await carry_over_bucket_model_columns()
@@ -311,6 +323,9 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         await encrypt_plaintext_agent_secrets()
         await retarget_legacy_organization_memory_profiles()
         await _provision_non_fatal("Legacy organization memory", adopt_legacy_organization_memories)
+        # Before the scheduler starts, so its first tick already reads the schedules moved out of the profiles.
+        await move_profile_crons_to_schedules()
+        warn_about_renamed_scheduler_settings()
 
         # Singleton background work, kept correct across N API replicas by a Redis leader lease.
         # Lifts into aihub-daemon (#1203) by moving these lines — all scheduler state is in Redis.
@@ -345,6 +360,11 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         # Re-sync the OpenWebUI knowledge entries users reference with `#` when collections change
         KnowledgeChangeHook.connect(openwebui_provisioner)
 
+        # Only now: the default assistants and their rules are saved after a discovery round, and saves made before
+        # the hooks above were connected would reach OpenWebUI only on a later sync.
+        if hasattr(app.state, "agent_discovery_service"):
+            app.state.agent_discovery_service.enable_default_tenant_agents()
+
         # Yield control back to FastAPI to start serving requests
         yield
 
@@ -357,6 +377,8 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         # Stop RPC responders
         if hasattr(app.state, "agent_config_responder"):
             await app.state.agent_config_responder.stop()
+        if hasattr(app.state, "callable_agents_responder"):
+            await app.state.callable_agents_responder.stop()
         if hasattr(app.state, "process_config_responder"):
             await app.state.process_config_responder.stop()
 

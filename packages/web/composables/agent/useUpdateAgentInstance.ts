@@ -17,6 +17,7 @@ export const useUpdateAgentInstance = defineMutation(() => {
     }) => {
       const result = await updateAgentInstance({
         composable: '$fetch',
+        ...CALLER_SHOWS_ERRORS,
         path: {
           tenant_id: tenantId,
           agent_class: agentClass,

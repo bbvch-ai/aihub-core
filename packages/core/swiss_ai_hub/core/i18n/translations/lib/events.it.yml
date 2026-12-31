@@ -9,6 +9,9 @@ attached_file_event:
 knowledge_searched_event:
   name: Conoscenza consultata
   description: L'agente ha cercato nelle raccolte di conoscenza indicate dall'utente.
+knowledge_document_read_event:
+  name: Documento di conoscenza letto
+  description: L'agente ha letto una parte di un documento di conoscenza.
 web_pages_fetched_event:
   name: Pagine web lette
   description: L'agente ha letto le pagine web indicate dall'utente.
@@ -29,6 +32,9 @@ tool_loop_condensed_event:
 conversation_title_event:
   name: Titolo della Conversazione
   description: L'agente ha generato un titolo che riassume l'argomento della conversazione.
+notice_event:
+  name: Avviso
+  description: "All'utente è stato mostrato un avviso su come è nata la risposta."
 follow_up_questions_event:
   name: Domande di Approfondimento
   description: L'agente ha suggerito domande di approfondimento che l'utente potrebbe
@@ -284,9 +290,9 @@ context_composed_event:
   description: La cronologia della chat che il modello riceve, con tutti i blocchi
     di contesto recuperati
 refusal_stop_event:
-  name: Turno rifiutato
-  description: L'assistente ha rifiutato questo turno a causa dell'input e ne ha spiegato
-    il motivo all'utente.
+  name: Turno senza risposta
+  description: L'assistente ha concluso questo turno senza risposta, a causa dell'input
+    o della risposta di una fonte che legge, e ne ha spiegato il motivo all'utente.
 contextualize_conversation_event:
   name: Contestualizzare la conversazione
   description: Comprensione della domanda
@@ -349,9 +355,22 @@ hitl_questions_request_event:
   description: L'agente chiede all'utente di confermare o correggere le parti di una
     richiesta, come modulo dove il client ne mostra uno, altrimenti come messaggio
     di chat.
+hitl_timeout_event:
+  name: Nessuna risposta in tempo
+  description: Nessuno ha risposto alla domanda in tempo, l'agente continua senza
+    risposta.
+aitl_timeout_event:
+  name: L'agente delegato non ha risposto
+  description: L'agente a cui è stato delegato un compito non ha risposto in tempo.
+bitl_timeout_event:
+  name: Nessuna risposta nel canale
+  description: Nessuno ha risposto alla domanda in Slack o Teams in tempo.
 search_web_event:
   name: Cerca nel web
   description: Ricerca nel web
 web_searched_event:
   name: Web cercato
   description: L'agente ha cercato nel web e letto i risultati migliori.
+delegated_progress_event:
+  name: "Agente delegato al lavoro"
+  description: "È iniziato un passo dell'agente interpellato da questa chiamata di strumento."

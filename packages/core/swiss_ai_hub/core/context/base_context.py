@@ -1,10 +1,18 @@
+import contextlib
 import json
 import logging
+from collections.abc import Callable
 from typing import Annotated, Any
 
 from redis.asyncio import Redis
+from redis.asyncio.client import Pipeline
+from redis.exceptions import WatchError
 
 logger = logging.getLogger(__name__)
+
+# Writers that keep changing a key in between make an update start over; this many tries is far above any contention
+# a thread or run sees, and past it the conflict is raised rather than retried without end.
+UPDATE_ATTEMPTS = 100
 
 
 class BaseContext:
@@ -76,6 +84,26 @@ class BaseContext:
         """Read and remove the value for `key` in one step, so two concurrent readers never both receive it."""
         value = await self.redis.getdel(self._build_key(key))
         return default if value is None else json.loads(value.decode())
+
+    async def update(self, key: str, change: Callable[[Any], Any], default: Any | None = None) -> Any:
+        """Read the value for `key`, change it and store the result as one step: when another writer changes the key
+        in between, the change starts over on its value, so neither write is lost. Returns the stored value."""
+        redis_key = self._build_key(key)
+        async with self.redis.pipeline(transaction=True) as pipeline:
+            for _ in range(UPDATE_ATTEMPTS - 1):
+                with contextlib.suppress(WatchError):
+                    return await self._changed(pipeline, redis_key, change, default)
+            return await self._changed(pipeline, redis_key, change, default)
+
+    async def _changed(self, pipeline: Pipeline, redis_key: str, change: Callable[[Any], Any], default: Any) -> Any:
+        """One try: the write fails with `WatchError` when the key changed after it was read."""
+        await pipeline.watch(redis_key)
+        stored = await pipeline.get(redis_key)
+        value = change(default if stored is None else json.loads(stored))
+        pipeline.multi()
+        pipeline.set(redis_key, json.dumps(value), ex=self.default_ttl)
+        await pipeline.execute()
+        return value
 
     async def set_if_absent(self, key: str, value: Any) -> bool:
         """Store `value` only when `key` holds nothing yet, in one step; whether it was stored."""

@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import re
@@ -10,12 +11,16 @@ from bson import ObjectId
 from pydantic import BaseModel, ConfigDict, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel
 
+from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
+from swiss_ai_hub.core.persistence.messaging.entities.persisted_agent_event_entity import PersistedAgentEventEntity
 from swiss_ai_hub.core.persistence.messaging.entities.types.thread_filters import ThreadFilters
 from swiss_ai_hub.core.persistence.messaging.entities.types.thread_sort import SortOrder
 from swiss_ai_hub.core.secrets.secret_encryption_service import SecretEncryptionService
 
 _SCHEDULED_THREAD_KEY_DOMAIN = b"swiss-ai-hub:scheduled-thread-id:"
+# Its own domain, so no profile id string ("schedule/<id>" as class/id) can ever map to a schedule's thread.
+_SCHEDULE_THREAD_KEY_DOMAIN = b"swiss-ai-hub:schedule-thread-id:"
 _USER_ID_PATH = "users.user_id"
 _AGENT_ID_PATH = "agents.agent_id"
 _AGENT_CLASS_PATH = "agents.agent_class"
@@ -77,23 +82,25 @@ class ThreadEntity(Document):
 
     @classmethod
     @trace_fn
-    async def get_or_create_scheduled_thread(cls, name: str, agent: AgentInstanceRef) -> Self:
-        """The one thread every scheduled run of a given profile fires into.
+    async def get_or_create_thread_with_id(
+        cls, name: str, thread_id: ObjectId, agent: AgentInstanceRef, users: list[User] | None = None
+    ) -> Self:
+        """The thread every run of one schedule fires into, created on its first run.
 
-        One thread per occurrence would leave a profile running every five minutes with ~105k
-        single-run threads a year and nothing to clean them up — invisible today only because the
-        threads have no members, and a wall of identical entries in the user's list the moment
-        thread membership lands. Many runs in one thread is the ordinary Thread → Display → Run
-        model; a chat conversation is exactly that.
-
-        The id is derived from the profile rather than looked up by field, so two replicas racing a
-        handover converge on the same document instead of creating a second thread.
+        The id is stored on the schedule rather than looked up by field, so two replicas racing a handover converge
+        on the same document instead of creating a second thread. `users` are the members it is created with: none
+        for a system schedule, the owner for a personal one, which never changes owner.
         """
-        thread_id = cls.scheduled_thread_id(agent)
         existing = await cls.get(thread_id)
         if existing:
             return existing
-        return await cls.create_thread(name, users=[], agents=[agent], thread_id=thread_id)
+        return await cls.create_thread(name, users=users or [], agents=[agent], thread_id=thread_id)
+
+    @classmethod
+    @trace_fn
+    async def rename_if_exists(cls, thread_id: ObjectId, name: str) -> None:
+        """Renames the thread, or does nothing when it has not been created yet; one `$set`, no read."""
+        await cls.find({"_id": thread_id}).update({"$set": {"name": name}})
 
     @staticmethod
     def scheduled_thread_id(agent: AgentInstanceRef) -> ObjectId:
@@ -107,6 +114,17 @@ class ThreadEntity(Document):
         """
         key = SecretEncryptionService.from_settings().derived_key(_SCHEDULED_THREAD_KEY_DOMAIN)
         digest = hmac.new(key, f"{agent.agent_class}/{agent.agent_id}".encode(), hashlib.sha256).digest()
+        return ObjectId(digest[:12])
+
+    @staticmethod
+    def schedule_thread_id(schedule_id: str) -> ObjectId:
+        """The thread id of a schedule's runs, keyed like `scheduled_thread_id` and for the same reason.
+
+        The schedule id is returned by the API, so a plain hash of it would let anyone create the thread before the
+        first run and be a member of every run after it (aihub-core-private#377).
+        """
+        key = SecretEncryptionService.from_settings().derived_key(_SCHEDULE_THREAD_KEY_DOMAIN)
+        digest = hmac.new(key, f"schedule/{schedule_id}".encode(), hashlib.sha256).digest()
         return ObjectId(digest[:12])
 
     @classmethod
@@ -155,8 +173,8 @@ class ThreadEntity(Document):
             criteria["name"] = {"$regex": re.escape(filters.search), "$options": "i"}
         if filters.agent_id:
             criteria[_AGENT_ID_PATH] = filters.agent_id
-        if filters.status_thread_ids is not None:
-            criteria["_id"] = {"$in": [ObjectId(thread_id) for thread_id in filters.status_thread_ids]}
+        if filters.thread_ids is not None:
+            criteria["_id"] = {"$in": [ObjectId(thread_id) for thread_id in filters.thread_ids]}
         created_at: dict[str, datetime] = {}
         if filters.from_date is not None:
             created_at["$gte"] = filters.from_date
@@ -174,9 +192,16 @@ class ThreadEntity(Document):
 
     @classmethod
     @trace_fn
-    async def count_threads_by_agent(cls, agent_class: str, agent_id: str, user_id: str) -> int:
+    async def count_threads_by_agent(
+        cls, agent_class: str, agent_id: str, user_id: str, filters: ThreadFilters | None = None
+    ) -> int:
         """Count the user's threads that include the specified agent."""
-        return await cls.find({**cls._agent_criteria(agent_class, agent_id), _USER_ID_PATH: user_id}).count()
+        criteria = {
+            **cls._agent_criteria(agent_class, agent_id),
+            _USER_ID_PATH: user_id,
+            **cls._filter_criteria(filters),
+        }
+        return await cls.find(criteria).count()
 
     @classmethod
     @trace_fn
@@ -213,10 +238,20 @@ class ThreadEntity(Document):
     @classmethod
     @trace_fn
     async def get_paginated_threads_by_agent(
-        cls, agent_class: str, agent_id: str, user_id: str, skip: int = 0, limit: int = 20
+        cls,
+        agent_class: str,
+        agent_id: str,
+        user_id: str,
+        skip: int = 0,
+        limit: int = 20,
+        filters: ThreadFilters | None = None,
     ) -> list[Self]:
         """Get a page of the user's threads that include the specified agent."""
-        criteria = {**cls._agent_criteria(agent_class, agent_id), _USER_ID_PATH: user_id}
+        criteria = {
+            **cls._agent_criteria(agent_class, agent_id),
+            _USER_ID_PATH: user_id,
+            **cls._filter_criteria(filters),
+        }
         return await cls.find(criteria).sort("-created_at").skip(skip).limit(limit).to_list()
 
     @classmethod
@@ -234,6 +269,32 @@ class ThreadEntity(Document):
     async def get_thread_ids_for_user(cls, user_id: str) -> list[str]:
         collection = cls.get_pymongo_collection()
         return [str(row["_id"]) async for row in collection.find({_USER_ID_PATH: user_id}, {"_id": 1})]
+
+    @staticmethod
+    async def within_token_scope(
+        thread_id: str, stored_agents: list[tuple[str, str]], token_scope: list[str] | None
+    ) -> bool:
+        """Whether an API token's scope reaches every agent of a thread: those stored on it and every agent with an
+        event in it, since reading the thread shows what each of them said. A scope reaching every agent, as full
+        access does, skips the event lookup, which runs off the event loop because MongoEngine blocks."""
+        if AccessChecker.scope_permits_every_agent(token_scope):
+            return True
+        if not AccessChecker.scope_permits_agents(token_scope, stored_agents):
+            return False
+        speakers = await asyncio.to_thread(PersistedAgentEventEntity.agents_by_thread, [thread_id])
+        return AccessChecker.scope_permits_agents(token_scope, speakers.get(thread_id, []))
+
+    @classmethod
+    @trace_fn
+    async def get_thread_agents_for_user(cls, user_id: str) -> dict[str, list[tuple[str, str]]]:
+        """Each of the user's thread ids with the ``(agent_class, agent_id)`` of its agents, read without loading the
+        threads, so a scoped API token's listing can drop the threads holding an agent outside its scope."""
+        collection = cls.get_pymongo_collection()
+        rows = collection.find({_USER_ID_PATH: user_id}, {"_id": 1, "agents.agent_class": 1, "agents.agent_id": 1})
+        return {
+            str(row["_id"]): [(agent["agent_class"], agent["agent_id"]) for agent in row.get("agents", [])]
+            async for row in rows
+        }
 
     @classmethod
     @trace_fn

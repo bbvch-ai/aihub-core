@@ -19,7 +19,16 @@ export const useUserFiles = defineQuery(() => {
 
   const entries = computed(() => filesQuery.state.value?.data?.entries ?? [])
   const folderTitle = computed(() => filesQuery.state.value?.data?.folder_title ?? null)
+  const maxUploadBytes = computed(() => filesQuery.state.value?.data?.max_upload_bytes ?? null)
   const isLoading = computed(() => filesQuery.asyncStatus.value === 'loading')
 
-  return { folder, entries, folderTitle, isLoading, error: filesQuery.error, refresh: filesQuery.refetch }
+  return {
+    folder,
+    entries,
+    folderTitle,
+    maxUploadBytes,
+    isLoading,
+    error: filesQuery.error,
+    refresh: filesQuery.refetch,
+  }
 })

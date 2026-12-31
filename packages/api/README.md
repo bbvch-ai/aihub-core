@@ -36,13 +36,21 @@ What you get out of the box:
   output) live.
 - **OpenAI-compatible endpoints** — `/openai/chat/completions`, `/embeddings`, `/audio/*`, `/images/generations` — point
   any OpenAI client at the platform. Agents are models named `<Class>/<id>` and accept documents as `file` content
-  parts.
+  parts. What an agent tells the user about how its answer came about (knowledge left out for lack of access, an
+  unreadable attachment) arrives in `aihub_notices` (`kind`, `severity`, `message`, `items`, `hint`) on the JSON
+  response and the stream's final chunk, never in the answer's `content`. A refused model or assistant answers 403 with
+  `detail` = `{message, items, hint}`.
 - **MCP server** — `runner.create_app()` also mounts a [Model Context Protocol](https://modelcontextprotocol.io/) server
   at `/mcp`.
 - **Management endpoints** — agents, threads, knowledge bases, models, roles, tokens, memory, dashboards — via the
   controllers you choose to mount.
 
 It builds on [`swiss-ai-hub-core`](https://pypi.org/project/swiss-ai-hub-core/) (installed automatically).
+
+The Open WebUI mod runtime endpoints authorize current tenant selections and private archive delivery through the
+existing service token and signed user identity. Browser tokens cannot access backend source. Runtime resolution
+uses compatible published artifacts; initialization prepares missing bundled publications. See the
+[mod contract](https://docs.ai-hub.bbv.ch/docs/3_sdk/6_feature_overview/1_openwebui_mods/).
 
 ## Should you use this package?
 

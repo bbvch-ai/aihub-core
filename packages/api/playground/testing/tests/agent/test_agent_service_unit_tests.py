@@ -12,6 +12,7 @@ from swiss_ai_hub.core.events.agent import ToolApprovalRequestEvent, ToolApprova
 from swiss_ai_hub.core.form import ConfigSpecs, Repeater, VectorStoreInput
 from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
 from swiss_ai_hub.core.infrastructure import enable_logging
+from swiss_ai_hub.core.persistence import ScheduleEntity
 from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 from swiss_ai_hub.core.persistence.access.entities.user_tenant_role_entity import UserTenantRoleEntity
@@ -22,6 +23,7 @@ from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import Threa
 from swiss_ai_hub.core.subscribers import AgentNCSubscriber
 from swiss_ai_hub.core.topics import AgentInstanceTopic
 
+import swiss_ai_hub.api.routes.agent.agent_service as agent_service_module
 from swiss_ai_hub.api.routes.agent.agent_service import AgentService
 from swiss_ai_hub.api.routes.agent.dto.agent_config_dto import AgentConfigDTO
 from swiss_ai_hub.api.routes.agent.dto.create_agent_instance_request import CreateAgentInstanceRequest
@@ -374,7 +376,13 @@ class TestAgentServiceUnit:
             )
 
             mock_get_threads.assert_called_once_with(
-                "TestAgent", "test_agent_1", t=mock_locale_handler, page=2, page_size=10, user_id="user_123"
+                "TestAgent",
+                "test_agent_1",
+                t=mock_locale_handler,
+                page=2,
+                page_size=10,
+                user_id="user_123",
+                token_scope=None,
             )
 
             assert total == expected_total
@@ -509,6 +517,7 @@ class TestCreateAgentInstanceGrantWiring:
     @staticmethod
     def _mock_create_dependencies(stack: ExitStack):
         class_entity = Mock()
+        class_entity.agent_class = "TestAgent"
         class_entity.is_online_since.return_value = True
         class_entity.agent_config_specs.to_specs.return_value = ConfigSpecs(config_class="TestAgent")
         class_entity.form_elements = []
@@ -519,7 +528,7 @@ class TestCreateAgentInstanceGrantWiring:
         stack.enter_context(patch(f"{_MODULE}.AccessChecker"))
         stack.enter_context(patch(f"{_MODULE}.ModelCreationService"))
         helper = stack.enter_context(patch(f"{_MODULE}.InstanceConfigHelper"))
-        helper.validate_config_for_create = AsyncMock()
+        helper.validate_config_for_create = Mock()
         stack.enter_context(
             patch(f"{_MODULE}.ModelLimitValidator.reject_values_beyond_model_limits", AsyncMock(return_value=None))
         )
@@ -565,6 +574,7 @@ class TestDeleteAgentInstanceCleanup:
         config.delete = AsyncMock()
         with (
             patch.object(AgentConfigEntityDocument, "find_for_class_and_id", return_value=config),
+            patch.object(ScheduleEntity, "delete_for_profile", new=AsyncMock()),
             patch.object(TenantMetadataEntity, "revoke_access_rule_from_all_tenants") as mock_revoke,
             patch.object(RoleEntity, "delete_role_from_all_tenants") as mock_delete_role,
         ):
@@ -573,6 +583,35 @@ class TestDeleteAgentInstanceCleanup:
         config.delete.assert_awaited_once()
         mock_revoke.assert_called_once_with(["aihub.user.agent.TestAgent.test_agent_1", _ADMIN_RULE])
         mock_delete_role.assert_called_once_with(_ROLE_NAME)
+
+    @pytest.mark.asyncio
+    async def test_deletes_the_profiles_schedules_in_every_tenant(self):
+        """Profiles belong to no tenant, so a schedule aimed at a deleted profile would otherwise fire at nothing."""
+        config = Mock()
+        config.delete = AsyncMock()
+        with (
+            patch.object(AgentConfigEntityDocument, "find_for_class_and_id", return_value=config),
+            patch.object(ScheduleEntity, "delete_for_profile", new=AsyncMock()) as delete_schedules,
+            patch.object(TenantMetadataEntity, "revoke_access_rule_from_all_tenants"),
+            patch.object(RoleEntity, "delete_role_from_all_tenants"),
+        ):
+            await AgentService.delete_agent_instance("TestAgent", "test_agent_1")
+
+        delete_schedules.assert_awaited_once_with("TestAgent", "test_agent_1")
+
+    @pytest.mark.asyncio
+    async def test_a_failed_schedule_cleanup_keeps_the_profile(self):
+        """Schedules go first, so a failure there never leaves schedules aimed at a profile that is gone."""
+        config = Mock()
+        config.delete = AsyncMock()
+        with (
+            patch.object(AgentConfigEntityDocument, "find_for_class_and_id", return_value=config),
+            patch.object(ScheduleEntity, "delete_for_profile", new=AsyncMock(side_effect=RuntimeError("Mongo down"))),
+        ):
+            with pytest.raises(RuntimeError):
+                await AgentService.delete_agent_instance("TestAgent", "test_agent_1")
+
+        config.delete.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_missing_instance_raises_404_without_cleanup(self):
@@ -604,7 +643,7 @@ class TestUpdateAgentInstanceLocksAgentId:
         config_auth = stack.enter_context(patch(f"{_MODULE}.ConfigAuthorizationService"))
         config_auth.validate_for_user_or_raise = AsyncMock()
         helper = stack.enter_context(patch(f"{_MODULE}.InstanceConfigHelper"))
-        helper.validate_config_for_update = AsyncMock()
+        helper.validate_config_for_update = Mock()
         stack.enter_context(
             patch(f"{_MODULE}.ModelLimitValidator.reject_values_beyond_model_limits", AsyncMock(return_value=None))
         )
@@ -668,6 +707,7 @@ class TestAgentSaveRejectsEmptyNamespaceScope:
     @staticmethod
     def _mock_save_dependencies(stack: ExitStack) -> tuple[Mock, AsyncMock]:
         class_entity = Mock()
+        class_entity.agent_class = "RAGAgent"
         class_entity.is_online_since.return_value = True
         class_entity.agent_config_specs.to_specs.return_value = ConfigSpecs(config_class="RAGAgent")
         class_entity.form_elements = [
@@ -763,3 +803,65 @@ async def test_a_streamed_answer_from_a_member_who_did_not_start_the_run_is_a_40
     assert refused.value.status_code == 403
     for_thread.assert_not_called()
     distributor.distribute_event.assert_not_called()
+
+
+class TestInsertInstance:
+    """The storing half of create, shared with the default assistant of a new tenant."""
+
+    @staticmethod
+    def _class_entity() -> Mock:
+        class_entity = Mock()
+        class_entity.agent_class = "UniversalAgent"
+        class_entity.icon = "mdi:robot"
+        class_entity.form_elements = []
+        return class_entity
+
+    @staticmethod
+    def _config_instance() -> AgentConfig:
+        return AgentConfig(
+            agent_id="general-assistant-0123456789ab",
+            name=LocaleString(en="General Assistant"),
+            description=LocaleString(en="Everyday assistant"),
+            icon="mdi:assistant",
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_default_assistant_is_stored_with_its_tenant(self):
+        with patch(f"{_MODULE}.AgentConfigEntityDocument") as config_doc:
+            config_doc.return_value.insert = AsyncMock()
+            stored = await AgentService.insert_instance(
+                self._class_entity(),
+                "general-assistant-0123456789ab",
+                {"agent_id": "general-assistant-0123456789ab"},
+                self._config_instance(),
+                default_for_tenant_id="acme",
+            )
+
+        stored.insert.assert_awaited_once()
+        stored_fields = config_doc.call_args.kwargs
+        assert stored_fields["default_for_tenant_id"] == "acme"
+        assert stored_fields["agent_class"] == "UniversalAgent"
+        assert stored_fields["agent_id"] == "general-assistant-0123456789ab"
+        assert stored_fields["config_data"]["agent_class"] == "UniversalAgent"
+        assert stored_fields["config_data"]["agent_id"] == "general-assistant-0123456789ab"
+
+    @pytest.mark.asyncio
+    async def test_a_profile_an_admin_creates_carries_no_tenant(self):
+        with patch(f"{_MODULE}.AgentConfigEntityDocument") as config_doc:
+            config_doc.return_value.insert = AsyncMock()
+            await AgentService.insert_instance(self._class_entity(), "hr", {"agent_id": "hr"}, self._config_instance())
+
+        assert config_doc.call_args.kwargs["default_for_tenant_id"] is None
+
+    @pytest.mark.asyncio
+    async def test_create_stores_no_default_marker(self):
+        request = CreateAgentInstanceRequest(agent_id="demo", configuration={})
+        user = Mock()
+        user.acting_within_tenant = None
+
+        with ExitStack() as stack:
+            TestCreateAgentInstanceGrantWiring._mock_create_dependencies(stack)
+            await AgentService.create_agent_instance("TestAgent", request, Mock(spec=LocaleHandler), user=user)
+            stored_fields = agent_service_module.AgentConfigEntityDocument.call_args.kwargs
+
+        assert stored_fields["default_for_tenant_id"] is None

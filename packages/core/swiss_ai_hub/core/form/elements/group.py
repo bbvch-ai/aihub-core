@@ -88,6 +88,12 @@ class Group(FormkitElement):
                 field=field_path,
                 resource_type="section",
                 resource=self.name,
-                message=t(self.access_denied_message_path, section=self.name),
+                message=t(self.access_denied_message_path, section=self._shown_name(t)),
             )
         ]
+
+    def _shown_name(self, t: LocaleHandler) -> str:
+        """The section as the form shows it, since its field name means nothing to the admin reading the refusal."""
+        if isinstance(self.label, LocaleString):
+            return t.extract(self.label) or self.name
+        return self.label or self.name

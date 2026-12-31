@@ -36,6 +36,10 @@ class ExtractRecordsEvent(ControlAndDisplayEvent):
         ),
     ] = False
     fields: Annotated[str, Field(description="What each row holds, in the user's words, e.g. 'date, item, amount'.")]
+    record_kind: Annotated[
+        str | None,
+        Field(description="What one row stands for, e.g. 'invoice' or 'invoice line item'; none when it is left open."),
+    ] = None
     instructions: Annotated[
         str | None, Field(description="Which records to keep, e.g. 'only hardware'; never turned into a column.")
     ] = None

@@ -7,8 +7,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.displayers import EventDisplayer
+from swiss_ai_hub.core.events.agent import KnowledgeDocumentReadEvent
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
+    CitationId,
     KnowledgeContentLine,
     KnowledgeContentMatch,
     KnowledgeContentSearchResult,
@@ -61,9 +63,12 @@ def _config(enabled: bool = True) -> DocumentToolsConfig:
     )
 
 
-def _tools(config: AgentConfig | None = None) -> KnowledgeDocumentTools:
+def _tools(config: AgentConfig | None = None, user_text: str = "") -> KnowledgeDocumentTools:
     context = ToolContext(
-        agent_config=config or _config(), displayer=MagicMock(spec=EventDisplayer), t=AgentLocaleHandler("en")
+        agent_config=config or _config(),
+        displayer=MagicMock(spec=EventDisplayer),
+        t=AgentLocaleHandler("en"),
+        user_text=user_text,
     )
     return KnowledgeDocumentTools(context)
 
@@ -142,12 +147,12 @@ async def test_a_long_listing_comes_in_pages_that_say_where_to_continue():
     assert len(first) / 4 < 3000
 
 
-async def _list_with(listing: KnowledgeDocumentListing, **arguments: object) -> str:
+async def _list_with(listing: KnowledgeDocumentListing, user_text: str = "", **arguments: object) -> str:
     with (
         patch(SCOPE, AsyncMock(return_value=_scope())),
         patch(f"{TOOLS}.KnowledgeDocumentReader.list_documents", AsyncMock(return_value=listing)),
     ):
-        return await _tools().list_knowledge_documents(**arguments)
+        return await _tools(user_text=user_text).list_knowledge_documents(**arguments)
 
 
 @pytest.mark.asyncio
@@ -182,6 +187,60 @@ async def test_an_unreadable_period_fails_the_call():
 
     with pytest.raises(ValueError, match="names no date"):
         await _list_with(listing, path_glob="**", period_start="last year")
+
+
+YEAR_2025 = {"period_start": "2025-01-01", "period_end": "2025-12-31"}
+YEAR_FOLDERS = ("invoices/2024/a.pdf", "invoices/2025/b.pdf", "invoices/undated.pdf")
+
+
+@pytest.mark.parametrize("regex", [None, ""])
+@pytest.mark.asyncio
+async def test_a_year_folder_that_repeats_the_period_is_widened_and_the_searched_glob_named(regex: str | None):
+    text = await _list_with(
+        _listing(*YEAR_FOLDERS),
+        user_text="list the invoices of 2025",
+        path_glob="invoices/2025/**",
+        path_regex=regex,
+        **YEAR_2025,
+    )
+
+    assert text.startswith("Documents 1-2 of 2.")
+    assert "Searched 'invoices/**', since the date folder only repeats the period." in text.splitlines()[0]
+    assert "invoices/undated.pdf" in text
+    assert "invoices/2024/a.pdf" not in text
+
+
+@pytest.mark.asyncio
+async def test_a_widened_glob_that_still_lists_nothing_names_the_glob_searched():
+    text = await _list_with(_listing("invoices/2024/a.pdf"), path_glob="invoices/2025/**", **YEAR_2025)
+
+    assert text.startswith("No document path matches within the period: 1 matching documents")
+    assert text.endswith("Searched 'invoices/**', since the date folder only repeats the period.")
+
+
+@pytest.mark.asyncio
+async def test_a_year_folder_the_user_wrote_as_a_path_is_listed_as_written():
+    text = await _list_with(
+        _listing(*YEAR_FOLDERS),
+        user_text="list the files in invoices/2025",
+        path_glob="invoices/2025/**",
+        **YEAR_2025,
+    )
+
+    assert text.startswith("Documents 1-1 of 1.")
+    assert "Searched" not in text
+
+
+@pytest.mark.asyncio
+async def test_without_a_period_a_year_folder_is_listed_as_before():
+    text = await _list_with(
+        _listing(*YEAR_FOLDERS), user_text="list the invoices of 2025", path_glob="invoices/2025/**"
+    )
+
+    assert text == (
+        f"Documents 1-1 of 1. {_scope().describe()}\nid | collection | path | pages\n"
+        "invoices-2025-b.pdf | finance/invoices | invoices/2025/b.pdf | -"
+    )
 
 
 def test_the_listing_tool_offers_no_year_glob():
@@ -223,6 +282,65 @@ async def test_a_content_search_applies_the_profiles_glob_next_to_the_models():
 
     assert search.await_args.kwargs["path_globs"] == ["invoices/**", "**/*.pdf"]
     assert "line 3 at 40: Server rack 1200 CHF" in text
+
+
+@pytest.mark.asyncio
+async def test_a_document_with_more_matching_lines_than_shown_warns_against_adding_up_the_shown_ones():
+    match = KnowledgeContentMatch(
+        summary=_summary("invoices/billing.xlsx"),
+        lines=[
+            KnowledgeContentLine(line_number=86, start=11499, end=11600, text="Toner 100 ml | 25", clipped=False),
+            KnowledgeContentLine(line_number=87, start=11631, end=11730, text="Toner 240 ml | 14", clipped=False),
+        ],
+        matching_line_count=72,
+    )
+    search = AsyncMock(return_value=KnowledgeContentSearchResult(matches=[match], total_documents=1, next_offset=None))
+    with patch(SCOPE, AsyncMock(return_value=_scope())), patch(f"{TOOLS}.KnowledgeContentSearch.search", search):
+        text = await _tools().search_knowledge_content(query="toner")
+
+    assert "(72 matching lines, the first 2 shown)" in text
+    assert text.splitlines()[-1].startswith("Not every matching line is shown")
+
+
+@pytest.mark.asyncio
+async def test_a_page_with_one_cut_document_marks_only_that_one_and_warns_once():
+    cut = KnowledgeContentMatch(
+        summary=_summary("invoices/billing.xlsx", "a" * 24),
+        lines=[
+            KnowledgeContentLine(line_number=86, start=11499, end=11600, text="Toner 100 ml | 25", clipped=False),
+            KnowledgeContentLine(line_number=87, start=11631, end=11730, text="Toner 240 ml | 14", clipped=False),
+        ],
+        matching_line_count=72,
+    )
+    whole = KnowledgeContentMatch(
+        summary=_summary("invoices/2025/acme.pdf", "b" * 24),
+        lines=[KnowledgeContentLine(line_number=3, start=40, end=60, text="Toner 50 ml | 2", clipped=False)],
+        matching_line_count=1,
+    )
+    search = AsyncMock(
+        return_value=KnowledgeContentSearchResult(matches=[cut, whole], total_documents=2, next_offset=None)
+    )
+    with patch(SCOPE, AsyncMock(return_value=_scope())), patch(f"{TOOLS}.KnowledgeContentSearch.search", search):
+        text = await _tools().search_knowledge_content(query="toner")
+
+    assert text.count("matching lines, the first") == 1
+    assert "(72 matching lines, the first 2 shown)" in text
+    assert text.count("Not every matching line is shown") == 1
+
+
+@pytest.mark.asyncio
+async def test_a_search_showing_every_matching_line_adds_no_warning():
+    match = KnowledgeContentMatch(
+        summary=_summary("invoices/2025/acme.pdf"),
+        lines=[KnowledgeContentLine(line_number=3, start=40, end=60, text="Server rack 1200 CHF", clipped=False)],
+        matching_line_count=1,
+    )
+    search = AsyncMock(return_value=KnowledgeContentSearchResult(matches=[match], total_documents=1, next_offset=None))
+    with patch(SCOPE, AsyncMock(return_value=_scope())), patch(f"{TOOLS}.KnowledgeContentSearch.search", search):
+        text = await _tools().search_knowledge_content(query="rack")
+
+    assert "matching lines" not in text
+    assert "Not every matching line is shown" not in text
 
 
 @pytest.mark.asyncio
@@ -452,6 +570,30 @@ async def test_reading_returns_one_part_and_says_where_to_continue():
 
 
 @pytest.mark.asyncio
+async def test_reading_shows_the_part_read_as_a_source_cited_like_the_knowledge_search_cites_it():
+    load = AsyncMock(return_value=_document("invoices/2025/acme.pdf", 0, 100))
+    tools = _tools()
+    with patch(SCOPE, AsyncMock(return_value=_scope())), patch(f"{TOOLS}.KnowledgeDocumentReader.load_document", load):
+        text = await tools.read_knowledge_document(document_id="doc-1")
+
+    read = tools.context.displayer.display_event.await_args.args[0]
+    assert isinstance(read, KnowledgeDocumentReadEvent)
+    assert (read.document_id, read.citation_id, read.content) == ("doc-1", CitationId.of("doc-1"), "x" * 100)
+    assert f"Cite it as [{CitationId.of('doc-1')}], never by its id." in text
+
+
+@pytest.mark.asyncio
+async def test_reading_names_no_id_to_cite_when_the_run_does_not_cite():
+    load = AsyncMock(return_value=_document("invoices/2025/acme.pdf", 0, 100))
+    tools = _tools()
+    tools.context.cite_sources = False
+    with patch(SCOPE, AsyncMock(return_value=_scope())), patch(f"{TOOLS}.KnowledgeDocumentReader.load_document", load):
+        text = await tools.read_knowledge_document(document_id="doc-1")
+
+    assert "Cite it as" not in text
+
+
+@pytest.mark.asyncio
 async def test_reading_a_document_outside_the_profiles_glob_is_refused():
     load = AsyncMock(return_value=_document("contracts/acme.pdf", 0, 100))
     with patch(SCOPE, AsyncMock(return_value=_scope())), patch(f"{TOOLS}.KnowledgeDocumentReader.load_document", load):
@@ -521,3 +663,15 @@ def test_a_reference_adds_a_collection_unless_the_profile_narrows(narrow: bool, 
 
     assert [entry.identifier for entry in scope.collections] == expected
     assert scope.ignored == ([reference] if narrow else [])
+
+
+def test_the_scope_names_collections_the_user_may_not_read():
+    scope = KnowledgeDocumentRunScope(collections=[], refused=["Sample Knowledge / Restricted Docs"])
+
+    assert "no access: Sample Knowledge / Restricted Docs" in scope.describe()
+    assert "already shown" in scope.describe()
+    assert "tell the user" not in scope.describe()
+
+
+def test_a_scope_without_refusals_says_nothing_about_access():
+    assert "access" not in KnowledgeDocumentRunScope(collections=[]).describe()

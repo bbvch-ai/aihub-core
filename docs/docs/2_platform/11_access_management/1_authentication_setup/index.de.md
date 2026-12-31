@@ -1,6 +1,6 @@
 ---
 title: Authentifizierung einrichten
-source_sha: 0b2520f436a6250fdee8f186b7c12acba5d8a09782e16081abf3588075f71b2b
+source_sha: 39a7be342ff1bf5b76a85dd46093b58cebb25839d5810f414ac2c2e3e7d51f0c
 ---
 
 # Authentifizierung einrichten
@@ -49,9 +49,9 @@ Wahrheit für die Benutzeridentität.
 
 **Verhalten des ersten Benutzers**: Der erste Benutzer, der einem Mandanten beitritt, erhält automatisch Admin-Rollen.
 Nachfolgende Benutzer erhalten die Rollen, die der Mandant bei seiner Erstellung gespeichert hat, standardmäßig
-`AIHubTenantUser`, die die Standard-Assistenten, Wissensdatenbanken, Prozesse und Modelle des Mandanten freigibt; in
-Mandanten, die vor diesem Release erstellt wurden, erhalten sie `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`, standardmäßig
-`AIHubUser` (konfigurierbar über `UserSignupSettings`; siehe
+`AIHubTenantUser`, die die Standardmodelle, den Standardassistenten des Mandanten und die eigenen Dateien und
+Erinnerungen des Benutzers freigibt; in Mandanten, die vor diesem Release erstellt wurden, erhalten sie
+`AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`, standardmäßig `AIHubUser` (konfigurierbar über `UserSignupSettings`; siehe
 [Standardrollen](/2_platform/11_access_management/3_default_roles/) (Englisch)). Dies gilt pro Mandant, nicht global,
 und wird in der `UserTenantRoleEntity` durchgesetzt, wenn eine neue Mitgliedschaft erstellt wird.
 
@@ -92,7 +92,7 @@ return UserIdentity(
     email=user.email,
     roles=roles,
     acting_within_tenant=tenant,  # kann None sein für Nur-Sysadmin-Anfragen
-    is_sys_admin=is_sys_admin,    # abgeleitet von der AIHubSysAdmin Keycloak Realm-Rolle
+    is_sys_admin=is_sys_admin,    # AIHubSysAdmin-Realm-Rolle; nur Anmeldungen und das statische Superuser-Token
 )
 ```
 
@@ -122,8 +122,8 @@ Nur-Sysadmin-Endpunkte schützt.
 **RoleEntity**
 
 - Jede Rolle gehört zu genau einem Mandanten – `tenant_id` ist erforderlich
-- Der Standardrollensatz (`AIHubUser`, `AIHubAdmin`, `AIHubModelUser`, `AIHubTenantUser`, `AIHubAgentUser` usw.) wird
-  pro Mandant bei der Erstellung initialisiert; was jede Rolle gewährt, steht unter
+- Der Standardrollensatz (`AIHubUser`, `AIHubAdmin`, `AIHubTenantUser`, `AIHubAgentUser` usw.) wird pro Mandant bei der
+  Erstellung initialisiert; was jede Rolle gewährt, steht unter
   [Standardrollen](/2_platform/11_access_management/3_default_roles/) (Englisch)
 - Systemweite Rollen existieren nicht mehr; siehe ADR `2026_04_14_tenant_scoped_roles.md`
 
@@ -147,7 +147,8 @@ access_rules = RoleEntity.get_access_rules_for_roles(roles, tenant_id=tenant_id)
 
 ### AccessChecker
 
-Die Klasse `AccessChecker` führt Autorisierungsprüfungen mit zweistufiger Zugriffskontrolle durch:
+Die Klasse `AccessChecker` prüft eine Anfrage gegen die Regeln des Mandanten, die Rollen des Benutzers und bei einem
+API-Token mit Geltungsbereich auch gegen dessen Geltungsbereich:
 
 ```python
 from aihub_lib.auth.access.AccessChecker import AccessChecker
@@ -160,13 +161,17 @@ level = checker.access_level("aihub.user.agent.class-a.id-123")
 # Returns: AccessLevel.ACCESS_ADMIN | ACCESS_USER | ACCESS_DENIED
 ```
 
-### Zweistufige Zugriffsprüfung
+### Stufen der Zugriffsprüfung
 
-**KRITISCH**: Mandantenzugriffsregeln fungieren als OBERGRENZE/GRENZE für Benutzerberechtigungen.
+**KRITISCH**: Mandantenzugriffsregeln fungieren als OBERGRENZE/GRENZE für Benutzerberechtigungen. Der Geltungsbereich
+eines API-Tokens ist eine weitere Obergrenze.
 
 1. **STUFE 1**: Bestimmen der Zugriffsebene des Mandanten (Admin oder Benutzer)
 2. **STUFE 2**: Bestimmen der Zugriffsebene des Benutzers (Admin oder Benutzer)
-3. **STUFE 3**: Zurückgeben des MINIMUMS beider Ebenen
+3. **STUFE 3**: Bei einer Anfrage mit einem API-Token mit Geltungsbereich: Bestimmen der Zugriffsebene des
+   Geltungsbereichs (`UserIdentity.token_scope`; `None` für Anmeldungen und das statische Superuser-Token, die diese
+   Stufe überspringen)
+4. **STUFE 4**: Zurückgeben des MINIMUMS dieser Ebenen
 
 **Beispiel**:
 
@@ -323,8 +328,9 @@ UserTenantRoleEntity.create_or_update(
 ### „Zugriff verweigert“, obwohl der Benutzer Admin-Rollen hat
 
 **Ursache**: Mandantenzugriffsregeln schränken Benutzerberechtigungen ein. (Sysadmins – Benutzer mit der `AIHubSysAdmin`
-Keycloak Realm-Rolle – umgehen diese Überprüfung vollständig; wenn das Problem für einen Sysadmin weiterhin besteht, ist
-der Bypass selbst falsch konfiguriert.)
+Keycloak Realm-Rolle – umgehen diese Überprüfung, wenn sie sich anmelden. Ein API-Token, das ein Sysadmin ausgestellt
+hat, tut das absichtlich nicht: Es unterliegt den Regeln des Mandanten wie das Token jedes anderen Benutzers. Wird ein
+angemeldeter Sysadmin abgewiesen, ist der Bypass selbst falsch konfiguriert.)
 
 **Lösung**: Überprüfen Sie die Mandantenzugriffsregeln:
 

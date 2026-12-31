@@ -55,6 +55,20 @@ def test_create_token(api_client, valid_token_request):
     assert "id" in data, f"Response missing 'id'. Got: {data}"
     assert "token" in data, f"Response missing 'token'. Got: {data}"
     assert data["name"] == valid_token_request["name"]
+    assert data["scope"] == ["aihub.admin.>"], "A token created without a scope has full access"
+
+
+def test_create_token_stores_its_scope_with_model_rules_normalized(api_client, valid_token_request):
+    """A model's version dot would read as a rule separator, so it is written as the checker matches it."""
+    scope = ["aihub.user.service.openai", "aihub.user.model.text-generation.Kimi-K2.6", "aihub.user.service.openai"]
+
+    created = api_client.post(f"{TOKEN_BASE}/", json={**valid_token_request, "scope": scope}).json()
+    listed = api_client.get(f"{TOKEN_BASE}/").json()
+
+    expected = ["aihub.user.service.openai", "aihub.user.model.text-generation.Kimi-K2_6"]
+    assert created["scope"] == expected
+    assert listed[0]["scope"] == expected
+    assert list(BearerToken.objects.get(id=created["id"]).scope) == expected
 
 
 def test_create_token_with_past_date(api_client, valid_token_request):
@@ -186,6 +200,29 @@ def test_list_reports_creation_and_last_use(api_client, valid_token_request):
         (
             {"name": "Test Token", "expiry_date": "invalid-date"},
             "Input should be a valid datetime",
+            422,
+        ),
+        (
+            {"name": "Test Token", "expiry_date": (datetime.now(UTC) + timedelta(days=1)).isoformat(), "scope": []},
+            "List should have at least 1 item",
+            422,
+        ),
+        (
+            {
+                "name": "Test Token",
+                "expiry_date": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+                "scope": ["aihub.user.agent.?*.?*"],
+            },
+            "Invalid access rule",
+            422,
+        ),
+        (
+            {
+                "name": "Test Token",
+                "expiry_date": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+                "scope": ["admin.>"],
+            },
+            "Invalid access rule",
             422,
         ),
     ],

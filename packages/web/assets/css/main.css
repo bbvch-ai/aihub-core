@@ -1,6 +1,12 @@
+/* A tenant's font goes in front of these through --aihub-font-family (useApplyBranding), so a font missing
+   on the device still falls back to the platform list. */
+:root {
+  --aihub-platform-font-family: -apple-system, BlinkMacSystemFont, Inter, ui-sans-serif, system-ui, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, sans-serif, Helvetica Neue, Arial, Apple Color Emoji, Segoe UI Emoji, Segoe UI Symbol, Noto Color Emoji;
+}
+
 html {
   font-size: 14px;
-  font-family: -apple-system, BlinkMacSystemFont, Inter, ui-sans-serif, system-ui, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, sans-serif, Helvetica Neue, Arial, Apple Color Emoji, Segoe UI Emoji, Segoe UI Symbol, Noto Color Emoji;
+  font-family: var(--aihub-font-family, var(--aihub-platform-font-family));
 }
 
 /* Option labels are user-provided names (agents, roles, users) with no length the overlay can

@@ -39,10 +39,7 @@ prompt:
     noch durch Abtippen in Code. Berechne sie jetzt mit Code über die ganze Datei
     in run_command, ohne den Benutzer vorher zu fragen; die Datei liegt unverändert
     im Gesprächsordner der Code-Sandbox.
-  unreadable: Der Benutzer hat "%{filename}" angehängt, die Datei konnte aber nicht
-    gelesen werden (%{error}). Teile dem Benutzer mit, dass diese Datei nicht gelesen
-    werden konnte, und schlage vor, sie in einem anderen Format anzuhängen oder ihren
-    Text einzufügen.
+  unreadable: "Der Benutzer hat \"%{filename}\" angehängt, die Datei konnte aber nicht gelesen werden (%{error}). Dem Benutzer wird bereits angezeigt, dass diese Datei nicht gelesen werden konnte, also wiederhole es nicht; und antworte nicht, als hättest du sie gelesen."
   pages: Dies sind die Seiten %{first} bis %{last} von "%{filename}", das %{total}
     Seiten hat.
   pages_cut: Nur die Seiten %{first} bis %{shown} der angefragten Seiten %{first}

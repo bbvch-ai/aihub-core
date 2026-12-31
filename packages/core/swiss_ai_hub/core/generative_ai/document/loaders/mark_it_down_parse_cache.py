@@ -27,7 +27,7 @@ class MarkItDownParseCache:
     is part of the key, so a new MarkItDown release or a change to our own xlsx rendering starts fresh.
     """
 
-    XLSX_FORMAT: ClassVar[int] = 2
+    XLSX_FORMAT: ClassVar[int] = 3
 
     def __init__(self) -> None:
         self._bucket = ParseCacheBucket()

@@ -44,6 +44,20 @@ def test_a_text_cell_a_spreadsheet_would_run_as_a_formula_is_prefixed(start: str
     assert _parsed(body)[1] == [f"'{start}HYPERLINK(1)"]
 
 
+@pytest.mark.parametrize("amount", ["-264.00", "-5", "+12.5"])
+def test_a_signed_plain_number_written_as_text_stays_a_number(amount: str):
+    body = ExtractedTableCsv.encode(["discount"], [[amount]])
+
+    assert _parsed(body)[1] == [amount]
+
+
+@pytest.mark.parametrize("cell", ["-$264.00", "-1+2", "-2*3", "+1e5", "-5,00"])
+def test_a_signed_cell_that_is_more_than_a_plain_number_is_still_prefixed(cell: str):
+    body = ExtractedTableCsv.encode(["a"], [[cell]])
+
+    assert _parsed(body)[1] == [f"'{cell}"]
+
+
 def test_the_header_is_guarded_like_the_cells():
     body = ExtractedTableCsv.encode(["=cmd", "Amount"], [])
 
@@ -66,3 +80,23 @@ def test_a_cell_starting_with_an_ordinary_character_is_unchanged():
     body = ExtractedTableCsv.encode(["a"], [["a=b", "100 - 5"]])
 
     assert _parsed(body)[1] == ["a=b", "100 - 5"]
+
+
+def test_decoding_gives_back_the_cells_without_the_spreadsheet_marks():
+    columns, rows = ["Item", "Amount", "Note"], [["Gerät, ü", 2.5, "=SUM(A1)"], ["-Rabatt", -3, None]]
+
+    decoded = ExtractedTableCsv.decode(ExtractedTableCsv.encode(columns, rows))
+
+    assert decoded == (columns, [["Gerät, ü", "2.5", "=SUM(A1)"], ["-Rabatt", "-3", ""]])
+
+
+def test_decoding_an_empty_file_gives_no_columns():
+    assert ExtractedTableCsv.decode(b"") == ([], [])
+
+
+def test_decoding_gives_back_a_signed_amount_written_as_text_and_a_marked_mention():
+    columns, rows = ["Amount", "Contact"], [["-264.00", "@sales"]]
+
+    decoded = ExtractedTableCsv.decode(ExtractedTableCsv.encode(columns, rows))
+
+    assert decoded == (columns, [["-264.00", "@sales"]])

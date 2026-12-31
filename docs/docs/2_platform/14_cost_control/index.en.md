@@ -119,22 +119,22 @@ audio, such as transcription, are not priced in Langfuse.
 
 Checked against the providers' price lists on 2026-11-17. Prices per million tokens unless noted.
 
-| Model                                           | Provider   | Input              | Output | Source and check                                                    |
-| ----------------------------------------------- | ---------- | ------------------ | ------ | ------------------------------------------------------------------- |
-| `text-generation/gemma-4-31B-it`                | Infomaniak | 0.20               | 0.40   | Infomaniak price page; matches                                      |
-| `text-generation/gemma-4-31B-it` (stoney)       | stoney     | 0.25               | 1.00   | measured from stoney's usage report, which has no public price list |
-| `text-generation/GLM-5.3-Flash`                 | stoney     | 0.30               | 1.50   | measured from stoney's usage report on 2026-11-27                   |
-| `text-generation/DeepSeek-V4.1-Flash`           | stoney     | 0.47               | 1.95   | measured from stoney's usage report on 2026-11-27                   |
-| `text-generation/Ministral-3-14B-Instruct-2512` | Infomaniak | 0.30               | 0.40   | Infomaniak price page; matches                                      |
-| `text-generation/Kimi-K2.6`                     | Infomaniak | 0.60               | 3.00   | Infomaniak price page; matches                                      |
-| `text-generation/Apertus-70B-Instruct-2509`     | Infomaniak | 0.70               | 2.50   | the price page lists only Apertus-v1.5-70B, at this price           |
-| `text-generation/Qwen3.5-122B-A10B-FP8`         | Infomaniak | 0.40               | 3.20   | no longer on the price page; unverified                             |
-| `embedding/bge-m3`                              | Phoeniqs   | 0.4309             | -      | Phoeniqs publishes no price list; unverified                        |
-| `reranker/bge`                                  | Phoeniqs   | 0.0077             | -      | Phoeniqs publishes no price list; unverified                        |
-| `transcription/whisper-large-v3`                | Phoeniqs   | 0.00245 per minute | -      | Phoeniqs publishes no price list; unverified                        |
-| `text-generation/MinerU2.5-2509-1.2B` (OCR)     | stoney     | unpriced           |        | stoney publishes no price; costs 0                                  |
-| `image-generation/flux`                         | not set    | unpriced           |        | no provider is configured by default; costs 0                       |
-| all models of the `*.gpu` variants              | own GPUs   | 0                  | 0      | priced 0 on purpose: the cost is the hardware, not the call         |
+| Model                                           | Provider   | Input             | Output                     | Source and check                                                         |
+| ----------------------------------------------- | ---------- | ----------------- | -------------------------- | ------------------------------------------------------------------------ |
+| `text-generation/gemma-4-31B-it`                | Infomaniak | 0.20              | 0.40                       | Infomaniak price page; matches                                           |
+| `text-generation/gemma-4-31B-it` (stoney)       | stoney     | 0.25              | 1.00                       | measured from stoney's usage report, which has no public price list      |
+| `text-generation/GLM-5.3-Flash`                 | stoney     | 0.30              | 1.50                       | measured from stoney's usage report on 2026-11-27                        |
+| `text-generation/DeepSeek-V4.1-Flash`           | stoney     | 0.47              | 1.95                       | measured from stoney's usage report on 2026-11-27                        |
+| `text-generation/Ministral-3-14B-Instruct-2512` | Infomaniak | 0.30              | 0.40                       | Infomaniak price page; matches                                           |
+| `text-generation/Kimi-K2.6`                     | Infomaniak | 0.60              | 3.00                       | Infomaniak price page; matches                                           |
+| `text-generation/Apertus-70B-Instruct-2509`     | Infomaniak | 0.70              | 2.50                       | the price page lists only Apertus-v1.5-70B, at this price                |
+| `text-generation/Qwen3.5-122B-A10B-FP8`         | Infomaniak | 0.40              | 3.20                       | no longer on the price page; unverified                                  |
+| `embedding/bge-m3`                              | stoney     | 0.10              | -                          | measured from stoney's usage report on 2026-12-07                        |
+| `reranker/bge`                                  | stoney     | 0.10              | -                          | measured from stoney's usage report on 2026-12-07                        |
+| `transcription/whisper-large-v3`                | stoney     | 0.0034 per minute | -                          | measured from stoney's usage report on 2026-12-07                        |
+| `text-generation/MinerU2.5-2509-1.2B` (OCR)     | stoney     | unpriced          |                            | stoney publishes no price; costs 0                                       |
+| `image-generation/flux`                         | stoney     | -                 | 0.0031 per 1024x1024 image | measured from stoney's usage report on 2026-12-07, which bills per pixel |
+| all models of the `*.gpu` variants              | own GPUs   | 0                 | 0                          | priced 0 on purpose: the cost is the hardware, not the call              |
 
 ### Keeping prices up to date
 

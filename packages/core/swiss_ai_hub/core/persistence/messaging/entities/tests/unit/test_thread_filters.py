@@ -8,7 +8,7 @@ class TestThreadFilters:
         f = ThreadFilters()
         assert f.search is None
         assert f.agent_id is None
-        assert f.status_thread_ids is None
+        assert f.thread_ids is None
         assert f.from_date is None
         assert f.to_date is None
 
@@ -25,6 +25,6 @@ class TestThreadFilters:
         dt = datetime(2026, 1, 1, 8, 0, 0)
         assert ThreadFilters(from_date=dt).from_date == dt
 
-    def test_status_thread_ids_list_is_preserved(self):
-        f = ThreadFilters(status_thread_ids=["a", "b"])
-        assert f.status_thread_ids == ["a", "b"]
+    def test_thread_ids_list_is_preserved(self):
+        f = ThreadFilters(thread_ids=["a", "b"])
+        assert f.thread_ids == ["a", "b"]

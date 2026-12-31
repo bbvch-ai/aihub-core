@@ -12,6 +12,7 @@ from swiss_ai_hub.api.routes import (
     AgentController,
     ApiHealthController,
     AuthProviderController,
+    BrandingController,
     DatasetController,
     EventController,
     FileController,
@@ -27,6 +28,7 @@ from swiss_ai_hub.api.routes import (
     ParsingController,
     ProcessController,
     RoleController,
+    ScheduleController,
     SuiteController,
     ThreadController,
     TokenController,
@@ -48,11 +50,17 @@ auth = TokenAndOauth2Handler.from_auth_settings()
 runner.mount(
     ApiHealthController(auth=auth).get_health().get_ready(),
     AuthProviderController(auth=auth).get_auth_providers().get_auth_provider().get_tenant_auth_provider(),
+    BrandingController(auth=auth)
+    .get_default_branding()
+    .get_keycloak_stylesheet()
+    .get_tenant_branding()
+    .get_branding_image(),
     SuiteController(auth=auth).get_suite(),
     MyTenantController(auth=auth).get_my_tenants().get_my_active_tenant().set_my_active_tenant(),
     MyAccountController(auth=auth)
     .get_my_account()
     .get_my_identity()
+    .resolve_my_access_levels()
     .get_my_dashboard()
     .update_my_dashboard()
     .update_my_locale(),
@@ -105,9 +113,24 @@ runner.mount(
     .send_process_open_form(),
     TokenController(auth=auth).create_token().list_tokens().revoke_token(),
     RoleController(auth=auth).get_role().get_roles().create_role().update_role().delete_role(),
-    AccessController(auth=auth).get_access_capabilities().get_access_presets().get_default_tenant_rules(),
+    ScheduleController(auth=auth)
+    .get_schedule_capabilities()
+    .get_schedules()
+    .get_schedule_targets()
+    .preview_schedule()
+    .get_schedule()
+    .create_schedule()
+    .update_schedule()
+    .pause_schedule()
+    .resume_schedule()
+    .delete_schedule(),
+    AccessController(auth=auth)
+    .get_access_capabilities()
+    .get_access_presets()
+    .get_default_tenant_rules()
+    .get_tenant_access_matrix(),
     OpenaiController(auth=auth)
-    .get_chat_disclaimer()
+    .with_openwebui_mods()
     .get_models()
     .get_model_with_assistants()
     .get_embeddings()
@@ -128,6 +151,7 @@ runner.mount(
     .create_namespace()
     .update_namespace()
     .get_databases()
+    .count_document_types()
     .resolve_openwebui_references()
     .get_documents_for_namespace()
     .get_document_by_id()

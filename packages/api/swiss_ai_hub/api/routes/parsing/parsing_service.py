@@ -26,10 +26,10 @@ logger = logging.getLogger(__name__)
 _mineru_settings = MineruSettings()
 _parsing_settings = ParsingSettings()
 
-# MinerU serves MINERU_API_MAX_CONCURRENT_REQUESTS (3) conversions at once and answers the rest with 503. OpenWebUI
-# parses every file of a message the moment it is uploaded, so ten PDFs ran out of their ~35s retry budget side by side
-# and the agent had to parse them again in the chat turn. Two requests at a time leave a slot for agents and
-# ingestion; the other uploads wait here, which OpenWebUI tolerates since it calls this endpoint without a timeout.
+# MinerU parses MINERU_API_MAX_CONCURRENT_REQUESTS conversions at once and queues the rest, and time in its queue
+# counts against MINERU_API_TIMEOUT. OpenWebUI parses every file of a message the moment it is uploaded, so ten PDFs
+# would fill that queue ahead of agents and ingestion. Two requests at a time leave a slot for them; the other uploads
+# wait here, before their timeout starts, which OpenWebUI tolerates since it calls this endpoint without a timeout.
 MAX_CONCURRENT_MINERU_REQUESTS = 2
 
 

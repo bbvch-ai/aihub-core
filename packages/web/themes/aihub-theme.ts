@@ -1,7 +1,7 @@
 import { definePreset } from '@primeuix/themes'
 import Aura from '@primeuix/themes/aura'
 
-const AIHubPreset = definePreset(Aura, {
+export const AIHubPreset = definePreset(Aura, {
   semantic: {
     primary: {
       50: '{surface.50}',

@@ -10,8 +10,9 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.form.elements.cascade_select import CascadeSelect
     from swiss_ai_hub.core.form.elements.checkbox import Checkbox
     from swiss_ai_hub.core.form.elements.chips_input import ChipsInput
-    from swiss_ai_hub.core.form.elements.cron_input import CronInput
+    from swiss_ai_hub.core.form.elements.column_select import ColumnSelect
     from swiss_ai_hub.core.form.elements.date_picker import DatePicker
+    from swiss_ai_hub.core.form.elements.document_type_select import DocumentTypeSelect
     from swiss_ai_hub.core.form.elements.group import Group
     from swiss_ai_hub.core.form.elements.input_number import InputNumber
     from swiss_ai_hub.core.form.elements.input_text import InputText
@@ -45,11 +46,12 @@ __all__ = [
     "AgentSelector",
     "CascadeSelect",
     "Checkbox",
-    "CronInput",
     "ChipsInput",
     "ConfigAuthorizationViolation",
     "ConfigSpecs",
     "DatePicker",
+    "ColumnSelect",
+    "DocumentTypeSelect",
     "Form",
     "FormkitElement",
     "Group",
@@ -84,13 +86,14 @@ _LAZY_IMPORTS = {
     "AgentSelector": "swiss_ai_hub.core.form.elements.agent_selector",
     "CascadeSelect": "swiss_ai_hub.core.form.elements.cascade_select",
     "Checkbox": "swiss_ai_hub.core.form.elements.checkbox",
-    "CronInput": "swiss_ai_hub.core.form.elements.cron_input",
     "ChipsInput": "swiss_ai_hub.core.form.elements.chips_input",
     "ConfigAuthorizationViolation": "swiss_ai_hub.core.form.base.config_authorization_violation",
     "ConfigSpecs": "swiss_ai_hub.core.form.config_specs",
     "DatePicker": "swiss_ai_hub.core.form.elements.date_picker",
     "Form": "swiss_ai_hub.core.form.form",
     "FormkitElement": "swiss_ai_hub.core.form.base.formkit_element",
+    "ColumnSelect": "swiss_ai_hub.core.form.elements.column_select",
+    "DocumentTypeSelect": "swiss_ai_hub.core.form.elements.document_type_select",
     "Group": "swiss_ai_hub.core.form.elements.group",
     "InputNumber": "swiss_ai_hub.core.form.elements.input_number",
     "InputText": "swiss_ai_hub.core.form.elements.input_text",

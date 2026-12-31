@@ -2,6 +2,7 @@ from typing import Annotated, Self
 
 from pydantic import Field
 from swiss_ai_hub.agent.capabilities import (
+    AgentToolFields,
     AttachedFilesFields,
     ConversationFields,
     KnowledgeFields,
@@ -20,6 +21,7 @@ from swiss_ai_hub.ee.i18n.enterprise_locale_string import EnterpriseLocaleString
 
 
 class UniversalAgentConfig(
+    AgentToolFields,
     MemoryFields,
     AttachedFilesFields,
     RecordExtractionFields,
@@ -34,7 +36,8 @@ class UniversalAgentConfig(
     """
     Configuration for UniversalAgent: the capabilities it may use as tools, the loop's limits (published by the runner
     with the blueprint's tools as options), and instructions added to its own. The document tools and table
-    extraction stay off until a profile switches them on, so a profile saved before they existed keeps its tools.
+    extraction stay off until a profile switches them on, so a profile saved before they existed keeps its tools;
+    asking other agents stays off the same way.
     """
 
     instructions: Annotated[
@@ -65,4 +68,5 @@ class UniversalAgentConfig(
             **cls.web_search_form_elements(),
             **cls.knowledge_document_form_elements(),
             **cls.record_extraction_form_elements(),
+            **cls.agent_tools_form_elements(),
         )

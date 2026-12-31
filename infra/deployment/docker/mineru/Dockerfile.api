@@ -1,8 +1,8 @@
 # MinerU API Container (Lightweight, No GPU)
 #
 # This container runs the MinerU API service that provides document parsing.
-# It uses HTTP/REST communication only - AGPL-licensed MinerU code is isolated
-# from the Apache-2.0 platform code through network boundaries.
+# It uses HTTP/REST communication only, so MinerU (MinerU Open Source License)
+# and its dependencies stay out of the platform's Python packages.
 #
 # VLM requests are routed through LiteLLM (MINERU_VLM_SERVER_URL) which handles
 # model routing to either self-hosted GPU or external cloud providers.
@@ -27,10 +27,13 @@ RUN apt-get update && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-# Install MinerU with [api] extras for uvicorn, WITHOUT [core] - no local models
+# Install MinerU WITHOUT [core] - no local models, FastAPI ships with the base package
 # This keeps the container lightweight (~500MB vs ~4GB with models)
 # Pin version for reproducible builds - update tag when changing version
-RUN pip install --no-cache-dir 'mineru[api]==2.7.5'
+RUN pip install --no-cache-dir 'mineru==3.4.5'
+
+# Callers keep every parse in their own cache, so MinerU's default of 24 hours of task output on disk only costs space
+ENV MINERU_API_TASK_RETENTION_SECONDS=600
 
 # Create non-root user for security
 RUN useradd --create-home --shell /bin/bash mineru
@@ -39,10 +42,11 @@ WORKDIR /home/mineru
 
 EXPOSE 8000
 
-# Healthcheck to verify the API is responding (MinerU uses /openapi.json)
+# /health answers 503 while MinerU's task manager is not running
 HEALTHCHECK --interval=30s --timeout=10s --retries=3 \
-    CMD curl -f http://localhost:8000/openapi.json || exit 1
+    CMD curl -f http://localhost:8000/health || exit 1
 
-# Run the MinerU API server
-ENTRYPOINT ["mineru-api"]
+# Bound to 0.0.0.0, MinerU refuses every *-http-client backend unless this flag is set; it sits in the
+# ENTRYPOINT because compose `command:` and the Helm chart's `args:` replace CMD.
+ENTRYPOINT ["mineru-api", "--allow-public-http-client"]
 CMD ["--host", "0.0.0.0", "--port", "8000"]

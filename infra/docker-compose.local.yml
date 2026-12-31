@@ -948,7 +948,7 @@ services:
   # License: Apache-2.0 — third-party (see LICENSE_REPORT.md)
   keycloak:
     container_name: keycloak
-    image: ghcr.io/bbvch-ai/aihub-core/keycloak:26.8.1
+    image: ghcr.io/bbvch-ai/aihub-core/keycloak:26.8.3
     restart: unless-stopped
     entrypoint: /bin/bash
     command:
@@ -1034,6 +1034,9 @@ services:
         max-size: 10m
         max-file: 2
     labels:
+      # Production Keycloak keeps the login theme's texts until it restarts. The digest changes with the theme, so
+      # `docker compose up` recreates Keycloak when a release changes it (start-dev on dev caches nothing).
+      - aihub.keycloak-theme-digest=277c73dd8fd53da8
       - traefik.enable=true
       - traefik.docker.network=proxy
       - traefik.http.routers.keycloak.rule=Host(`auth.${DOMAIN}`) && !PathPrefix(`/admin`)
@@ -1137,7 +1140,7 @@ services:
   # License: Apache-2.0 — third-party (see LICENSE_REPORT.md)
   nats:
     container_name: nats
-    image: ghcr.io/bbvch-ai/aihub-core/nats:2.11.4
+    image: ghcr.io/bbvch-ai/aihub-core/nats:2.14.10
     restart: always
     command: -c /etc/nats/nats-server.conf
     environment:
@@ -1165,7 +1168,7 @@ services:
   # License: BSD-3-Clause — third-party (see LICENSE_REPORT.md)
   valkey:
     container_name: valkey
-    image: ghcr.io/bbvch-ai/aihub-core/valkey:8.0.5
+    image: ghcr.io/bbvch-ai/aihub-core/valkey:8.0.13
     restart: always
     # Password authentication enabled via --requirepass.
     # --appendonly yes enables AOF persistence for durability between RDB snapshots.
@@ -1242,28 +1245,25 @@ services:
         condition: service_started
     # One-way copy of every user's sandbox home into the sandbox-files bucket. The homes volume is read-only here and
     # every write goes through the sandbox's API, so the volume stays the only place anything is written. Links are
-    # skipped rather than followed, so a link in a home cannot make the mirror copy anything outside it.
-    entrypoint: [/bin/sh, -c]
-    command:
-      - >-
-        while true; do
-        rclone sync /home mirror:sandbox-files
-        --metadata --skip-links --max-size 200M
-        --exclude "/.deleted/**" --exclude "/user/**"
-        --exclude ".cache/**" --exclude ".local/**" --exclude ".npm/**"
-        --exclude "**/.venv/**" --exclude "**/node_modules/**" --exclude "**/__pycache__/**"
-        --backup-dir "mirror:sandbox-files/.deleted/$$(date +%Y-%m-%dT%H%M%S)"
-        --log-level NOTICE;
-        sleep ${SANDBOX_MIRROR_INTERVAL_SECONDS};
-        done
+    # skipped rather than followed, so a link in a home cannot make the mirror copy anything outside it. It copies at
+    # most SANDBOX_MIRROR_MAX_HOME_MB of each home's live copy, newest files first (sandbox-mirror.sh).
+    entrypoint: [/bin/sh, /usr/local/bin/sandbox-mirror.sh]
     environment:
+      SANDBOX_MIRROR_INTERVAL_SECONDS: ${SANDBOX_MIRROR_INTERVAL_SECONDS}
+      SANDBOX_MIRROR_MAX_HOME_MB: ${SANDBOX_MIRROR_MAX_HOME_MB}
       RCLONE_CONFIG_MIRROR_TYPE: s3
       RCLONE_CONFIG_MIRROR_PROVIDER: SeaweedFS
       RCLONE_CONFIG_MIRROR_ENDPOINT: http://seaweedfs-s3:9000
       RCLONE_CONFIG_MIRROR_ACCESS_KEY_ID: ${SANDBOX_MIRROR_S3_ACCESS_KEY}
       RCLONE_CONFIG_MIRROR_SECRET_ACCESS_KEY: ${SANDBOX_MIRROR_S3_SECRET_KEY}
       RCLONE_CONFIG_MIRROR_NO_CHECK_BUCKET: 'true'
-    volumes: ['${VOLUME_ROOT:-./.docker-volumes}/open-terminal:/home:ro']
+    volumes:
+      - ${VOLUME_ROOT:-./.docker-volumes}/open-terminal:/home:ro
+      - ./configs/sandbox-mirror/sandbox-mirror.sh:/usr/local/bin/sandbox-mirror.sh:ro
+    # The digest changes with the script, so `docker compose up` recreates the mirror when a release changes only it;
+    # the bind-mounted file alone changes nothing compose compares.
+    labels:
+      aihub.sandbox-mirror-digest: sha256:d33a069a2953f8bc
     networks:
       - backend  # reaches seaweedfs-s3; never code-sandbox, so the sandbox has no path to it
     logging:
@@ -1592,7 +1592,7 @@ services:
   # License: MIT — third-party (see LICENSE_REPORT.md)
   litellm:
     container_name: litellm
-    image: ghcr.io/bbvch-ai/aihub-core/litellm:v1.106.4
+    image: ghcr.io/bbvch-ai/aihub-core/litellm:v1.108.33
     restart: always
     ports: [4000:4000]
     environment:
@@ -1738,7 +1738,7 @@ services:
   # License: MIT — third-party (see LICENSE_REPORT.md)
   open-terminal:
     container_name: open-terminal
-    image: ghcr.io/bbvch-ai/aihub-core/open-terminal-office:0.11.34-4
+    image: ghcr.io/bbvch-ai/aihub-core/open-terminal-office:0.11.34-6
     restart: always
     ports: [8200:8000]
     volumes: ['${VOLUME_ROOT:-./.docker-volumes}/open-terminal:/home']
@@ -1865,23 +1865,26 @@ services:
   # License: Apache-2.0 — own image (see LICENSES.md)
   mineru-api:
     container_name: mineru-api
-    image: ghcr.io/bbvch-ai/aihub-core/mineru-api:v2.7.5
+    image: ghcr.io/bbvch-ai/aihub-core/mineru-api:v3.4.5
     restart: always
     # Caps the VLM calls one parse keeps open (MinerU's default is 100). Every parse runs its own cap, so up to
     # MINERU_API_MAX_CONCURRENT_REQUESTS x 8 calls reach LiteLLM at once; at 5 x 100 its single process stalls for
     # 10 s and more. A CLI flag only: MinerU reads no environment variable for it.
     command: [--host, 0.0.0.0, --port, '8000', --max-concurrency, '8']
-    ports: [8002:8000]
+    # Loopback only: with --allow-public-http-client, whoever reaches mineru-api can have it send
+    # MINERU_VL_API_KEY (the LiteLLM master key) to a server_url of their choice. Every container that calls it
+    # already holds that key.
+    ports: [127.0.0.1:8002:8000]
     environment:
       # VLM routing through LiteLLM: mineru_vl_utils' HTTP client reads only these MINERU_VL_* variables
       MINERU_VL_SERVER: http://litellm:4000/v1
       MINERU_VL_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VL_MODEL_NAME: ${MINERU_VLM_NAME}
-      # Processing configuration. This cap is the only server-wide memory bound:
-      # baseline + cap x (MINERU_PAGE_BATCH_SIZE x ~30 MB) must fit the memory limit below.
+      MINERU_VL_MODEL_NAME: text-generation/MinerU2.5-2509-1.2B
+      # Processing configuration. This cap is the only server-wide memory bound: baseline + cap x
+      # (MINERU_PAGE_BATCH_SIZE x ~33 MB on MinerU 3.4) must fit the memory limit below.
       MINERU_API_MAX_CONCURRENT_REQUESTS: ${MINERU_API_MAX_CONCURRENT_REQUESTS}
     healthcheck:
-      test: [CMD, curl, -f, http://localhost:8000/openapi.json]
+      test: [CMD, curl, -f, http://localhost:8000/health]
       timeout: 10s
       interval: 30s
       retries: 3
@@ -1897,7 +1900,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 4G
+          memory: 5G
     networks:
       - backend
 
@@ -1957,7 +1960,7 @@ services:
     # both networks — and the egress address is NOT reachable container-to-container,
     # because egress sets enable_icc=false (an iptables DROP, so a client hangs on connect
     # rather than getting a refusal). Three OTLP clients sit on egress as well (imap_agent,
-    # email_classification_agent, release_notes_agent), so for them the bare name is ambiguous by construction.
+    # email_classification_agent, jira_agent), so for them the bare name is ambiguous by construction.
     # The alias below is registered on backend only and can therefore resolve to nothing
     # but the reachable address; every OTLP client targets it instead of the name.
     networks:
@@ -1976,15 +1979,12 @@ services:
   # License: Open WebUI License (modified BSD-3-Clause) — third-party (see LICENSE_REPORT.md)
   open-webui:
     container_name: open-webui
-    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-1
+    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-3
     restart: always
-    volumes:
-      - ${VOLUME_ROOT:-./.docker-volumes}/open-webui:/app/backend/data
-      - ./configs/openwebui/disclaimer/loader.js:/app/build/static/loader.js:ro
-      - ./configs/openwebui/style/custom.css:/app/build/static/custom.css:ro
+    volumes: ['${VOLUME_ROOT:-./.docker-volumes}/open-webui:/app/backend/data']
     configs:
-      - source: openwebui-disclaimer
-        target: /app/build/static/aihub-disclaimer.json
+      - source: openwebui-mods
+        target: /app/build/static/aihub-mods.json
     depends_on:
       otel-collector:
         condition: service_started
@@ -2002,6 +2002,8 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+      sysadmin-api:
+        condition: service_started
     environment:
       # --- General Settings ---
       WEBUI_NAME: Swiss AI-Hub
@@ -2119,6 +2121,7 @@ services:
 
       # --- AI-Hub Internal Connection ---
       AIHUB_BASE_URL: http://api:8000
+      AIHUB_SYSADMIN_API_URL: http://sysadmin-api:8000/api/v1
       AIHUB_FRONTEND_URL: https://${DOMAIN}
       AIHUB_SUPERUSER_API_KEY: ${SUPERUSER_TOKEN}
       OPEN_WEBUI_SIGNING_SECRET: ${AUTH_OPEN_WEBUI_SIGNING_SECRET}
@@ -2201,6 +2204,11 @@ services:
       # Attach Webpage first fetches the page itself, and without a user agent it sends aiohttp's default, which
       # Wikipedia refuses with 403. Wikimedia asks for a name and a contact.
       USER_AGENT: Swiss-AI-Hub (+https://docs.ai-hub.bbv.ch/)
+      # Attach Webpage reads the page with OpenWebUI's loader, which follows no redirect and gives up on a page still
+      # loading after 10 s: 17 of 30 news and government sites failed. A link pasted into the message is read by the
+      # agent instead. Seeded on first boot only, and admins always see the entry: an existing deployment turns it off
+      # under Admin Panel > Settings > Interface > Visibility.
+      UI_VISIBILITY: '{"chat.attach_webpage": false}'
       FILE_IMAGE_COMPRESSION_WIDTH: 796
       FILE_IMAGE_COMPRESSION_HEIGHT: 796
 
@@ -2232,7 +2240,7 @@ services:
       USER_PERMISSIONS_FEATURES_CODE_INTERPRETER: true
       USER_PERMISSIONS_FEATURES_NOTES: true
     healthcheck:
-      test: [CMD, curl, -f, http://localhost:8080/health]
+      test: [CMD, curl, -f, http://localhost:8080/_aihub/mods/ready]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -2260,11 +2268,14 @@ services:
       - traefik.http.routers.openwebui-static.priority=2000
       - traefik.http.routers.openwebui-static.entrypoints=websecure
       - traefik.http.routers.openwebui-static.middlewares=openwebui-static-middleware
+      # Control is internal-only, including the stripped alias and encoded slashes decoded by ASGI.
       - traefik.http.routers.openwebui-path.rule=Host(`openwebui.${DOMAIN}`) && PathPrefix(`/openwebui`)
+        && !PathRegexp(`(?i)^/(openwebui(/|%2f))?_aihub(/|%2f)mods(/|%2f)control`)
       - traefik.http.routers.openwebui-path.priority=3000
       - traefik.http.routers.openwebui-path.entrypoints=websecure
       - traefik.http.routers.openwebui-path.middlewares=openwebui-strip-middleware
-      - traefik.http.routers.openwebui-default.rule=Host(`openwebui.${DOMAIN}`)
+      - traefik.http.routers.openwebui-default.rule=Host(`openwebui.${DOMAIN}`) &&
+        !PathRegexp(`(?i)^/(openwebui(/|%2f))?_aihub(/|%2f)mods(/|%2f)control`)
       - traefik.http.routers.openwebui-default.priority=500
       - traefik.http.routers.openwebui-default.entrypoints=websecure
       - traefik.http.routers.openwebui-default.middlewares=openwebui-default-middleware
@@ -2283,7 +2294,7 @@ services:
       - traefik.http.middlewares.openwebui-strip-prefix.stripprefix.prefixes=/openwebui
       - traefik.http.middlewares.openwebui-default-middleware.chain.middlewares=security-headers@file,openwebui-iframe,openwebui-forwarded-headers
       - traefik.http.middlewares.openwebui-iframe.headers.customResponseHeaders.Content-Security-Policy=frame-ancestors
-        'self' https://${DOMAIN}
+        'self' https://${DOMAIN} https://sysadmin.${DOMAIN}
       - traefik.http.middlewares.openwebui-iframe.headers.customResponseHeaders.X-Frame-Options=SAMEORIGIN
       - traefik.http.middlewares.openwebui-forwarded-headers.headers.customrequestheaders.X-Forwarded-Proto=https
       - traefik.http.middlewares.openwebui-forwarded-headers.headers.customrequestheaders.X-Forwarded-Host=openwebui.${DOMAIN}
@@ -2326,6 +2337,27 @@ services:
         max-file: 2
     networks:
       - data
+
+  # License: Open WebUI License (modified BSD-3-Clause) — third-party (see LICENSE_REPORT.md)
+  openwebui-mods-init:
+    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-3
+    restart: 'no'
+    depends_on:
+      open-webui:
+        condition: service_healthy
+      sysadmin-api:
+        condition: service_started
+    environment:
+      AIHUB_SYSADMIN_API_URL: http://sysadmin-api:8000/api/v1
+      AIHUB_SUPERUSER_API_KEY: ${SUPERUSER_TOKEN}
+    entrypoint: [python, -m, aihub_mods.initialize]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: 2
+    networks:
+      - backend
   # ===================================================================
   # Dagster Stack (Data Pipeline Orchestration)
   # ===================================================================
@@ -2751,6 +2783,7 @@ services:
       OPENWEBUI_WEBHOOK_SECRET: ${OPENWEBUI_WEBHOOK_SECRET}
       OPENWEBUI_SERVICE_ACCOUNT_ID: ${OPENWEBUI_SERVICE_ACCOUNT_ID}
       OPENWEBUI_CONVERSATION_METADATA_MODEL: text-generation/gemma-4-31B-it
+      OPENWEBUI_MODS_DEFAULTS: ${OPENWEBUI_MODS_DEFAULTS:-[]}
 
       # NATs
       NATS_ENDPOINT: nats://nats:4222
@@ -2767,8 +2800,9 @@ services:
       SCHEDULER_REDIS_KEY_PREFIX: ${SCHEDULER_REDIS_KEY_PREFIX}
       SCHEDULER_EVENT_RETENTION_DAYS: ${SCHEDULER_EVENT_RETENTION_DAYS}
       SCHEDULER_RETENTION_INTERVAL_SECONDS: ${SCHEDULER_RETENTION_INTERVAL_SECONDS}
-      SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH: ${SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH}
+      SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH: ${SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH}
       SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH: ${SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH}
+      SCHEDULER_MAX_RUNS_PER_OWNER_PER_MONTH: ${SCHEDULER_MAX_RUNS_PER_OWNER_PER_MONTH}
 
       # Agent/process discovery rounds
       DISCOVERY_INTERVAL_SECONDS: ${DISCOVERY_INTERVAL_SECONDS}
@@ -2788,7 +2822,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: http://litellm:4000
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: text-generation/MinerU2.5-2509-1.2B
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -2814,6 +2848,7 @@ services:
       INCIDENT_GITHUB_INSTALLATION_ID: ${INCIDENT_GITHUB_INSTALLATION_ID}
       INCIDENT_GITHUB_PRIVATE_KEY: ${INCIDENT_GITHUB_PRIVATE_KEY}
       API_REQUEST_MAX_BODY_BYTES: ${API_REQUEST_MAX_BODY_BYTES}
+      API_REQUEST_MY_FILES_MAX_UPLOAD_MB: ${API_REQUEST_MY_FILES_MAX_UPLOAD_MB}
       AGENT_INLINE_FILE_MAX_FILE_BYTES: ${AGENT_INLINE_FILE_MAX_FILE_BYTES}
       AGENT_INLINE_FILE_MAX_FILES_PER_REQUEST: ${AGENT_INLINE_FILE_MAX_FILES_PER_REQUEST}
       AGENT_INLINE_IMAGE_MAX_BYTES: ${AGENT_INLINE_IMAGE_MAX_BYTES}
@@ -2980,9 +3015,17 @@ services:
       AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES: ${AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES}
       AIHUB_USER_SIGNUP_REGULAR_USER_ROLES: ${AIHUB_USER_SIGNUP_REGULAR_USER_ROLES}
       AIHUB_INTERNAL_API_BASE_URL: http://api:8000
+      # Same tenant as the api's: the login page shows its branding, and users of several tenants fall back to it.
+      AIHUB_STARTUP_TENANT_ID: ${AIHUB_STARTUP_TENANT_ID}
 
       # Mongo DB — durable storage for tenant metadata, roles, dashboards
       MONGO_CONNECTION_STRING: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@ferretdb:27017/
+
+      # Private Open WebUI mod source archives
+      S3_STORAGE_ENDPOINT: http://seaweedfs-s3:9000
+      S3_STORAGE_ACCESS_KEY: ${S3_STORAGE_ACCESS_KEY}
+      S3_STORAGE_SECRET_KEY: ${S3_STORAGE_SECRET_KEY}
+      S3_STORAGE_URL_SIGNING_SECRET: ${S3_STORAGE_SECRET_KEY}
 
       # NATS + Redis — required by the medium lifespan in
       # sysadmin_runner.py (ADR 2026_05_26_sysadmin_api_full_self_contained_lifespan).
@@ -3002,6 +3045,7 @@ services:
       OPENWEBUI_SCIM_TOKEN: ${OPENWEBUI_SCIM_TOKEN}
       OPENWEBUI_WEBHOOK_SECRET: ${OPENWEBUI_WEBHOOK_SECRET}
       OPENWEBUI_SERVICE_ACCOUNT_ID: ${OPENWEBUI_SERVICE_ACCOUNT_ID}
+      OPENWEBUI_MODS_DEFAULTS: ${OPENWEBUI_MODS_DEFAULTS:-[]}
 
       # OpenTelemetry Configuration
       OTEL_ENABLED: ${OTEL_ENABLED}
@@ -3025,6 +3069,7 @@ services:
       - traefik.enable=true
       - traefik.docker.network=proxy
       - traefik.http.routers.sysadmin-api.rule=Host(`sysadmin.${DOMAIN}`) && PathPrefix(`/api/v1`)
+        && !PathRegexp(`(?i)^/api(/|%2f)v1(/|%2f)internal(/|%2f|$)`)
       - traefik.http.routers.sysadmin-api.priority=6000
       - traefik.http.routers.sysadmin-api.entrypoints=websecure
       - traefik.http.routers.sysadmin-api.middlewares=security-headers@file
@@ -3053,6 +3098,7 @@ services:
       MAIN_APP_URL: https://${DOMAIN}
       # LiteLLM's admin UI (oauth2proxy-litellm), the target of the LLM usage links.
       LITELLM_ADMIN_URL: https://litellm.${DOMAIN}
+      WEBUI_URL: https://openwebui.${DOMAIN}
     healthcheck:
       test: [CMD, wget, --spider, -q, http://127.0.0.1:8080/]
       interval: 30s
@@ -3086,6 +3132,7 @@ services:
       - traefik.http.routers.sysadmin-web-index.entrypoints=websecure
       - traefik.http.routers.sysadmin-web-index.middlewares=sysadmin-web-standard-middleware
       - traefik.http.routers.sysadmin-web-default.rule=Host(`sysadmin.${DOMAIN}`)
+        && !PathRegexp(`(?i)^/api(/|%2f)v1(/|%2f)internal(/|%2f|$)`)
       - traefik.http.routers.sysadmin-web-default.priority=100
       - traefik.http.routers.sysadmin-web-default.entrypoints=websecure
       - traefik.http.routers.sysadmin-web-default.middlewares=sysadmin-web-standard-middleware
@@ -3135,7 +3182,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: http://litellm:4000
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: text-generation/MinerU2.5-2509-1.2B
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -3224,7 +3271,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: http://litellm:4000
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: text-generation/MinerU2.5-2509-1.2B
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -3329,12 +3376,21 @@ services:
       PLAYWRIGHT_PROXY_URL: http://browser-proxy:3128
       SEARXNG_BASE_URL: http://searxng:8080
 
+      # Staan (paid web search; an empty key keeps web search on SearXNG). Its requests leave through the browser's
+      # filtering proxy, the agent's only way out.
+      STAAN_API_KEY: ${STAAN_API_KEY}
+      STAAN_PROXY_URL: http://browser-proxy:3128
+
+      # Where the users are: the agent answers country-dependent questions for it and takes today's date from it
+      DEPLOYMENT_COUNTRY: ${DEPLOYMENT_COUNTRY}
+      DEPLOYMENT_TIMEZONE: ${DEPLOYMENT_TIMEZONE}
+
       # MinerU (document parsing)
       MINERU_API_BASE_URL: http://mineru-api:8000
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: http://litellm:4000
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: text-generation/MinerU2.5-2509-1.2B
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -3499,7 +3555,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: http://litellm:4000
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: text-generation/MinerU2.5-2509-1.2B
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -3591,7 +3647,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: http://litellm:4000
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: text-generation/MinerU2.5-2509-1.2B
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -3678,7 +3734,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: http://litellm:4000
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: text-generation/MinerU2.5-2509-1.2B
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -3890,7 +3946,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: http://litellm:4000
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: text-generation/MinerU2.5-2509-1.2B
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -4212,7 +4268,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: http://litellm:4000
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: text-generation/MinerU2.5-2509-1.2B
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -4263,10 +4319,10 @@ services:
       - storage
       - egress  # Outbound access to external IMAP servers
   # License: Apache-2.0 — own image (see LICENSES.md)
-  release_notes_agent:
-    container_name: release-notes-agent
+  jira_agent:
+    container_name: jira-agent
     restart: always
-    image: ghcr.io/bbvch-ai/aihub-core/release_notes_agent:latest
+    image: ghcr.io/bbvch-ai/aihub-core/jira_agent:latest
     depends_on:
       otel-collector:
         condition: service_started
@@ -4279,7 +4335,7 @@ services:
       # Decrypts the profile's secret fields (Password inputs) when a run validates its config.
       AIHUB_CONFIG_ENCRYPTION_KEY: ${AIHUB_CONFIG_ENCRYPTION_KEY}
 
-      # LiteLLM Access (release notes, translations, titles and follow-ups)
+      # LiteLLM Access (JQL conditions, answers, translations, titles and follow-ups)
       LITE_LLM_PROXY_BASE_URL: http://litellm:4000
       LITE_LLM_PROXY_API_KEY: ${LITELLM_MASTER_KEY}
 
@@ -4319,7 +4375,7 @@ services:
       OTEL_ENABLED: ${OTEL_ENABLED}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-backend:4317
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
-      OTEL_RESOURCE_SERVICE_NAME: release-notes-agent
+      OTEL_RESOURCE_SERVICE_NAME: jira-agent
       OTEL_RESOURCE_SERVICE_VERSION: latest
       OTEL_RESOURCE_SERVICE_NAMESPACE: swiss-ai-hub
     healthcheck:
@@ -4367,7 +4423,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: http://litellm:4000
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: text-generation/MinerU2.5-2509-1.2B
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -4773,6 +4829,6 @@ networks:
     driver: bridge
     internal: true
 configs:
-  openwebui-disclaimer:
+  openwebui-mods:
     content: |-
       {"parentOrigin": "https://${DOMAIN}"}

@@ -1,6 +1,6 @@
 ---
 test: Dies ist ein Test
-welcome: Willkommen im bbv ai-hub
+welcome: Willkommen bei {appTitle}
 common:
   actions:
     save: Speichern
@@ -82,6 +82,9 @@ http_error:
     404: Entschuldigung, wir konnten diese Seite nicht finden.
     405: Diese Aktion ist hier nicht erlaubt.
     408: Die Anfrage hat das Zeitlimit überschritten. Bitte versuchen Sie es erneut.
+    413: Die Datei ist zu gross.
+    415: Dieser Dateityp wird nicht unterstützt.
+    422: Einige der eingegebenen Werte sind ungültig.
     429: Zu viele Anfragen.
 
     # 5xx Server Errors
@@ -89,6 +92,9 @@ http_error:
     502: Ein Serverfehler ist aufgetreten. Bitte versuchen Sie es erneut.
     503: Unser Dienst ist vorübergehend nicht verfügbar.
     504: Ein Server antwortet nicht. Bitte versuchen Sie es erneut.
+  access_refused_hint: Wählen Sie Ressourcen, auf die Sie Zugriff haben, oder bitten Sie eine Administratorin oder einen Administrator um Zugriff.
+  unknown: Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.
+  back_to_start: Zurück zur Startseite
 user:
   title: Benutzer
   logout: Abmelden
@@ -189,7 +195,26 @@ chat:
   assistant: Assistent
   document: Dokument
   image: Bild
+  startup:
+    welcome: Willkommen bei AI Hub
+    welcome_named: Willkommen bei AI Hub, {name}
+    first_login_note: Die erste Anmeldung kann bis zu einer Minute dauern, während
+      wir Ihren Zugang einrichten.
+    progress_label: Fortschritt beim Starten des Chats
+    step_chat: Ihr Chat wird vorbereitet
+    step_assistants: Ihre Assistenten werden geladen
+    slow: Das dauert länger als üblich. Wir arbeiten noch daran.
+    failed_title: Der Chat ist nicht gestartet
+    failed_description: Er ist noch immer nicht bereit.
+    retry: Erneut versuchen
+    open_anyway: Chat trotzdem öffnen
+    no_assistants: Ihnen stehen noch keine Assistenten zur Verfügung. Bitten Sie Ihre
+      Administration um Zugriff.
 event:
+  delegatedProgress:
+    summary: '{agent} hat begonnen: {step}'
+  inTheLoopTimeout:
+    summary: Keine Antwort innerhalb von {seconds} s, der Lauf ging ohne sie weiter.
   list:
     firstInteraction: 'Erste Interaktion:'
     lastInteraction: 'Letzte Interaktion:'
@@ -562,6 +587,13 @@ document:
     number_of_pages: Anzahl der Seiten
     download: Download
     is_processing: Verarbeitung läuft
+    ingestion_retrying: Neuer Versuch
+    ingestion_retrying_hint: Die Verarbeitung ist {count}-mal fehlgeschlagen. Sie
+      wird automatisch wiederholt.
+    ingestion_failed: Verarbeitung fehlgeschlagen
+    ingestion_failed_hint: Die Verarbeitung ist {count}-mal fehlgeschlagen und wird
+      nicht mehr wiederholt. Sie wird erneut versucht, wenn sich die Datei ändert
+      oder die Pipeline aktualisiert wird.
     actions: Aktionen
     selected_count: '{count} Dokument(e) ausgewählt'
   delete:
@@ -608,6 +640,44 @@ knowledge:
         unsupported_file_type: 'Eine Datei hat einen nicht unterstützten Dateityp.
           Unterstützte Typen sind: {supportedTypes} | {count} Dateien haben einen
           nicht unterstützten Dateityp. Unterstützte Typen sind: {supportedTypes}'
+        content_mismatch:
+          summary: Dateiinhalt passt nicht zum Dateinamen
+          detail: '«{name}» endet auf {extension}, der Inhalt wurde aber erkannt als:
+            {actual}. Öffnen Sie die Datei in der Anwendung, aus der sie stammt, und
+            speichern oder exportieren Sie sie erneut im Format {expected}, oder laden
+            Sie sie mit der Dateiendung hoch, die zum Inhalt passt.'
+          detail_unknown: «{name}» endet auf {extension}, der Inhalt entspricht aber
+            nicht dem Format {expected}. Öffnen Sie die Datei in der Anwendung, aus
+            der sie stammt, und speichern oder exportieren Sie sie erneut im Format
+            {expected}.
+        unreadable:
+          summary: Datei konnte nicht gelesen werden
+          detail: «{name}» konnte nicht gelesen werden und wurde nicht hinzugefügt.
+            Liegt die Datei in OneDrive oder einem anderen Cloud-Ordner, machen Sie
+            sie zuerst offline verfügbar. Prüfen Sie andernfalls, ob die Datei noch
+            existiert und nicht in einer anderen Anwendung geöffnet ist, und wählen
+            Sie sie erneut aus.
+        password_protected:
+          summary: Datei ist passwortgeschützt
+          detail: '«{name}» ist passwortgeschützt, daher kann ihr Inhalt nicht gelesen
+            werden. Öffnen Sie die Datei in der Anwendung, aus der sie stammt, entfernen
+            Sie das Passwort (in Microsoft Office: Datei › Informationen › Schützen
+            › Mit Kennwort verschlüsseln, dann das Kennwort löschen), speichern Sie
+            sie und laden Sie sie erneut hoch.'
+      file_kinds:
+        pdf: PDF
+        word: Word-Dokument
+        excel: Excel-Arbeitsmappe
+        powerpoint: PowerPoint-Präsentation
+        legacy_office: älteres Office-Format (.doc, .xls, .ppt)
+        zip: ZIP-Archiv
+        png: PNG-Bild
+        jpeg: JPEG-Bild
+        gif: GIF-Bild
+        webp: WebP-Bild
+        bmp: BMP-Bild
+        tiff: TIFF-Bild
+        html: Webseite (HTML)
       actions:
         upload: Hochladen
         cancel: Abbrechen
@@ -766,16 +836,14 @@ auth:
     title: Anmelden
     description: Bitte melden Sie sich an, um auf die Anwendung zuzugreifen
     tagline: Erleben Sie die Zukunft der künstlichen Intelligenz
-    welcome: Willkommen im AI Hub von {companyName}
+    welcome: Willkommen bei {appTitle}
     welcomeProvider: Willkommen im AI Hub — Anmeldung mit {provider}
     pleaseLogin: Bitte melden Sie sich an
     pleaseLoginWith: Bitte melden Sie sich mit {provider} an
     useOrganisationLink: Bitte verwenden Sie den Anmeldelink Ihrer Organisation. Falls
       Sie ihn nicht haben, kontaktieren Sie Ihren Administrator.
-    adminLogin: Anmeldung für Administratoren
     loginWith: Anmelden mit {provider}
     customSolutions: Massgeschneiderte KI-Lösungen für Ihr Unternehmen
-    logoAlt: Logo des Unternehmens
 timerange:
   1h: 1 Stunde
   24h: 1 Tag
@@ -790,6 +858,7 @@ dashboard:
   users: AI-Hub Benutzer
   unknown_agent: Unbekannter Agent
   add_widget: Widget hinzufügen
+  remove_widget: Widget entfernen
   select_data_type: Datentyp auswählen
   select_agent: Einen Agenten auswählen (Optional)
   create: Erstellen
@@ -1078,6 +1147,17 @@ lib:
       placeholder: Zeitzone auswählen
       help: Die Cron-Positionen werden in dieser Zeitzone interpretiert, damit ein
         täglicher Zeitplan über Zeitumstellungen hinweg dieselbe Uhrzeit behält.
+  documentTypes:
+    placeholder: "Typ wählen, den dieses Profil liest"
+    help: "Gelesen werden nur Dokumente dieses Typs."
+    noCollections: "Zuerst die Sammlungen des Profils hinzufügen: Die Typen stammen aus dem, was die Ingestion darin klassifiziert hat."
+    empty: "Die Ingestion hat in diesen Sammlungen noch kein Dokument klassifiziert, daher gibt es keinen Typ zur Auswahl."
+    untyped: "{count} Dokumente in diesen Sammlungen haben keinen Typ und werden nicht gelesen."
+    notFound: "{type} (in diesen Sammlungen nicht gefunden)"
+  columnSelect:
+    placeholder: "Spalten wählen oder eintippen"
+    add: "„{column}“ hinzufügen"
+    filter: "Suchen oder neue Spalte eintippen"
   knowledgeCollections:
     placeholder: Sammlungen auswählen
     help: Nur die ausgewählten Sammlungen werden durchsucht.
@@ -1166,7 +1246,16 @@ memory:
       message: Alle Erinnerungen konnten nicht gelöscht werden. Bitte versuchen Sie
         es erneut.
 openwebui:
-  default_disclaimer: KI kann Fehler machen. Bitte überprüfen Sie die Antworten.
+  mods:
+    changed_title: Chat-Anpassungen wurden geändert
+    changed_detail: Laden Sie die Seite im Browser neu, wenn Sie die aktualisierte
+      Oberfläche verwenden möchten. Dabei können ungesendete Eingaben oder nicht gespeicherte
+      Änderungen verloren gehen.
+    failed_title: Einige Chat-Anpassungen konnten nicht geladen werden
+    failed_detail: Laden Sie die Seite im Browser neu, um es erneut zu versuchen.
+      Falls das Problem weiterhin besteht, wenden Sie sich bitte an Ihren Administrator.
+      Dabei können ungesendete Eingaben oder nicht gespeicherte Änderungen verloren
+      gehen.
   memories:
     title: Agent-Erinnerungen
     select_agent: Agent auswählen
@@ -1251,6 +1340,7 @@ userFiles:
   toast:
     uploaded: '{count} Datei(en) hochgeladen'
     uploadFailed: Hochladen fehlgeschlagen
+    tooLarge: 'Grösser als {size}: {names}'
     changeFailed: Die Änderung ist fehlgeschlagen
 token:
   title: API-Token
@@ -1306,3 +1396,132 @@ token:
     cancel: Abbrechen
     proceed: Widerrufen
     success: Token widerrufen
+schedules:
+  title: Zeitpläne
+  create: Neuer Zeitplan
+  empty: Noch keine Zeitpläne.
+  intro: 'Ein Zeitplan startet einen Agenten automatisch zu den festgelegten Zeiten.
+    Planen Sie eine eigene Nachricht an einen Chat-Agenten: Sie wird jeweils in Ihrem
+    Namen gesendet.'
+  editor:
+    repeat: Wiederholen
+    weekday: Tag
+    hour: Stunde
+    minute: Minute
+    minute_past_the_hour: Minute nach der vollen Stunde
+    not_valid: Kein gültiger Zeitplan
+    presets:
+      hourly: Stündlich
+      daily: Täglich
+      weekdays: Werktags
+      weekly: Wöchentlich
+      custom: Benutzerdefiniert
+  edit:
+    title_create: Neuer Zeitplan
+    title_edit: Zeitplan bearbeiten
+    kind:
+      label: Art
+      help_personal: 'Sendet eine von Ihnen verfasste Nachricht zu den festgelegten
+        Zeiten an einen Chat-Agenten, als hätten Sie sie selbst gesendet. Beispiel:
+        jeden Morgen eine Zusammenfassung der Tickets von gestern. Nur Sie können
+        den Zeitplan ändern.'
+      help_system: 'Startet einen Agenten, der seine Aufgabe selbstständig erledigt.
+        Sie schreiben keine Nachricht. Beispiel: jede Stunde einen gemeinsamen Posteingang
+        sortieren. Der Zeitplan gehört Ihrer Organisation.'
+    name:
+      label: Name
+      placeholder: z. B. Posteingang am Morgen sortieren
+    agent:
+      label: Agent
+      placeholder: Agent auswählen
+      empty: Es ist kein Agent verfügbar, den Sie planen können.
+      help_personal: Nur Chat-Agenten, die Sie nutzen dürfen, werden angezeigt.
+      help_system: Nur Agenten, die nach Zeitplan laufen können, werden angezeigt.
+        Sie müssen den Agenten verwalten dürfen.
+      fixed: Der Agent eines Zeitplans lässt sich nicht ändern. Erstellen Sie einen
+        neuen Zeitplan für einen anderen Agenten.
+    message:
+      label: Nachricht
+      placeholder: z. B. Fasse die Tickets von gestern zusammen
+      help: Wird jeweils an den Agenten gesendet, als hätten Sie sie eingegeben.
+    scope_not_applied: Vorerst können die Läufe alles nutzen, was Sie selbst nutzen
+      dürfen. Einen Zeitplan auf bestimmte Agenten und Wissen zu beschränken, ist
+      noch nicht möglich.
+    preview:
+      title: Nächste Läufe
+      invalid: 'Dieser Zeitplan ist ungültig: {reason}'
+      no_backfill: Läufe, die vor dem Speichern fällig waren, werden nicht gestartet.
+      rejected: 'Dieser Zeitplan kann nicht gespeichert werden: {reason}'
+      rejected_paused: 'Pausiert lässt sich dieser Zeitplan speichern, aber erst fortsetzen,
+        wenn dies behoben ist: {reason}'
+    cancel: Abbrechen
+    save: Speichern
+    saved: Zeitplan gespeichert
+    error: Der Zeitplan konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.
+  list:
+    name: Name
+    owner: Besitzer
+    agent: Agent
+    when: Wann
+    next_run: Nächster Lauf
+    last_run: Letzter Lauf
+    never_run: Noch nicht gelaufen
+    status: Status
+    active: Aktiv
+    pause: Pausieren
+    resume: Fortsetzen
+    edit: Bearbeiten
+    delete: Löschen
+    paused: Zeitplan pausiert
+    resumed: Zeitplan fortgesetzt
+    toggle_failed: Der Zeitplan konnte nicht geändert werden
+  outcome:
+    started: Gestartet
+    failed_to_start: Start fehlgeschlagen
+    blocked: Nicht gestartet
+  status:
+    ok: Aktiv
+    paused: Pausiert
+    agent_offline: Agent offline
+    agent_not_schedulable: Kann nicht laufen
+    invalid_schedule: Ungültiger Zeitplan
+    profile_missing: Agent gelöscht
+    over_limit: Über dem Laufzeitlimit
+    blocked: Gestoppt
+  status_help:
+    ok: Läuft zum nächsten angezeigten Zeitpunkt.
+    paused: Läuft erst wieder nach dem Fortsetzen. In der Pause verpasste Läufe werden
+      nicht gestartet.
+    agent_offline: Der Agent läuft nicht, daher werden fällige Läufe übersprungen,
+      bis er wieder da ist.
+    agent_not_schedulable: Der Agent unterstützt keine Zeitpläne mehr, daher läuft
+      nichts.
+    invalid_schedule: Der gespeicherte Zeitplan ist ungültig und läuft nie. Bearbeiten
+      Sie ihn, um ihn zu korrigieren.
+    profile_missing: Das Agentenprofil existiert nicht mehr, daher läuft nichts. Löschen
+      Sie diesen Zeitplan.
+    over_limit: Läuft häufiger, als dieses Deployment für einen Zeitplan erlaubt,
+      daher läuft nichts. Bearbeiten Sie ihn, damit er seltener läuft.
+    blocked: Der Besitzer darf diesen Zeitplan nicht mehr ausführen, daher läuft nichts,
+      bis sich das ändert.
+  kind:
+    personal: Persönlich
+    system: System
+  blocked_reason:
+    owner_deleted: Das Konto des Besitzers existiert nicht mehr.
+    owner_left_tenant: Der Besitzer ist nicht mehr Mitglied dieser Organisation.
+    owner_disabled: Das Konto des Besitzers ist deaktiviert.
+    owner_lost_schedule_access: Der Besitzer darf keine Nachrichten mehr planen.
+    owner_lost_agent_access: Der Besitzer darf diesen Agenten nicht mehr nutzen.
+  delete:
+    confirm: Diesen Zeitplan löschen?
+    explanation: «{name}» startet keine Läufe mehr. Frühere Läufe bleiben im Verlauf
+      erhalten.
+    cancel: Abbrechen
+    proceed: Löschen
+    success: Zeitplan gelöscht
+    failed: Zeitplan konnte nicht gelöscht werden
+  agent_link:
+    some: Dieser Agent läuft nach {count} Zeitplan | Dieser Agent läuft nach {count}
+      Zeitplänen
+    manage: Zeitpläne verwalten

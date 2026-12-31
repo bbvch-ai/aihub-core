@@ -57,12 +57,12 @@ packages/core/swiss_ai_hub/core/
 │   │   ├── work_request/            # WorkRequestEvent: Agent, Human, Program
 │   │   └── discovery/               # Process discovery events
 │   └── pipeline/                    # Pipeline events (SourceUpdatedEvent)
-├── form/                            # Form system (Form duality, FormkitElement, PrimeVueElement, 32 elements)
+├── form/                            # Form system (Form duality, FormkitElement, PrimeVueElement, 31 elements)
 │   ├── form.py                      # Form base class with duality pattern
 │   ├── config_specs.py              # ConfigSpecs: announced JSON schema of a Form (agents, processes, ingestors)
 │   ├── secret_field_walker.py       # SecretFieldWalker: dotted paths of Password/SecretFileInput fields in an announced form
 │   ├── base/                        # FormkitElement, PrimeVueElement bases
-│   └── elements/                    # 32 concrete form elements
+│   └── elements/                    # 31 concrete form elements
 ├── generative_ai/                   # AI/ML utilities
 │   ├── chat_history/                # Chat history management + memory extension + input-size guard
 │   ├── document/                    # Loaders (MinerU, MarkItDown, Eml, DocumentIntelligence), extraction,
@@ -88,13 +88,14 @@ packages/core/swiss_ai_hub/core/
 ├── infrastructure/encryption/       # ConfigEncryptionSettings: AIHUB_CONFIG_ENCRYPTION_KEY (Fernet), shared by API + runtimes; also keys scheduled-run thread ids
 ├── secrets/                         # Secret configuration fields: encrypted at rest, masked in responses
 │   ├── secret_encryption_service.py  # SecretEncryptionService: enc:v1: ciphertext, masks carrying an identity handle, submitted ciphertext refused, fail-closed
-│   └── secret_path_transformer.py    # SecretPathTransformer: apply a transform at dotted paths, fans out over repeaters
+│   ├── secret_path_transformer.py    # SecretPathTransformer: apply a transform at dotted paths, fans out over repeaters
+│   └── secret_redactor.py            # SecretRedactor: a run's decrypted secret values out of spans and logs (whole value below 8 chars)
 ├── i18n/                            # Internationalization
 │   ├── locale_string.py              # Multi-language container (de, en, fr, it)
 │   ├── locale_handler.py             # Runtime locale resolution with fallback chains
 │   └── translations/                # YAML files: {scope}/{name}.{locale}.yml
 ├── imap/                            # Mail config + MIME parsing (MailParser, ParsedMessage, ImapClientConfig)
-├── jira/                            # Read-only Jira for agents: JiraConnectionConfig, JiraTicketSearch, JiraHtml (shared with the pipeline)
+├── jira/                            # Read-only Jira for agents: JiraConnectionConfig, JiraTicketSearch, JiraHtml and JiraTimestamp (shared with the pipeline)
 ├── mcp/                             # MCP client configuration (McpClientConfig StepConfig, McpSettings allow-list)
 ├── network/                         # PublicHostGuard: refuses admin-set URLs that point inside the platform (SSRF)
 ├── infrastructure/                  # External service settings (Pydantic BaseSettings)
@@ -123,7 +124,8 @@ packages/core/swiss_ai_hub/core/
 │   ├── form/                        # ConfigSpecsEntity (announced schema, stored as a JSON string)
 │   ├── i18n/                        # LocaleStringEntity
 │   ├── rag/                         # RAG document persistence (BucketEntity, IngestorEntity, SourcePipelineEntity, NamespaceEntity, …)
-│   └── notification/                # NotificationEntity
+│   ├── notification/                # NotificationEntity
+│   └── scheduling/                  # ScheduleEntity: one cron schedule aimed at one agent profile (#2655), system or personal (#2656)
 ├── polling/                         # JSPoller (JetStream batch consumption)
 ├── processes/                       # Process config base (process_config.py)
 ├── publishers/                      # JSPublisher (JetStream, durable) + NCPublisher (NATS Core, ephemeral) + SourceUpdatedPublisher (data lake changed → owning ingestor)
@@ -135,7 +137,7 @@ packages/core/swiss_ai_hub/core/
 │   └── health/                      # HealthController, HealthServer, health checks
 ├── rpc/                             # AgentConfigClient, ProcessConfigClient (request-reply)
 ├── runners/                         # Execution runners
-├── scheduling/                      # Cron-scheduled agent runs (CronScheduler, CronSchedule, calculator, Redis state, settings)
+├── scheduling/                      # Cron-scheduled agent runs: CronScheduler fires active ScheduleEntity records (claims per schedule, effective_since floor; personal ones as a UserMessageEvent in the owner's name after a per-tick ScheduleOwnerResolver rebuilds the owner once per tick, puts the schedule's stored `token_scope` on it and checks each schedule's agent), CronSchedule, calculator, admission, Redis state, settings
 ├── settings/                        # App-level configuration (EnvironmentSettings)
 ├── streams/                         # StreamManager (JetStream stream lifecycle)
 ├── subscribers/                     # JSSubscriber + NCSubscriber + agent/process specializations
@@ -312,12 +314,12 @@ class MyConfig(Form):
 
 ### Element Hierarchy
 
-`FormkitElement` → `PrimeVueElement` → 32 concrete elements:
+`FormkitElement` → `PrimeVueElement` → 31 concrete elements:
 
 InputText, Textarea, InputNumber, InputMask, Password, InputOtp, Checkbox, ToggleSwitch, ToggleButton, RadioButton,
 Select, MultiSelect, Listbox, CascadeSelect, SelectButton, DatePicker, ColorPicker, Rating, Knob, Slider, Group (nested
 forms), Repeater (arrays), LocaleInput (multi-language), AgentSelector, ModelSelect, KnowledgeDatabaseSelector,
-VectorStoreInput, IconSelector, CronInput, SecretFileInput (a secret picked as a file, submitted as its text),
+VectorStoreInput, IconSelector, SecretFileInput (a secret picked as a file, submitted as its text),
 ModelBoundInputNumber and ModelGatedCheckbox.
 
 **Model-bound elements**:
@@ -434,6 +436,16 @@ Abstract orchestrator that drives workflow execution. Handles:
 - State management: all state in JetStream (events) + Redis (steps via `StepStore`). No instance state on the dispatcher
   — enables horizontal scaling and load balancing via JetStream consumer groups.
 
+`JetStreamEventStore` replays only the runs in progress at startup. Their start sequences live in the shared
+`InProgressRunRegistry` (Redis sorted set per stream). They are recorded when a start event is seen and forgotten in
+`delete_all` at teardown, and never recorded once their `StepStore` marker says they completed or crashed. The replay
+covers the stream's last 10,000 messages and drops runs that are over; a recorded run that started earlier is loaded
+alone (`EarlierRunLoader`, through its own subject) when its next event arrives, so a run nobody resumes costs nothing.
+Until a marker key says the registry was filled, the store replays the whole stream once. Replaying the whole stream
+OOM-killed NATS on agent restarts (ADR `2026_12_07_event_store_replays_only_runs_in_progress`). Keep the live
+subscription created before the replay consumer, with `DeliverPolicy.NEW`: the overlap between the two is deduplicated
+by event id, but a gap would lose events.
+
 `StepStore` splits its keyspace deliberately: per-run step data lives under `steps:{execution_context_id}:*` and is
 cleared by `delete_all` at teardown, while the terminal `completed`/`crashed` markers live under
 `step_markers:{execution_context_id}:*` so they survive it. Those markers are what make a redelivered terminal event a
@@ -485,6 +497,12 @@ when building headers, because a dialog's answer reuses the headers of the turn 
 message in the handler and both `infra/deployment/templates/openwebui_functions/{aihub,openai}_pipeline.py` together;
 `test_pipe_signed_headers.py` checks that they agree.
 
+Both pipes build a turn's headers with `AuthenticationService.prepare_turn_headers`, which sends the language chosen in
+OpenWebUI (its prompt variable `{{USER_LANGUAGE}}`) as `Accept-Language`. The browser's own languages follow it, for a
+request without the variable and for a language the API has no texts in; `I18nMiddleware` takes the first supported one.
+OpenWebUI's setting never changes the browser's header. OpenWebUI functions are single files, so each pipe carries a
+copy of the helper: change both together.
+
 `OpenWebuiSessionAuthHandler` identifies whoever views something the API serves on OpenWebUI's own origin (knowledge
 figures in sources, ADR `2026_11_17_knowledge_figures_served_through_openwebui_session_proxy`): it checks the `token`
 cookie's signature locally with `OpenWebuiSettings.SECRET_KEY`, asks OpenWebUI's session endpoint
@@ -499,8 +517,10 @@ parsing and returns a fixed identity built from the constants in `test_identity.
 Sysadmin-only endpoints (those requiring the `AIHubSysAdmin` Keycloak realm role) are NOT protected by a separate auth
 handler. They use `Security(self.sys_admin_user())` from the `Controller` base class, which wraps `authenticated_user()`
 and gates on `UserIdentity.is_sys_admin`. The flag itself is populated by the regular auth handlers from the JWT roles
-claim (or, for static tokens, via `KeycloakAdminService.get_user_realm_roles`). `OpenWebuiAuthHandler` never sets it: it
-runs first on every route, and its signed headers prove only who the user is. A sysadmin arriving that way is marked
+claim (or, for the static superuser token only, via `KeycloakAdminService.get_user_realm_roles`). `TokenAuthHandler`
+never sets it for a token a user issued, even a sysadmin's: such a token is held to its owner's tenant roles (ADR
+`2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass`). `OpenWebuiAuthHandler` never sets it either: it runs
+first on every route, and its signed headers prove only who the user is. A sysadmin arriving that way is marked
 `openwebui_sys_admin` instead, which `AccessChecker.from_user` turns into `SYS_ADMIN_OPENWEBUI_ACCESS_RULES`
 (`aihub.user.>`) under the tenant ceiling, the same rule the OpenWebUI sysadmin group carries.
 
@@ -531,7 +551,7 @@ and the `AIHubSysAdmin` realm role. Selected methods:
 
 **Key methods**:
 
-- `AccessChecker.from_user(user)` — create checker from UserIdentity (carries `is_sys_admin` through)
+- `AccessChecker.from_user(user)` — create checker from UserIdentity (carries `is_sys_admin` and `token_scope` through)
 - `.has_access_to_agent(agent_class, agent_id)` → bool
 - `.has_access_to_process(process_class, process_id)` → bool
 - `.has_access_to_service(service_name)` → bool
@@ -545,6 +565,22 @@ unconditionally, bypassing both the tenant-ceiling and user-rule stages. Sysadmi
 The auth pipeline (`AuthHandler._resolve_tenant_by_id` / `_resolve_active_tenant`) also skips the `UserTenantRoleEntity`
 membership check for sysadmins. See ADR `2026_04_15_sysadmin_implicit_admin_access.md`. `openwebui_sys_admin` identities
 get no short-circuit (see Auth Handlers above).
+
+**Token scope**: `UserIdentity.token_scope` (access rules in the same grammar, `None` when the credential is not
+limited) is a third tier: `access_level()` returns the lowest of tenant, roles and scope, so `aihub.admin.>` behaves as
+no scope. The scope covers the service gate too. Checks that consult no roles use the classmethods `scope_permits`,
+`scope_permits_agent`, `scope_permits_agents` (a thread lies within a scope only when all its agents do),
+`scope_permitted_agents` (one checker for many agents, as a listing needs) and `scope_permits_every_agent`.
+`ChatService.event_within_token_scope` filters a run's response per event. `ThreadEntity.within_token_scope` (async)
+applies the rule to a thread's stored agents and every agent with an event in it
+(`PersistedAgentEventEntity.agents_by_thread`, which leaves out the members' own messages, published as
+`PersistedAgentEventEntity.USER_AGENT_CLASS`). `token_scope` is serialized with the identity, so it rides in
+`StartEvent.user` into agent runs, where every injected `AccessChecker` applies it; `scope_only()` is a checker of the
+scope alone, for a step that otherwise consults no rules (`UserScopedRetrievers.narrowing_checker`). `BearerToken.scope`
+stores it (default `AccessChecker.FULL_ACCESS_RULE`, which rows from before scopes load with); `TokenAuthHandler` passes
+it on for user-issued tokens, and `None` for the static token and for a scope that grants full access, so such runs look
+like a login's. `scope_grants_full_access` decides who may create tokens. See ADRs
+`2026_12_14_api_token_scope_as_third_access_ceiling.md` and `2026_12_15_token_scope_travels_into_agent_runs.md`.
 
 ## Internationalization (i18n)
 
@@ -643,29 +679,37 @@ OpenTelemetry: `SmartTracer` for span creation, `@trace_fn` decorator for automa
 Real-time event emission for streaming LLM output to the UI:
 
 - **EventDisplayer**: Core class. `display_chunk(text)` → `ChunkEvent`, `display_thought(text)` → `ThoughtEvent`,
-  `display_llm_stream(stream)` → full streaming with token counting, `display_llm_costs()` → cost events.
+  `display_llm_stream(stream)` → full streaming with token counting, `display_llm_costs()` → cost events. The returned
+  `LLMEvent.finish_reason` is the last stop reason a chunk reported (`raw.choices[0].finish_reason`), so a blueprint can
+  mark an answer the output limit cut short (`length`); nothing in the platform marks it on its own.
+  `display_llm_stream(ticket_site="https://acme.atlassian.net")` corrects a link to a Jira ticket with a host the model
+  made up, in the chunks and in the returned event alike: an address ending in `/browse/KEY` that stands in none of the
+  messages gets that site (`TicketLinkCorrector`).
 - **StreamProcessor**: Buffers and flushes output by `ContentType` (REGULAR vs THINKING). Call `process_chunk(delta)`
   for each streaming chunk, then `finalize()` to get the aggregate response.
 - **TagParser**: Parses `<think>...</think>` tags from LLM reasoning output, splitting into thinking vs regular content.
 - **StreamBuffer**: Auto-flush buffer with configurable thresholds (sentence boundaries, character count).
+- **StreamedToolCalls**: Puts a streamed answer's tool calls together from every delta of the raw chunks. llama-index's
+  `update_tool_calls` keeps only a chunk's first delta, and Kimi-K2.6 through LiteLLM streams parallel calls in one
+  chunk, so every call but the first was dropped and no model ever ran two tools in one decision.
 
 ## Generative AI Utilities
 
-| Module                   | Purpose                                    | Key Entry Points                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `memory/`                | Agent-scoped memory (user + org)           | `AgentMemory.add_user_memory()`, `search_user_memory()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `retrieval/`             | RAG node retrieval                         | `retrieve_nodes()` (dense results below `KnowledgeRetrieverConfig.min_similarity`, default 0.35, are dropped before neighbours and summaries are fetched; ADR `2026_10_12`), `condense_standalone_question()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `retrievers/`            | Vector store abstraction                   | `KnowledgeRetriever`, `BaseRetriever`, `MetadataFilterPair.to_llama_index()` (runtime filter: a text value matches a scalar or a list item, numbers by equality, booleans as `"true"`/`"false"` because llama-index filters reject them)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `knowledge_documents/`   | Whole-document read access                 | `KnowledgeDocumentReader.list_documents()`, `.load_document()`, `.load_document_by_path()`, `KnowledgeDocumentListing.matching_glob()` / `.matching_regex()`, `KnowledgeContentSearch.search()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `rerank/`                | Result reranking                           | `rerank_nodes()` (via LiteLLM)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `guards/`                | Input/output guards                        | `agent_description_guard`, `context_sufficient_guard`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `processors/`            | Retrieval post-processors                  | `ParentSummaryPostProcessor`, `VectorPrevNextPostProcessor`, `ScoreScalerPostProcessor`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `resources/`             | LLM/embedding model configs, token budgets | `LLMConfig`, `EmbeddingModelConfig`, `RerankingModelConfig`; `ModelTokenBudget` / `ModelTokenizer` (`tokenizers/`): an embedding or reranking model whose LiteLLM entry declares `aihub_tokenizer` and `aihub_input_overhead_tokens` is counted in-process with its vendored tokenizer (`tokenizers/vendored/`, own MIT `LICENSE` + `SOURCE.json`); undeclared models keep tiktoken and the safety factors. `LiteLLMBase.token_budget()` builds it, `token_counter` stays tiktoken (ADR `2026_10_30_count_tokens_with_the_models_own_tokenizer`)                                                                                                                                                                                                                                                                                              |
-| `document/`              | Document loading and parsing               | `DocumentExtractor` (S3 → title + content), `DocumentLoaderSelector`, `MineruLoader` and `MarkItDownLoader` (conversions cached by content hash in the `parse-cache` bucket, `MineruParseCache` / `MarkItDownParseCache`; after the cache, `MineruInlineLatex` rewrites the inline LaTeX MinerU writes for ordinary text (`$1^{\text{er}}$`, `$52^{\mathrm{bis}}$`, `$\mathrm{CO}_{2}$`, `$50\%$`) as plain text and leaves formulas alone, so exact search and classification see "1er", "52bis", "CO2"; the agent's `AttachedFileSectionCache` keeps attached files' sections and embeddings there under `attached-files/`, through the exported `ParseCacheBucket`; xlsx streamed by `XlsxMarkdownConverter`, not MarkItDown), `EmlLoader`, `MarkdownStructuralNodeParser`, `DocumentClassifier` (closed-set type + attributes, see below) |
-| `prompting/`             | Few-shot examples, language detection      | `FewShotExample`, `check_language()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `chat_history/`          | Chat context management                    | `limit_chat_history()`, `extend_chat_history_with_user_memory()`, `extend_chat_history_with_organization_memory()`, `usable_input_budget()` / `estimate_prompt_tokens()` (input-size guard — note `limit_chat_history` cannot bound a single oversized message -- `ChatMemoryBuffer.get` falls through to `chat_history[-1:]` (llama-index-core 0.14.22))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `routing/`               | LLM-based event routing                    | `route_to_event_using_llm()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `structured_extraction/` | Records from one document, runtime schema  | `RecordSchemaBuilder.build()`, `RecordExtractor.extract()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Module                   | Purpose                                    | Key Entry Points                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `memory/`                | Agent-scoped memory (user + org)           | `AgentMemory.add_user_memory()`, `search_user_memory()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `retrieval/`             | RAG node retrieval                         | `retrieve_nodes()` (dense results below `KnowledgeRetrieverConfig.min_similarity`, default 0.35, are dropped before neighbours and summaries are fetched; ADR `2026_10_12`), `condense_standalone_question()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `retrievers/`            | Vector store abstraction                   | `KnowledgeRetriever`, `BaseRetriever`, `MetadataFilterPair.to_llama_index()` (runtime filter: a text value matches a scalar or a list item, numbers by equality, booleans as `"true"`/`"false"` because llama-index filters reject them)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `knowledge_documents/`   | Whole-document read access                 | `KnowledgeDocumentReader.list_documents()`, `.load_document()`, `.load_document_by_path()`, `KnowledgeDocumentListing.matching_glob()` / `.matching_regex()`, `KnowledgeContentSearch.search()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `rerank/`                | Result reranking                           | `rerank_nodes()` (via LiteLLM)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `guards/`                | Input/output guards                        | `agent_description_guard`, `context_sufficient_guard`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `processors/`            | Retrieval post-processors                  | `ParentSummaryPostProcessor`, `VectorPrevNextPostProcessor`, `ScoreScalerPostProcessor`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `resources/`             | LLM/embedding model configs, token budgets | `LLMConfig`, `EmbeddingModelConfig`, `RerankingModelConfig`; `ModelTokenBudget` / `ModelTokenizer` (`tokenizers/`): an embedding or reranking model whose LiteLLM entry declares `aihub_tokenizer` and `aihub_input_overhead_tokens` is counted in-process with its vendored tokenizer (`tokenizers/vendored/`, own MIT `LICENSE` + `SOURCE.json`); undeclared models keep tiktoken and the safety factors. `LiteLLMBase.token_budget()` builds it, `token_counter` stays tiktoken (ADR `2026_10_30_count_tokens_with_the_models_own_tokenizer`)                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `document/`              | Document loading and parsing               | `DocumentExtractor` (S3 → title + content), `DocumentLoaderSelector`, `MineruLoader` and `MarkItDownLoader` (conversions cached by content hash in the `parse-cache` bucket, `MineruParseCache` / `MarkItDownParseCache`; after the cache, `MineruInlineLatex` rewrites the inline LaTeX MinerU writes for ordinary text (`$1^{\text{er}}$`, `$52^{\mathrm{bis}}$`, `$\mathrm{CO}_{2}$`, `$50\%$`) as plain text and leaves formulas alone, so exact search and classification see "1er", "52bis", "CO2"; the agent's `AttachedFileSectionCache` keeps attached files' sections and embeddings there under `attached-files/`, through the exported `ParseCacheBucket`; xlsx streamed by `XlsxMarkdownConverter`, not MarkItDown, with each sheet's pictures from `XlsxSheetImages` as data-URI images that become figures like Word's), `EmlLoader`, `MarkdownStructuralNodeParser`, `DocumentClassifier` (closed-set type + attributes, see below) |
+| `prompting/`             | Few-shot examples, language detection      | `FewShotExample`, `check_language()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `chat_history/`          | Chat context management                    | `limit_chat_history()`, `extend_chat_history_with_user_memory()`, `extend_chat_history_with_organization_memory()`, `usable_input_budget()` / `estimate_prompt_tokens()` (input-size guard — note `limit_chat_history` cannot bound a single oversized message -- `ChatMemoryBuffer.get` falls through to `chat_history[-1:]` (llama-index-core 0.14.22))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `routing/`               | LLM-based event routing                    | `route_to_event_using_llm()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `structured_extraction/` | Records from one document, runtime schema  | `RecordSchemaBuilder.build()`, `RecordExtractor.extract()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 `retrieval/combine_nodes_in_order()` renders retrieved nodes as `<REFERENCE_DOCUMENT …>` blocks, one per document. The
 header carries the document's id, source, title, version and timestamps, then the fields of the record it was synced
@@ -756,13 +800,14 @@ are walked with `next_offset` until it is None. Each `KnowledgeContentMatch` car
   or an empty value is unknown and kept, so is a type next to a wanted one (`_RELATED_TYPES`: invoice with credit note,
   offer and receipt, offer with order, contract with policy and SLA) and an attribute the primary type does not carry;
   text matches by containment ignoring case and punctuation, `|` separating alternatives, and a value spelled nearly
-  like it (`SIMILAR_TEXT_RATIO`, "Hooi AG" for "Hooli") is unknown rather than excluded; dates and amounts by range (a stored date covers its precision's span; a period with one
-  end is excluded only when that end puts it outside), and the selection's period is matched against `document_date`
-  too, unknown where the type has none. The result's `metadata` (`DocumentMetadataCounts`) counts matched, excluded and
-  unknown documents, with left-out paths bounded like `path_dates`'. A filter that would leave out every document is
-  set aside (`set_aside`): every document is kept and the judge decides. `DocumentTypeCatalog.named_in` tells whether a
-  message names a type (its name, the name's last word or a cue word, at a word start), and
-  `DocumentAttributeCondition.stated_in` whether a text states a condition's value (text or amount bound).
+  like it (`SIMILAR_TEXT_RATIO`, "Hooi AG" for "Hooli") is unknown rather than excluded; dates and amounts by range (a
+  stored date covers its precision's span; a period with one end is excluded only when that end puts it outside), and
+  the selection's period is matched against `document_date` too, unknown where the type has none. The result's
+  `metadata` (`DocumentMetadataCounts`) counts matched, excluded and unknown documents, with left-out paths bounded like
+  `path_dates`'. A filter that would leave out every document is set aside (`set_aside`): every document is kept and the
+  judge decides. `DocumentTypeCatalog.named_in` tells whether a message names a type (its name, the name's last word or
+  a cue word, at a word start), and `DocumentAttributeCondition.stated_in` whether a text states a condition's value
+  (text or amount bound).
 - **Dates in paths** (#2349, ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`).
   `PathDateParser.parse(path, today)` gives the period a path dates its document in, or None, and never narrows on
   doubt. Per segment (the extension stripped from the last, each `DateTextParser.normalized`): ISO and compact days
@@ -801,9 +846,17 @@ are walked with `next_offset` until it is None. Each `KnowledgeContentMatch` car
 `2026_10_02_runtime_record_schemas_for_structured_extraction`). Both entry points take their model as an argument and
 read no agent configuration:
 
-- **`RecordSchemaBuilder.build(description, llm, t)`** returns a validated `RecordSchema`: primitive fields only, at
-  most `DEFAULT_MAX_FIELDS`, names normalised to snake_case. It calls a copy of `llm` at temperature zero and raises
-  `InvalidRecordSchemaError` (a `ValueError`) rather than degrading, since without a schema there is nothing to extract.
+- **`RecordSchemaBuilder.build(description, llm, t, record_kind=None)`** returns a validated `RecordSchema`: primitive
+  fields only, at most `DEFAULT_MAX_FIELDS`, names normalised to snake_case. `record_kind` says what one record stands
+  for ("invoice"); it is kept on the schema and worded into both prompts, which without it are unchanged. It calls a
+  copy of `llm` at temperature zero and raises `InvalidRecordSchemaError` (a `ValueError`) rather than degrading, since
+  without a schema there is nothing to extract.
+  Documents are read with the field descriptions alone, so the prompt repeats there what the request says about a value,
+  and sets no default of its own: "after discount" as a default turned unit prices into line totals. A field whose
+  `meaning` is `undefined` (values only a contract tells apart, and the request does not define) is asked for in the
+  document's own word and keeps only values the document prints: `ExtractionWindowCall` empties the others, because the
+  model fills them in even when told not to. `PrintedText` decides what is printed, as whole words and without a word
+  that only names a number ("Order No. 4711").
 - **`RecordExtractor.extract(schema, document, llm, llm_config, t, instructions=None, *, limiter=None, max_windows=None, row_terms=None, document_condition=None)`**
   returns a `DocumentExtractionResult` whose records carry `RecordProvenance`. `instructions` is the filter ("only
   hardware"); filters never become fields. The document must be loaded whole. Windows run side by side under the
@@ -817,7 +870,9 @@ read no agent configuration:
   half the output limit, because the records come back as JSON. Windows break at line ends, so a table row is never cut.
   `RecordMerger` drops overlap copies between adjacent windows only. Every later window is also shown the document's
   opening (`DOCUMENT_OPENING_TOKENS`, at most half a window), so header values such as an invoice number reach records
-  far below the header.
+  far below the header. Dense table rows can still yield more JSON than the output limit: an answer cut off there (JSON
+  ending mid-value) is extracted again in halves, down to `MIN_WINDOW_TOKENS`, and every later text of the document as
+  long as one already cut off is halved before it is sent.
 - **Document condition:** with `document_condition` ("only contracts with Hooli"), window 0 runs first and alone with a
   records model whose first field is `DocumentMatch` (`verdict` "yes" / "no" / "unsure", `reason`); the prompt's
   condition block and rule appear only then, so without a condition the prompt is main's (pinned by
@@ -912,15 +967,91 @@ agent configuration: the agent embeds the group and passes it in.
   clause is parenthesised and ANDed after `project in (…)`. A value taken from a chat message goes through
   `JiraJql.string_literal()`, or it can widen the query.
 - **`JiraTicketSearch.find_versions(connection, project_keys)`** lists every `JiraVersion` (id, name, project, released,
-  archived, release date) after the same checks. Versions belong to a project, so one name can be two versions; search a
-  release with `JiraJql.fix_version_clause(versions)`, which matches by id (`fixVersion in (10200, 10305)`), rather than
-  by a quoted name.
+  archived, start and release date, description, `is_overdue(today)`) after the same checks. Versions belong to a
+  project, so one name can be two versions; search a release with `JiraJql.fix_version_clause(versions)`, which matches
+  by id (`fixVersion in (10200, 10305)`), rather than by a quoted name.
+- **`JiraTicketSearch.session(connection, project_keys)`** is the async context both wrap: one `JiraSearchSession`
+  signed in and with its projects checked once, for `versions()`, `check(clauses)` (validates, never searches; returns
+  the composed JQL) and `tickets(clauses)`. Use it when a clause is corrected in a loop: clauses Jira accepted are
+  cached by their stripped text, so a correction asks only about what changed. `projects` holds the keys;
+  `project_details` holds each project as a `JiraProject` (key, Jira name, listed issue types, empty when Jira lists
+  none), taken from the visibility check at no extra request. `first_missing_ticket(keys)` returns the first key, in the
+  caller's order, that names no ticket the account may read, or `None`: one `GET issue` per key, decided by the status
+  alone (403 and 404 alike), since Jira's validation words it in the account's language. Keys are asked
+  `TICKETS_ASKED_AT_ONCE` (5) at a time, asking stops at the first group with a missing key, and every answer is cached
+  for the session, so a correction naming the same keys asks nothing again; a failing request is raised as itself, not
+  as an `ExceptionGroup`.
+- **The session also reads what a question needs, and no more** (private#598), for an agent that lets code count:
+  - `overviews(clauses, fields, *, limit, keys=None, changes=None, ranked=False)` returns `JiraTicketOverview`s holding
+    just the `JiraTicketField`s asked for. **Reading a field that was not loaded raises `LookupError`**, no `JiraError`,
+    so it is never counted as "none". Never store one as JSON: a title that looks like a date comes back as one.
+    `description` is the raw text, since rendering doubles the time of a search. `changes` (a field or `"any"`) adds
+    each ticket's `JiraHistoryEntry` items, newest first and without `Rank`. `keys` narrows the scope; keys that do not
+    exist are dropped. `parent` is a `JiraRelatedTicket` the search returns by itself; its `level` is 1 for an epic, 0
+    for the parent of a sub-task, and None on Data Center, where only sub-tasks have a parent.
+  - **`ranked=True` is the backlog order.** Only Jira knows it, so it sorts (`ORDER BY Rank ASC, key ASC`, the key
+    keeping pages stable) and the list is not sorted again. The sorted query is validated once more; a Jira without that
+    order raises `JiraInvalidQueryError` with `only_backlog_order`. Every other search stays ordered by id.
+  - `people_named(name)` asks Jira's people search, because JQL answers an unknown or a partial name with zero tickets
+    and no error. Jira returns everyone who shares one word, so `JiraPerson.matches` keeps those with every word, whole:
+    "Jan" is not "Jana". Active accounts only, of any project; without the permission "Browse users and groups" the list
+    is empty. The second value says whether the list was cut off (`JiraClient.MOST_PEOPLE`).
+  - `details(keys, clauses, include)` returns `JiraTicketDetails` for the keys within the scope. A `JiraTicketPart` not
+    asked for is `None`, and the counts say how much there is; fewer `comments` than `comment_count` means that some
+    could not be read. Comments include internal and restricted ones, unlike in the pipeline: whoever may use the agent
+    sees what its account sees. Related tickets of other projects carry only what Jira embeds and are never requested.
+    An epic's tickets are searched within the scope, on Cloud only.
+  - `picture(ticket, attachment_id)` reads only an attachment of that ticket which the text that was read shows
+    (`JiraPictureError` otherwise): PNG, JPEG, GIF or WebP up to 5 MB, from Jira's own host, without a redirect.
+  - `statuses()` is asked for once per session. `time_zone` is the zone of the account's profile, in which all times
+    above are; an offset taken from one date would be an hour off half of the year. `account_id` is the stable id of the
+    signed-in account (`accountId`, on Data Center the user key), known without a request, to notice that a connection
+    now uses another account. Compare it, never log or show it. `site` is where the tickets are, with a Data Center
+    context path, as Jira gives it in its answer about a project (`self`), or None if it gives none.
+- **Sprints, story points and other custom fields come from the tickets; no board is ever asked** (private#598).
+  - `custom_fields()` is Jira's field list, asked for once per session and only when called: a `JiraCustomField` per
+    field that is shared or belongs to one of the projects (`project` holds the key; only Cloud says so, so on Data
+    Center fields of other projects are in the list). `name` follows the language of the account and a name can exist
+    twice: find a field with `is_called` (shown name, stored name, `customfield_N`, `cf[N]`) and always write `jql`
+    (`cf[N]`) into a query. `searchable` is false for a field no query can use.
+  - `kind` decides what a value is read as (`JiraCustomFieldKind`); `None` means it cannot be read. It follows from the
+    form Jira declares for the values, so an app's plain number works too. A sprint field is known by its type
+    `gh-sprint`, and Data Center's Epic Link is text, the key. Numbers are `Decimal`, so sums are exact.
+  - `overviews` and `details` take `custom_fields=[…]`; read a value with `overview.custom_value(field)`, which raises
+    `LookupError` when it was not loaded. An empty value also stands for a field the ticket's project does not use. A
+    value that does not fit the kind never counts as empty: `custom_value` raises `JiraMalformedAnswerError` for that
+    field of that ticket only, and `is_readable(field)` tells a caller that just shows it.
+  - `JiraSprint` (id, name, state, start, end, completed, goal) reads Cloud's object and Data Center's text
+    `…Sprint@1f[id=7,…]`, in which nothing is escaped: the first place of a key counts, also when a name or goal holds
+    text like one, and an unknown key is dropped unless it follows a name or goal. A ticket keeps every sprint it was
+    in, not in the order of time. The text form is simulated in tests only.
+- **A change history is whole or the read fails.** Cloud's search cuts it short, so `JiraClient.histories` uses
+  `POST changelog/bulkfetch` (1,000 tickets per request) and puts an entry split over two pages together by its id. Data
+  Center has no such endpoint: the history comes with the search (`for_histories`), is compared with Jira's `total`, and
+  is otherwise read ticket by ticket. Ids are not in the order of time; sort by `created`. **The Data Center side of the
+  reads above is checked against its API description only, not against a server.**
+- **Each clause is validated alone, then combined** (igs#28). Parentheses do not stop a clause that closes them itself:
+  `issuetype = Bug) OR (labels = internal` combined is valid JQL that reads every project and skips every other clause.
+  `check` strips each clause once (that text is checked, sent, cached and composed), runs `JiraJql.structure_problems`
+  (quote-aware, `\` escapes everywhere: balanced parentheses, closed strings, no `ORDER BY` across any whitespace), then
+  Jira on each non-empty clause, then Jira on the composed query. `JiraInvalidQueryError.clause_index` is the first
+  failing clause in the caller's order at the first stage that failed, `None` when only the combination fails; pass an
+  admin's filter first and a model's condition second to tell them apart.
+- **`JiraClient.jql_problems(queries) -> list[list[str]]`** answers per query, in order. Cloud sends **one query per**
+  `jql/parse?validation=strict` request, since Jira promises neither the order of its results nor an unchanged echo, so
+  results of several in one request could be read as another query's: the spec requires only `query` in each, so a
+  missing `errors` means valid, a present one must be a list of strings, the answer must hold exactly one result, and a
+  differing echoed `query` only logs a warning. Data Center counts each with `search?maxResults=0`: 400 gives the
+  problems, a 200 must carry an int `total`. Anything else raises `JiraMalformedAnswerError`, as do HTML instead of JSON
+  (with the URL / sign-in / proxy hint) and a ticket outside the configured projects. Blank queries are never sent.
 - **Errors are typed and English**, so the agent words them in the user's language. `JiraConfigurationError` (a missing
   value, an internal host, a URL without Jira's REST API behind it), `JiraAuthenticationError`,
   `JiraProjectNotFoundError` (unknown, invisible or renamed), `JiraInvalidQueryError` (Jira's own text, e.g. an unknown
-  fix version), `JiraTooManyTicketsError` and `JiraRequestError` all derive from `JiraError`. None of their messages
-  carries the token or the query string. The checks run in that order (configuration, host, `/myself`, each project, the
-  query), so each mistake surfaces as itself.
+  fix version), `JiraMalformedAnswerError`, `JiraTooManyTicketsError` and `JiraRequestError` all derive from
+  `JiraError`. None of their messages carries the token or the query string. The checks run in that order
+  (configuration, host, `/myself`, each project, each clause, the query), so each mistake surfaces as itself. Jira's
+  text in `problems` can reveal values from any project the account sees: show it to a model or the log, never the chat,
+  and give an agent a dedicated Jira account that sees only its projects.
 
 Rules, each guarding a failure that would otherwise be silent:
 
@@ -930,20 +1061,22 @@ Rules, each guarding a failure that would otherwise be silent:
   `POST /rest/api/3/jql/parse?validation=strict`; Data Center's search answers 400 itself.
 - **Data Center pages by offset, not by `id > N`.** Its `ORDER BY id` sorts by key, so a keyset skips the tickets of
   every project but the first (found live on 11.3: 149 counted, 134 returned). Offsets past 10,000 fail with OpenSearch,
-  and `max_tickets` (≤ 10,000) keeps a read below that. Cloud pages by `nextPageToken`. Both stop only on an empty page
-  or Jira's end marker, never on a short page. A repeated issue, or Data Center returning fewer than it counted, fails
-  the search.
+  and `max_tickets` (≤ 10,000) keeps a read below that. Cloud pages by `nextPageToken` and stops only at Jira's end
+  marker or without a token: an empty page with a token goes on, and `isLast: false` without a token fails. Neither
+  stops on a short page. A repeated issue, or Data Center returning fewer than it counted, fails the search. In backlog
+  order a repeated issue means that someone moved it between two pages, and the error says that.
 - **Retries are bounded**: 429, 502, 503, 504 and refused connections, at most four attempts, honouring `Retry-After`
   (seconds or a date). A wait over 30 s fails at once instead of stalling the chat; read timeouts are not retried.
 - **No redirects, and only public hosts.** `PublicHostGuard` (`network/`) runs before the first request; an operator
-  allows an internal Jira with `JIRA_ALLOWED_PRIVATE_HOSTS` (`JiraSettings`), which the `release_notes_agent` container
-  receives (`.env.dev`: `localhost`, `.env.prod`: empty).
+  allows an internal Jira with `JIRA_ALLOWED_PRIVATE_HOSTS` (`JiraSettings`), which the `jira_agent` container receives
+  (`.env.dev`: `localhost`, `.env.prod`: empty).
 - **Classic API tokens only on Cloud.** Scoped tokens and service accounts answer only at
   `api.atlassian.com/ex/jira/{cloudId}`, which the ticket links would then point at too.
 
-Tests: `tests/unit/fake_jira.py` serves both editions through `httpx.MockTransport`; `tests/unit/recorded/` holds real
-search hits from Cloud and Data Center 11.3 (site names replaced). `tests/integration/test_jira_live.py` checks the
-acceptance criteria against sites seeded with `packages/pipeline/playground/jira_seed` (`JIRA_LIVE_ENV_FILES`).
+Tests: `tests/unit/fake_jira.py` serves both editions through `httpx.MockTransport`, comments, histories, people, links
+and pictures included; `tests/unit/recorded/` holds real search hits from Cloud and Data Center 11.3 (site names
+replaced). `tests/integration/test_jira_live.py` checks the acceptance criteria against sites seeded with
+`packages/pipeline/playground/jira_seed` (`JIRA_LIVE_ENV_FILES`).
 
 ## FastAPI Controllers
 

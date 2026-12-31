@@ -1,11 +1,11 @@
 """The Universal Agent hands its instructed history to the conversation, lets the model work through every tool it
 offers, and completes with the reply; nothing is loaded into the prompt up front."""
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
-from swiss_ai_hub.agent.capabilities import ToolLoopConfig, WebFetchConfig
+from swiss_ai_hub.agent.capabilities import HereAndNow, ToolLoop, ToolLoopConfig, WebFetchConfig, WebSearchConfig
 from swiss_ai_hub.core.events.agent import (
     CompleteConversationEvent,
     ConversationContextualizedEvent,
@@ -47,7 +47,7 @@ def _message(*messages: ChatMessage) -> UserMessageEvent:
     )
 
 
-def test_the_blueprint_offers_knowledge_files_memory_web_pages_web_search_and_the_sandbox_in_one_loop():
+def test_the_blueprint_offers_knowledge_files_memory_web_pages_web_search_the_sandbox_and_other_agents_in_one_loop():
     UniversalAgent.validate_workflow(UniversalAgentConfig)
 
     assert {capability.__name__ for capability in UniversalAgent.installed_capabilities()} == {
@@ -59,6 +59,7 @@ def test_the_blueprint_offers_knowledge_files_memory_web_pages_web_search_and_th
         "WebFetch",
         "WebSearch",
         "RecordExtraction",
+        "AgentTools",
     }
     assert UniversalAgent.tools.names() == [
         "search_knowledge",
@@ -67,6 +68,7 @@ def test_the_blueprint_offers_knowledge_files_memory_web_pages_web_search_and_th
         "fetch_web_pages",
         "search_web",
         "extract_records",
+        "ask_agent",
         "run_command",
         "get_process_status",
         "send_process_input",
@@ -86,6 +88,8 @@ def test_the_blueprint_offers_knowledge_files_memory_web_pages_web_search_and_th
         "read_knowledge_document",
         "rank_knowledge_documents",
         "select_knowledge_documents",
+        "aggregate_extracted_table",
+        "read_extracted_table_rows",
     ]
 
 
@@ -104,6 +108,123 @@ async def test_the_agents_instructions_lead_one_system_message_ahead_of_the_clie
     assert [message.role for message in request.history] == [MessageRole.SYSTEM, MessageRole.USER]
     assert head.content.startswith(T("agent.universal_agent.prompt.instructions"))
     assert head.content.index("Answer briefly.") < head.content.index("Client prompt.")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("web_search", [None, WebSearchConfig()])
+async def test_the_agent_knows_today_and_its_country_with_and_without_web_search(web_search: WebSearchConfig | None):
+    """They stand before the profile's instructions, so a profile for people elsewhere can overrule them."""
+    event = _message(ChatMessage(role=MessageRole.USER, content="Welches Datum ist heute?"))
+    config = _config(instructions=LocaleString(en="Our users are in Austria."), web_search=web_search)
+
+    request = await UniversalAgent().contextualize_step(event, agent_config=config, t=T)
+
+    head = request.history[0].content
+    here_and_now = HereAndNow.current().instructions(T)
+    assert here_and_now in head
+    assert head.index(here_and_now) < head.index("Our users are in Austria.")
+
+
+@pytest.mark.asyncio
+async def test_with_agent_tools_on_the_section_covers_own_and_agent_lists_and_the_field_rule():
+    """A follow-up such as "only the bugs" was answered from the agent's earlier list by wording ("Fixed …"), which
+    shows no issue type, and "not available" was passed on as "there are none"."""
+    from swiss_ai_hub.agent.capabilities import AgentToolsConfig
+
+    event = _message(ChatMessage(role=MessageRole.USER, content="Only the bugs"))
+
+    request = await UniversalAgent().contextualize_step(
+        event, agent_config=_config(agent_tools=AgentToolsConfig()), t=T
+    )
+
+    head = request.history[0].content
+    section = T("agent.universal_agent.prompt.agent_answers")
+    assert section in head
+    assert "yours or an agent's" in section
+    assert "ask the agent that holds those items again with the narrower request" in section
+    assert "as a field such as 'Type: Bug'; wording such as 'Fixed …' does not show it" in section
+    assert "say it is not available, never that there is none" in section
+    assert head.index(T("agent.universal_agent.prompt.instructions")) < head.index(section)
+
+
+@pytest.mark.asyncio
+async def test_without_agent_tools_the_section_is_left_out():
+    event = _message(ChatMessage(role=MessageRole.USER, content="Only the bugs"))
+
+    request = await UniversalAgent().contextualize_step(event, agent_config=_config(), t=T)
+
+    assert "ask the agent that holds those items again" not in request.history[0].content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+async def test_every_profile_gets_the_partial_search_result_line(locale: str):
+    """A search hit holding part of a ticket's discussion was presented as all of it, and its author guessed."""
+    t = EnterpriseLocaleHandler(locale)
+    event = _message(ChatMessage(role=MessageRole.USER, content="Hi"))
+
+    request = await UniversalAgent().contextualize_step(event, agent_config=_config(), t=t)
+
+    instructions = t("agent.universal_agent.prompt.instructions")
+    assert instructions in request.history[0].content
+    line = {
+        "en": "- A search result can hold only part of a document or its discussion: never present what it shows as "
+        "all there is, and name who wrote something as the source writes it.",
+        "de": "- Ein Suchergebnis kann nur einen Teil eines Dokuments oder seiner Diskussion enthalten",
+        "fr": "- Un résultat de recherche peut ne contenir qu'une partie d'un document ou de sa discussion",
+        "it": "- Un risultato di ricerca può contenere solo una parte di un documento o della sua discussione",
+    }[locale]
+    assert line in instructions
+    assert t("agent.universal_agent.prompt.agent_answers") != "agent.universal_agent.prompt.agent_answers"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("locale", "definition", "none_fits", "same_kind", "reason"),
+    [
+        (
+            "en",
+            "passages that define its terms",
+            "stays unclassified",
+            "both before or both after discount",
+            "the reason is not known",
+        ),
+        (
+            "de",
+            "die ihre Begriffe definieren",
+            "bleibt nicht zugeordnet",
+            "beide vor oder beide nach Rabatt",
+            "der Grund nicht bekannt ist",
+        ),
+        (
+            "fr",
+            "qui définissent ses termes",
+            "reste non classée",
+            "tous deux avant ou tous deux après remise",
+            "la raison n'est pas connue",
+        ),
+        (
+            "it",
+            "che ne definiscono i termini",
+            "resta non classificata",
+            "entrambi prima o entrambi dopo lo sconto",
+            "il motivo non è noto",
+        ),
+    ],
+)
+async def test_every_profile_is_told_to_compare_only_amounts_of_the_same_kind(
+    locale: str, definition: str, none_fits: str, same_kind: str, reason: str
+):
+    """Overviews before discount were compared with invoice amounts after it, and the constant 13 % between them was
+    explained with services nobody had billed; subscriptions were taken for orders without reading the definition."""
+    event = _message(ChatMessage(role=MessageRole.USER, content="Hi"))
+
+    request = await UniversalAgent().contextualize_step(
+        event, agent_config=_config(), t=EnterpriseLocaleHandler(locale)
+    )
+
+    head = request.history[0].content
+    assert all(text in head for text in (definition, none_fits, same_kind, reason))
 
 
 @pytest.mark.asyncio
@@ -165,10 +286,43 @@ async def test_the_reply_completes_the_turn():
     ctx = ConversationContextualizedEvent(history=[], query="Summarise the report")
 
     events = await UniversalAgent().complete_step(
-        ToolLoopFinishedEvent(answer=answer), ctx, agent_config=_config(), topic=MagicMock(), t=T, user=None
+        ToolLoopFinishedEvent(answer=answer),
+        ctx,
+        agent_config=_config(),
+        run_context=AsyncMock(get=AsyncMock(return_value=None)),
+        displayer=MagicMock(),
+        topic=MagicMock(),
+        t=T,
+        user=None,
     )
 
     assert [type(event) for event in events] == [CompleteConversationEvent]
+
+
+@pytest.mark.asyncio
+async def test_a_reply_without_text_is_asked_for_once_more_before_it_completes_the_turn(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Right after attaching its result files Kimi K2.6 now and then ended the turn with nothing: the user got the
+    files and no answer, and the run counted as successful."""
+    empty = LLMEvent(input_messages=[], output_messages=[], chat_model_name="text-generation/dummy")
+    written = [Message.from_string(role="assistant", content="All three months match.")]
+    monkeypatch.setattr(
+        ToolLoop, "ask_again", AsyncMock(return_value=empty.model_copy(update={"output_messages": written}))
+    )
+
+    events = await UniversalAgent().complete_step(
+        ToolLoopFinishedEvent(answer=empty),
+        ConversationContextualizedEvent(history=[], query="Do they match?"),
+        agent_config=_config(),
+        run_context=AsyncMock(get=AsyncMock(return_value=None)),
+        displayer=MagicMock(),
+        topic=MagicMock(),
+        t=T,
+        user=None,
+    )
+
+    assert events[-1].answer.output_messages[-1].content == "All three months match."
 
 
 DOCUMENT_TOOLS = {
@@ -215,6 +369,34 @@ def test_ranking_by_meaning_comes_with_the_document_tools_without_a_setting():
     assert "rank_knowledge_documents" in UniversalAgent.tools.function_tools(context, ToolLoopConfig())
 
 
+@pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+@pytest.mark.asyncio
+async def test_with_the_document_tools_on_a_period_is_passed_as_days_and_never_as_a_folder(locale: str):
+    """Asked for "the invoices of 2025", the model listed a year folder, since the text named "a year" next to "a
+    folder", and missed every invoice without a date in its path."""
+    from swiss_ai_hub.agent.capabilities import KnowledgeDocumentConfig
+
+    t = EnterpriseLocaleHandler(locale)
+    event = _message(ChatMessage(role=MessageRole.USER, content="List the invoices of 2025"))
+    section = t("agent.universal_agent.prompt.document_search")
+
+    without = await UniversalAgent().contextualize_step(event, agent_config=_config(), t=t)
+    request = await UniversalAgent().contextualize_step(
+        event, agent_config=_config(knowledge_documents=KnowledgeDocumentConfig(enabled=True)), t=t
+    )
+
+    assert section in request.history[0].content
+    assert section not in without.history[0].content
+    assert "period_start" in section
+    assert "period_end" in section
+    assert "document_types" in section
+    assert "attribute_conditions" in section
+    assert "unknown" in section
+    if locale == "en":
+        assert "(a supplier, a number, a folder)" in section
+        assert "never a year folder the user did not write" in section
+
+
 @pytest.mark.asyncio
 async def test_an_earlier_table_reaches_the_loop_as_one_line():
     from swiss_ai_hub.core.generative_ai import ExtractedTableMarkup
@@ -229,3 +411,59 @@ async def test_an_earlier_table_reaches_the_loop_as_one_line():
     request = await UniversalAgent().contextualize_step(event, agent_config=_config(), t=T)
 
     assert request.history[2].content == "[A table of 4 extracted rows was shown here.]\n\nSummary"
+
+
+def test_asking_other_agents_is_a_setting_that_starts_off():
+    """A profile saved before the setting existed, and a new one left alone, asks no other agent."""
+    from swiss_ai_hub.core.form import Group
+
+    groups = {element.name: element for element in UniversalAgentConfig.as_form().to_formkit_form()}
+
+    assert _config().agent_tools is None
+    assert isinstance(groups["agent_tools"], Group)
+    assert groups["agent_tools"].nullable is True
+    assert groups["agent_tools"].default_enabled is False
+
+
+def test_a_profile_naming_its_agents_and_their_approval_is_stored_and_submitted_as_such():
+    from swiss_ai_hub.agent.capabilities import AgentToolChoice, AgentToolsConfig
+    from swiss_ai_hub.core.agents import AgentRef
+
+    law = AgentRef(agent_class="RAGAgent", agent_id="law")
+    config = _config(
+        agent_tools=AgentToolsConfig(
+            only_listed=True, agents=[AgentToolChoice(agent=law, approval="every_call")], timeout_seconds=60
+        )
+    )
+    schema = UniversalAgentConfig.as_form().to_configurable_submission_model().model_json_schema()
+
+    stored = UniversalAgentConfig.model_validate(config.model_dump(mode="json"))
+    assert stored.agent_tools.admits("RAGAgent", "law")
+    assert not stored.agent_tools.admits("RAGAgent", "hr")
+    assert stored.agent_tools.approval_for("RAGAgent", "law") == "every_call"
+    assert "agent_tools" in schema["properties"]
+
+
+def test_the_setting_offers_an_agent_picker_per_row_and_every_approval_policy():
+    from swiss_ai_hub.agent.capabilities import ToolApprovalPolicy
+    from swiss_ai_hub.core.form import AgentSelector, Select
+
+    group = {element.name: element for element in UniversalAgentConfig.as_form().to_formkit_form()}["agent_tools"]
+    elements = {element.name: element for element in group.children}
+    row = {element.name: element for element in elements["agents"].children}
+    policies = [policy.value for policy in ToolApprovalPolicy]
+
+    assert elements["agents"].label == "Agents to Ask"
+    assert isinstance(row["agent"], AgentSelector)
+    assert [option["value"] for option in row["approval"].options] == policies
+    assert isinstance(elements["default_approval"], Select)
+    assert [option["value"] for option in elements["default_approval"].options] == policies
+
+
+def test_how_long_a_chain_of_agents_may_grow_is_not_the_profile_s_to_raise():
+    form = UniversalAgentConfig.as_form()
+    group = {element.name: element for element in form.to_formkit_form()}["agent_tools"]
+    schema = form.to_configurable_submission_model().model_json_schema()
+
+    assert "max_depth" not in {element.name for element in group.children}
+    assert "max_depth" not in str(schema)

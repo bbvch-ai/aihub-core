@@ -51,7 +51,7 @@ Unabhängig von der Volume-Verschlüsselung verschlüsselt die Plattform die geh
 Wissensquellen-Konfigurationen selbst. Ein Feld ist geheim, wenn sein Formular es als Passworteingabe oder
 Schlüsseldatei deklariert; kein Feldname ist fest codiert. Bei Agents sind das das Postfach-Passwort und der geheime
 Clientschlüssel (Entra ID) des E-Mail-Agenten, der API-Schlüssel einer Verbindung des MCP-Tool-Agenten und das
-Jira-Token des Release-Notes-Assistenten.
+Jira-Token des Jira-Assistenten.
 
 - **Verschlüsselt gespeichert**: Die API verschlüsselt ein Geheimnis, bevor sie es speichert, mit dem Schlüssel in
   `AIHUB_CONFIG_ENCRYPTION_KEY`. Die Datenbank, ihre Backups und die Konfiguration, die ein Agent über NATS abruft,
@@ -70,8 +70,8 @@ Jira-Token des Release-Notes-Assistenten.
 `AIHUB_CONFIG_ENCRYPTION_KEY` ist ein Fernet-Schlüssel, die URL-sichere Base64-Kodierung von 32 zufälligen Bytes.
 Erzeugen Sie einen mit `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
 Derselbe Schlüssel muss die API, die Wissens-Pipelines und jeden Agenten erreichen, dessen Profile ein Geheimnis
-enthalten: `imap_agent`, `email_classification_agent` und `release_notes_agent` in den mitgelieferten Compose-Dateien
-sowie jeden eigenen SDK-Agenten, der ein Passwortfeld deklariert.
+enthalten: `imap_agent`, `email_classification_agent` und `jira_agent` in den mitgelieferten Compose-Dateien sowie jeden
+eigenen SDK-Agenten, der ein Passwortfeld deklariert.
 
 - **Erforderlich, sobald ein Geheimnis gespeichert ist**: Die API verweigert den Start, solange ein gespeichertes Profil
   ein Geheimnis enthält und der Schlüssel fehlt oder ungültig ist. Profile, die alle Geheimnisse leer lassen, brauchen
@@ -94,8 +94,12 @@ die neuen eine Maske liefern. Nach dem Upgrade:
 
 - Erneuern Sie die IMAP-, MCP- und Jira-Zugangsdaten. Exporte und Backups von vor dem Upgrade können sie noch im
   Klartext enthalten.
-- Schritt-Traces in Langfuse können die entschlüsselten Werte enthalten, mit denen ein Lauf gearbeitet hat, vor dem
-  Upgrade wie danach. Ihre Schwärzung ist eine separate Änderung.
+- Schritt-Traces in Langfuse, die vor dieser Schwärzung aufgezeichnet wurden, können die entschlüsselten Werte
+  enthalten, mit denen ein Lauf gearbeitet hat. Seither ersetzt der Agent die geheimen Werte eines Laufs in den Ein- und
+  Ausgaben der Schritt-Spans, in Fehlerstatus der Spans, in Fehlermeldungen von Schritten und in Logzeilen durch
+  `••••••••`. Ein Wert ab acht Zeichen wird überall ersetzt, wo er vorkommt, ein kürzerer nur dort, wo er den ganzen
+  Wert bildet, damit er keine fremden Wörter schwärzt. Validierungsfehler von Agent-Konfigurationen zitieren die
+  abgelehnten Werte nicht mehr.
 - Laden Sie jedes Profilformular neu, das während des Upgrades offen war. Das Speichern kann sonst mit der Aufforderung
   abgelehnt werden, das Formular erneut abzusenden.
 

@@ -38,9 +38,7 @@ prompt:
     into code. Compute it now with code over the whole file in run_command, without
     asking the user first; the file lies unchanged in the conversation folder of the
     code sandbox.
-  unreadable: The user attached "%{filename}", but it could not be read (%{error}).
-    Tell the user that this file could not be read, and suggest attaching it in another
-    format or pasting its text.
+  unreadable: "The user attached \"%{filename}\", but it could not be read (%{error}). The user is already shown that this file could not be read, so do not repeat it; and do not answer as if you had read it."
   pages: These are pages %{first} to %{last} of "%{filename}", which has %{total}
     pages.
   pages_cut: Only pages %{first} to %{shown} of the requested pages %{first} to %{last}

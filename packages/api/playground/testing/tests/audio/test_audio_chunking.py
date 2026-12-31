@@ -148,6 +148,7 @@ async def test_full_stt_with_chunking(create_test_audio, monkeypatch):
             result = await OpenaiService.stt(
                 file=large_file,
                 user=fake_user(),
+                t=MagicMock(),
                 model_name="transcription/whisper-large-v3",
                 language="en",
                 prompt=None,

@@ -1,16 +1,29 @@
+import hashlib
 import json
+import logging
 import posixpath
+from collections.abc import Container
 from typing import Annotated, Any
 
+from botocore.exceptions import BotoCoreError, ClientError
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from swiss_ai_hub.core.events.agent import ChatFeature
+from swiss_ai_hub.core.infrastructure import OpenTerminalError
 
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWorkspace
 from swiss_ai_hub.agent.capabilities.structured_file import StructuredFile
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
+
+logger = logging.getLogger(__name__)
+
+RUN_COMMAND_TOOL = "run_command"
+ATTACHED_KEY = "sandbox:attached:{path}"
 
 
 def _options(tool: str, default_approval: ToolApprovalPolicy = ToolApprovalPolicy.NEVER) -> dict[str, Any]:
@@ -26,13 +39,13 @@ class SandboxTools(BaseToolSpec):
     """The user's code sandbox as tools: the operations OpenWebUI's own terminal integration offers, run by the agent.
 
     Each runs in the asking user's sandbox home, in this conversation's folder, which holds the conversation's
-    attached files. Offered only while the user has Code Interpreter switched on. Running a command, typing into one,
-    writing a file and editing one ask the user on every call unless the profile relaxes it, since a document the
-    model read can ask for them.
+    attached files and its extracted tables as CSV. Offered only while the user has Code Interpreter switched on.
+    Running a command, typing into one, writing a file and editing one ask the user on every call unless the profile
+    relaxes it, since a document the model read can ask for them.
     """
 
     spec_functions = [
-        "run_command",
+        RUN_COMMAND_TOOL,
         "get_process_status",
         "send_process_input",
         "kill_process",
@@ -74,8 +87,10 @@ class SandboxTools(BaseToolSpec):
         workspace = await self._workspace()
         before = await self._files(workspace)
         result = await workspace.client.execute(command, cwd=workspace.folder, wait=min(max(wait, 0), 300))
-        changed = self._changed(before, await self._files(workspace))
-        return self._process(result) + changed
+        output = self._process(result)
+        changed = await self._changed_since(before, workspace)
+        await self._record_missing_tables(workspace, f"{command}\n{output}", before)
+        return await LostTables.noted(output + changed, self.context.run_context)
 
     @ToolOptions.of(**_options("get_process_status"))
     async def get_process_status(
@@ -87,7 +102,11 @@ class SandboxTools(BaseToolSpec):
         finished. Use it only with the process id run_command returned; pass wait to block until it finishes, for at
         most 300 seconds."""
         workspace = await self._workspace()
-        return self._process(await workspace.client.process_status(process_id, wait=min(max(wait, 0), 300)))
+        result = await workspace.client.process_status(process_id, wait=min(max(wait, 0), 300))
+        output = self._process(result)
+        if result.get("exit_code"):
+            await self._record_missing_tables(workspace, output)
+        return await LostTables.noted(output, self.context.run_context)
 
     @ToolOptions.of(**_options("send_process_input", default_approval=ToolApprovalPolicy.EVERY_CALL))
     async def send_process_input(
@@ -203,17 +222,54 @@ class SandboxTools(BaseToolSpec):
         download link is added below your answer by itself; never write a link or a path to it yourself, since such
         links do not work."""
         workspace = await self._workspace()
-        displayed = await workspace.keep(path)
+        resolved = workspace.path(path)
+        content, content_type = await workspace.client.view(resolved)
+        attached_key, digest = ATTACHED_KEY.format(path=resolved), hashlib.sha256(content).hexdigest()
+        run_context = self.context.run_context
+        # Told not to, models still attach a file again while they write the answer out; the user got two links to it.
+        if run_context and await run_context.get(attached_key) == digest:
+            return f"{posixpath.basename(path)} is already attached to your answer, unchanged; do not attach it again."
+        displayed = await workspace.keep_content(path, content, content_type)
         await self.context.displayer.display_event(displayed)
+        if run_context:
+            await run_context.set(attached_key, digest)
         return (
             f"Attached {displayed.filename} ({displayed.size} bytes) to your answer; the user gets it with a download "
-            "link, so do not attach it again."
+            "link, so do not attach it again. The user sees only what you write after your last tool call as your "
+            "answer: write the whole answer then, also what you already wrote before this call."
         )
 
     async def _workspace(self) -> SandboxWorkspace:
-        workspace = SandboxWorkspace.of(self.context)
+        context = self.context
+        tables = await ExtractedTables.of_run(context.run_context, context.topic, context.agent_config.agent_id)
+        workspace = SandboxWorkspace.of(context, tables)
         await workspace.prepare()
         return workspace
+
+    async def _record_missing_tables(
+        self,
+        workspace: SandboxWorkspace,
+        text: Annotated[str, "What may name a table's file"],
+        present: Annotated[Container[str] | None, "The folder's files; listed now when left out"] = None,
+    ) -> None:
+        """The command already ran, so a lookup that fails must not cost its output: the model would run it again."""
+        try:
+            present = await self._files(workspace) if present is None else present
+            missing = await workspace.missing_tables(text, present)
+        except (OpenTerminalError, BotoCoreError, ClientError):
+            logger.warning("[sandbox] Could not check whether a table the command names is gone", exc_info=True)
+            return
+        table_tools = ExtractedTableTools.enabled_for(self.context.agent_config)
+        for table, still_stored in missing:
+            await LostTables.add(self.context.run_context, table, table_tools if still_stored else None)
+
+    async def _changed_since(self, before: dict[str, tuple[Any, Any]], workspace: SandboxWorkspace) -> str:
+        """The command already ran, so a listing that fails must not cost its output either."""
+        try:
+            return self._changed(before, await self._files(workspace))
+        except OpenTerminalError:
+            logger.warning("[sandbox] Could not list the files a command changed", exc_info=True)
+            return "\nWhich files it created or changed is not known: the conversation folder could not be listed."
 
     @staticmethod
     def _process(result: dict[str, Any]) -> str:

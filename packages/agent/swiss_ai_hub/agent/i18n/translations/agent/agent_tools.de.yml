@@ -1,0 +1,60 @@
+---
+tool:
+  label: Einen Agenten fragen
+  approval_summary: '{agent} fragen: {message}'
+  approval_summary_structured: '{agent} mit {event} starten'
+  message: 'Die Anfrage an den Agenten, vollständig und für sich verständlich: Der Agent sieht
+    dieses Gespräch nicht, nenne also jedes Detail, das er braucht. Um Werte aus Dokumenten zu
+    sammeln, nenne jeden Wert als eigene Spalte mit seiner genauen Bedeutung. Frage nie nur nach
+    «dem Betrag» einer Position: Frage nach dem Betrag vor Rabatt, dem Rabatt in Prozent und dem
+    Betrag nach Rabatt als drei Spalten. Eine Kategorie, die eine Regel definiert, steht selten in
+    den Dokumenten, und der Agent würde sie für jedes Dokument einzeln erraten: Frage nach den
+    Angaben, die sie bestimmen, etwa Einheit, Zeitraum und Art der Arbeit, und ordne die Zeilen
+    selbst nach der Definition der Regel ein. Fragst du trotzdem nach der Kategorie, gib die
+    Definition jedes ihrer Werte in der Anfrage mit.'
+  description: Frage den Agenten %{agent}. %{purpose}
+  structured: 'Startet ihn mit seinen eigenen Eingaben, genau so ausgefüllt, wie die Parameter
+    sie beschreiben: %{purpose}'
+result:
+  not_offered: Dieser Agent ist in diesem Gespräch nicht verfügbar.
+  invalid_arguments: 'Der Agent wurde nicht gestartet, die Argumente passen nicht zu seinen
+    Eingaben: %{problems}. Korrigiere sie und rufe ihn erneut auf.'
+  no_answer: "%{agent} hat nicht geantwortet: %{seconds} s lang war kein Fortschritt zu sehen. Frage ihn in dieser Antwort nicht noch einmal; antworte ohne ihn. Sage dem Benutzer, dass %{agent} nicht fertig geworden ist, dass eine engere Anfrage helfen kann und dass ein Admin diesen Agenten prüfen und «Auf eine Antwort warten (Sekunden)» im Profil dieses Assistenten erhöhen kann."
+  still_working: "%{agent} war nach %{minutes} Minuten noch an der Arbeit, länger wartet dieser Assistent nicht. Frage ihn in dieser Antwort nicht noch einmal; antworte ohne ihn. Sage dem Benutzer, dass %{agent} nicht fertig geworden ist, dass es hilft, die Anfrage in kleinere aufzuteilen, und dass ein Admin «Längste Wartezeit (Minuten)» im Profil dieses Assistenten erhöhen kann."
+  failed: Der Agent ist ohne Antwort gescheitert. Antworte ohne ihn und sage das.
+  empty: Der Agent ist ohne Antwort fertig geworden. Antworte ohne ihn und sage das.
+  notes: "Hinweise dazu, wie diese Antwort zustande kam, dem Benutzer noch nicht angezeigt:"
+  table_expired: Der Agent hat eine Tabelle erstellt, sie ist aber nicht mehr gespeichert.
+    Frage den Agenten erneut nach einer neuen.
+steps:
+  ask_as_tool:
+    name: Anderen Agenten fragen
+    description: Startet den Agenten, den das Modell gewählt hat, für den fragenden Benutzer
+  answer_tool_call:
+    name: Antwort des Agenten zurückgeben
+    description: Gibt die Antwort des Agenten an die Werkzeugschleife des Modells zurück
+config:
+  agent:
+    label: Agent
+    help: Ein Agentenprofil, das das Modell fragen darf. Der Assistent selbst wird nie angeboten.
+  approval:
+    label: Freigabe
+    help: Gilt auch, wenn dieser Agent mit eigenen Eingaben gestartet wird. Eine strengere
+      Freigaberegel der Tool-Schleife für «Einen Agenten fragen» gilt stattdessen.
+  only_listed:
+    label: Nur die aufgeführten Agenten
+    help: Bietet nur die hier aufgeführten Agenten an. Sonst darf das Modell jeden Agenten
+      fragen, auf den die Person Zugriff hat.
+  default_approval:
+    label: Freigabe für andere Agenten
+    help: Wann ein Aufruf eines hier nicht aufgeführten Agenten die Freigabe der Person braucht.
+      Einen solchen Agenten mit eigenen Eingaben zu starten, fragt immer nach, und eine strengere
+      Freigaberegel der Tool-Schleife für «Einen Agenten fragen» gilt stattdessen.
+  timeout_seconds:
+    label: Auf eine Antwort warten (Sekunden)
+    help: "Wie lange das Modell auf einen Agenten wartet, der keinen Fortschritt zeigt. Alles, was der Agent bei der Arbeit anzeigt, startet die Wartezeit neu, insgesamt höchstens bis zur längsten Wartezeit. Danach erfährt das Modell, dass der Agent nicht geantwortet hat, und fährt ohne ihn fort."
+  max_wait_minutes:
+    label: "Längste Wartezeit (Minuten)"
+    help: "Wie lange das Modell insgesamt auf einen Agenten wartet, auch wenn er Fortschritt zeigt. Erhöhen für Agenten, die viele Dokumente lesen."
+  agents_help: Agenten mit eigener Freigabe. Mit «Nur die aufgeführten Agenten» die einzigen,
+    die angeboten werden.

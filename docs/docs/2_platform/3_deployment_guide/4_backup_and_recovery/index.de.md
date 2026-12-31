@@ -1,6 +1,6 @@
 ---
 title: Sicherung und Wiederherstellung
-source_sha: 48f1f92dffa75fa34dc28be419cfe21c3208a1a22d9265a30b5ec59c635b0647
+source_sha: 491aa9f5e5fea1e2e100cc760353a413d1366d041b0306fe4f4407ee07c19b9b
 ---
 
 # Sicherung und Wiederherstellung
@@ -39,6 +39,14 @@ ______________________________________________________________________
 **SeaweedFS-Bucket-Daten** (vom Benutzer hochgeladene Dokumente, Wissensdatenbankdateien, Chat-Anhänge) liegen in der
 Verantwortung der Infrastruktur-Ebene. Verwenden Sie VM-Snapshots, rclone sync oder externe S3-Replikation, um diese
 Daten zu schützen. Die Plattform kann SeaweedFS nicht in sich selbst sichern.
+
+`parse-cache` enthält abgeleitete Daten: Ergebnisse von MinerU und MarkItDown, die bei Bedarf neu erzeugt werden. Dieser
+Bucket braucht daher kein Backup.
+
+`sandbox-files` enthält **keine** abgeleiteten Daten. Der Bucket spiegelt die Homes der Code-Sandbox (die **My Files**
+der Benutzer), damit die Dateien den Verlust des Sandbox-Volumes überstehen. Weder das Sandbox-Volume noch dieser Bucket
+ist durch das Plattform-Backup abgedeckt; der Bucket ist also die einzige Kopie von My Files, die den Verlust dieses
+Volumes übersteht. Schliessen Sie ihn ein, wenn Sie SeaweedFS schützen.
 
 Alle Service-Backups sind erforderlich. Ein fehlendes Backup für einen Service blockiert die Wiederherstellung.
 
@@ -157,10 +165,34 @@ Die Homes der Benutzer in der Code-Sandbox (die Dateien hinter My Files) liegen 
 `.deleted/<timestamp>/` aufbewahrt. Der Mirror schützt vor dem Verlust des Homes-Volumes, nicht vor dem Verlust von
 SeaweedFS selbst; siehe [Was NICHT gesichert wird](#was-von-der-plattform-nicht-gesichert-wird).
 
+Der Mirror kopiert von jedem Home höchstens `SANDBOX_MIRROR_MAX_HOME_MB` (`200` in `.env.prod`; 1 MB sind 1'048'576
+Bytes) und begrenzt so die Kopie jedes Homes im Bucket. Es zählt, was der Mirror kopieren würde: Caches (`.cache`,
+`.local`, `.npm`), die Ordner `.venv`, `node_modules` und `__pycache__`, Links und Dateien über 200 MiB bleiben aussen
+vor. Von einem grösseren Home kopiert der Mirror die neuesten Dateien, die unter die Grenze passen, überspringt jene,
+die nicht mehr passen würden, und protokolliert bei jedem Lauf
+`NOTICE: sandbox-mirror: capped user=<home> home_mb=<Grösse des Homes> cap_mb=<Grenze> copied_mb=<kopierte Grösse>`, mit
+Grössen in MB auf eine Dezimalstelle und dem Namen des Home-Ordners als `<home>`. Die übrigen Dateien des Homes bleiben
+in der Sandbox, aber nicht im Bucket: Kopien, die der Mirror früher angelegt hat, werden nach `.deleted/` verschoben und
+verfallen nach einer Woche; eine Wiederherstellung bringt diesem Benutzer also nur die kopierten Dateien zurück.
+`docker compose logs sandbox-mirror | grep "capped user="` listet die begrenzten Homes auf. Die Grenze gilt pro Lauf,
+nicht in jedem Moment: Eine Datei, die geschrieben wird oder wächst, während der Mirror ein Home liest und kopiert, wird
+mitkopiert, und der nächste Lauf bringt die Kopie wieder unter die Grenze.
+
+Die Grenze gilt nicht für `.deleted/`. Dort liegt jede Version, die in der letzten Woche gelöscht oder überschrieben
+wurde; der Ordner wächst also mit der Häufigkeit der Änderungen, nicht mit der Grösse der Homes: Eine Datei, die vor
+jedem Lauf neu geschrieben wird, hinterlässt dort bei jedem Lauf eine Kopie.
+
+Um die Grenze anzuheben, setzen Sie in `.env` eine grössere ganze Zahl von MB und führen Sie
+`docker compose up -d sandbox-mirror` aus. Wo Ihr Deployment-Werkzeug `.env` bei jedem Deployment neu schreibt, setzen
+Sie den Wert stattdessen in dessen Variablen, sonst setzt das nächste Deployment ihn zurück. Ein leerer Wert oder `0`
+kopiert jedes Home vollständig. Ein Wert, der keine ganze Zahl von MB ist, etwa `2G` oder `1.5`, lässt den Mirror nicht
+laufen: Docker startet ihn neu, und jeder Start protokolliert den Grund.
+
 So stellen Sie die Homes nach dem Verlust des Volumes wieder her:
 
-1. Stoppen Sie **zuerst** den Mirror, dann die Sandbox. Ein laufender Mirror würde das leere Volume über den Bucket
-   kopieren und jede Datei nach `.deleted/` verschieben.
+1. Stoppen Sie **zuerst** den Mirror, dann die Sandbox. Ein laufender Mirror würde jedes Home, das die Sandbox leer neu
+   anlegt, über dessen Kopie im Bucket kopieren und diese Dateien nach `.deleted/` verschieben; den Bucket lässt er nur
+   in Ruhe, solange das Volume gar kein Home enthält.
 
    ```bash
    docker compose stop sandbox-mirror open-terminal
@@ -178,9 +210,10 @@ So stellen Sie die Homes nach dem Verlust des Volumes wieder her:
    Dateien kommen mit ihrem Eigentümer und Modus zurück. Ordner nicht: Der Bucket enthält keine Ordner-Metadaten,
    weshalb jedes Home bis zum nächsten Schritt `root` gehört und den Modus `755` hat.
 
-3. Erstellen Sie die Sandbox neu und starten Sie dann den Mirror wieder. Der neue Container richtet das Konto jedes
-   Benutzers bei dessen nächster Anfrage ein; dadurch wird er wieder Eigentümer seines Homes und der Modus wird auf
-   `2770` gesetzt, sodass nur er es lesen kann.
+3. Erstellen Sie die Sandbox neu und starten Sie dann den Mirror wieder. Bevor der neue Container eine Anfrage
+   beantwortet, legt er für jedes Home auf dem Volume ein Konto an, macht es zum Eigentümer seines Homes und setzt das
+   Home auf `2770`, sodass nur dieser Benutzer es lesen kann. Jedes Konto behält die uid, mit der seine Dateien
+   zurückgekommen sind.
 
    ```bash
    docker compose up -d --force-recreate open-terminal

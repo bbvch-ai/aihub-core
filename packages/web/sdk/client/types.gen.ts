@@ -83,6 +83,231 @@ export const AccessLevel = {
 export type AccessLevel = (typeof AccessLevel)[keyof typeof AccessLevel];
 
 /**
+ * AccessMatrixCell
+ *
+ * One subject's access to one resource.
+ */
+export type AccessMatrixCell = {
+  /**
+   * Effective level, after the service gates.
+   */
+  level: AccessMatrixLevel;
+  /**
+   * What the rules grant, capped at the row's maximum, before the gates.
+   */
+  rule_level: AccessMatrixLevel;
+  /**
+   * Closed Gates
+   *
+   * Service names whose closed gate lowered `level` below `rule_level`.
+   */
+  closed_gates?: Array<string>;
+};
+
+/**
+ * AccessMatrixLevel
+ *
+ * A cell's access level as a string, because ``AccessLevel`` is an int enum and would reach the generated
+ * TypeScript client as bare numbers.
+ */
+export const AccessMatrixLevel = {
+  NONE: "none",
+  USER: "user",
+  ADMIN: "admin",
+} as const;
+
+/**
+ * AccessMatrixLevel
+ *
+ * A cell's access level as a string, because ``AccessLevel`` is an int enum and would reach the generated
+ * TypeScript client as bare numbers.
+ */
+export type AccessMatrixLevel =
+  (typeof AccessMatrixLevel)[keyof typeof AccessMatrixLevel];
+
+/**
+ * AccessMatrixResourceType
+ *
+ * The kinds of resource an access-matrix row stands for.
+ */
+export const AccessMatrixResourceType = {
+  SERVICE: "service",
+  AGENT: "agent",
+  PROCESS: "process",
+  KNOWLEDGE: "knowledge",
+  MODEL: "model",
+} as const;
+
+/**
+ * AccessMatrixResourceType
+ *
+ * The kinds of resource an access-matrix row stands for.
+ */
+export type AccessMatrixResourceType =
+  (typeof AccessMatrixResourceType)[keyof typeof AccessMatrixResourceType];
+
+/**
+ * AccessMatrixResponse
+ *
+ * The selected active tenants' effective access to every resource of the deployment.
+ */
+export type AccessMatrixResponse = {
+  /**
+   * Tenants
+   *
+   * The evaluated tenants, sorted by name: those requested that are active, or the first `max_tenants` active tenants when none were requested.
+   */
+  tenants: Array<AccessMatrixTenant>;
+  /**
+   * Rows
+   *
+   * Service sections in label order; each row is followed by its whole subtree, siblings sorted by label.
+   */
+  rows: Array<AccessMatrixRow>;
+  /**
+   * Unavailable Types
+   *
+   * Resource types that could not be enumerated, so their rows are missing.
+   */
+  unavailable_types?: Array<AccessMatrixResourceType>;
+  /**
+   * Max Tenants
+   *
+   * The most tenants one request may name in `tenant_ids`.
+   */
+  max_tenants: number;
+};
+
+/**
+ * AccessMatrixRow
+ *
+ * A resource with its evaluated cells. A subclass rather than a wrapper so the generated client type stays
+ * flat.
+ */
+export type AccessMatrixRow = {
+  /**
+   * Key
+   *
+   * Stable row id: `<type>:<name>` for a top-level row, `<type>:<parent>:<name>` for a child (`service:<name>:<template>`, `agent:<class>:<id>`, `knowledge:<db>:<ns>`, `model:<cap>:<name>`).
+   */
+  key: string;
+  /**
+   * The kind of resource; the page groups by section (the top-level service row), not by type.
+   */
+  type: AccessMatrixResourceType;
+  /**
+   * Label
+   *
+   * Localised display name.
+   */
+  label: string;
+  /**
+   * Technical Name
+   *
+   * Service name, class, id, database, namespace, or `capability/model`.
+   */
+  technical_name: string;
+  /**
+   * Icon
+   *
+   * Iconify icon, if the resource has one.
+   */
+  icon?: string | null;
+  /**
+   * Description
+   *
+   * The capability catalogue's description of the row: set for a service's resource-wide capabilities and for a model that does more than answer chats.
+   */
+  description?: string | null;
+  /**
+   * User Capability
+   *
+   * What user access grants on this row, in the capability catalogue's words; null if none.
+   */
+  user_capability?: string | null;
+  /**
+   * Admin Capability
+   *
+   * What admin access grants on this row, in the capability catalogue's words; null if none.
+   */
+  admin_capability?: string | null;
+  /**
+   * Parent Key
+   *
+   * Key of the parent row; null for top-level rows.
+   */
+  parent_key?: string | null;
+  /**
+   * Depth
+   *
+   * 0 for a service section, 1 for its capabilities and resource classes/databases/model capabilities, 2 for instances/namespaces/models.
+   */
+  depth?: number;
+  /**
+   * Rule
+   *
+   * The permission this row checks, in user form, except on a knowledge database, which checks its admin rule because managing is all a rule grants on a whole database. Null for a header row (no rule exists at that level) or for a resource whose identifier cannot be named in a rule.
+   */
+  rule?: string | null;
+  /**
+   * Visibility Rule
+   *
+   * An existence query that lifts no access to user access. Only agent classes have one: a class is shown to a tenant that holds any rule beneath it.
+   */
+  visibility_rule?: string | null;
+  /**
+   * User Gates
+   *
+   * Services through which the resource can be used; any one open grants use. Empty: none.
+   */
+  user_gates?: Array<string>;
+  /**
+   * Admin Gate
+   *
+   * The service whose routes administer the resource; null when there is none.
+   */
+  admin_gate?: string | null;
+  /**
+   * The highest level the row can show, because no route of it acts on admin access.
+   */
+  max_level?: AccessMatrixLevel;
+  /**
+   * Unaddressable
+   *
+   * The identifier (or its parent's) cannot be named in an access rule, so no cell is shown.
+   */
+  unaddressable?: boolean;
+  /**
+   * Cells
+   *
+   * Keyed by subject id (tenant id). Empty for header rows and unaddressable rows.
+   */
+  cells: {
+    [key: string]: AccessMatrixCell;
+  };
+};
+
+/**
+ * AccessMatrixTenant
+ *
+ * A column of the access matrix.
+ */
+export type AccessMatrixTenant = {
+  /**
+   * Id
+   *
+   * Tenant id (slug), the key of each row's cells.
+   */
+  id: string;
+  /**
+   * Name
+   *
+   * Tenant display name.
+   */
+  name: string;
+};
+
+/**
  * AccessPresetDTO
  */
 export type AccessPresetDto = {
@@ -355,8 +580,9 @@ export type AgentClassDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -499,8 +725,9 @@ export type AgentConfigDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -530,6 +757,105 @@ export type AgentConfigDto = {
     | ToggleSwitch
     | VectorStoreInput
   > | null;
+};
+
+/**
+ * AgentDelegation
+ *
+ * Who started a run through `AgentInTheLoop`, carried on the delegated run's start event.
+ *
+ * The delegated run's dispatcher answers the caller from it when the run stops or fails, through JetStream, so the
+ * answer survives a restart of either side. Its `depth` lets a caller stop a chain of delegations from growing;
+ * nothing here enforces a limit, so a step that delegates by hand bounds its own chain.
+ */
+export type AgentDelegation = {
+  /**
+   * The delegating run, where the answer is published.
+   */
+  caller: AgentInstanceTopic;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the caller's `AgentInTheLoopRequestEvent`.
+   */
+  request_event_id: string;
+  /**
+   * Depth
+   *
+   * 1 for a run delegated to by a run nobody delegated to, and so on.
+   */
+  depth: number;
+  /**
+   * Response Event Names
+   *
+   * The caller's response event and its parents, most specific first: the delegate publishes its answer under them, as the caller's steps match answers by class and the delegate need not know it.
+   */
+  response_event_names: Array<string>;
+  /**
+   * Exception Event Names
+   *
+   * The same for the caller's exception event.
+   */
+  exception_event_names: Array<string>;
+  /**
+   * Tool Call Id
+   *
+   * The caller's tool call, under which this run's progress is shown.
+   */
+  tool_call_id?: string | null;
+  /**
+   * The caller's deadline, when this run's progress pushes it back; None when it is fixed.
+   */
+  deadline?: AgentDelegationDeadline | null;
+};
+
+/**
+ * AgentDelegationDeadline
+ *
+ * The caller's deadline on a delegated run that may push it back while it makes progress.
+ *
+ * Carried to the delegated run because only that run knows it is progressing. The timeout event travels as data, since
+ * its class may be the caller's own and unknown to the delegate.
+ */
+export type AgentDelegationDeadline = {
+  /**
+   * Subject
+   *
+   * Schedule subject of the deadline; a new message on it replaces it.
+   */
+  subject: string;
+  /**
+   * Target Subject
+   *
+   * Control subject of the caller the timeout is delivered to.
+   */
+  target_subject: string;
+  /**
+   * Timeout Event
+   *
+   * The serialized timeout event of the request.
+   */
+  timeout_event: {
+    [key: string]: unknown;
+  };
+  /**
+   * Timeout Seconds
+   *
+   * How long the run may go without progress.
+   */
+  timeout_seconds: number;
+  /**
+   * Max Timeout Seconds
+   *
+   * How long the caller waits in total.
+   */
+  max_timeout_seconds: number;
+  /**
+   * Latest At
+   *
+   * When the wait ends whatever the progress.
+   */
+  latest_at: Date;
 };
 
 /**
@@ -847,17 +1173,23 @@ export type AgentInTheLoopRequestEvent = {
    */
   share_display_id?: boolean;
   /**
-   * Share Run Id
+   * Tool Call Id
    *
-   * Whether to share the run context with the other agent. Warning: In almost all cases, you will not want to share the run! The response subscription is scoped to the delegated run id, so sharing it makes every subscriber of a fan-out fire on every delegate.
+   * The tool call the delegation answers, when a model chose it in a tool loop.
    */
-  share_run_id?: boolean;
+  tool_call_id?: string | null;
   /**
    * Timeout Seconds
    *
-   * How long to wait for the delegated agent before synthesizing a failure. `None` (the default) waits forever, which is what a delegate that never starts — an offline agent, a mistyped agent_id — costs the caller: no stop event is ever published, so the caller's run never resumes. Set it when the caller cannot tolerate that, and note it only covers a delegate that does not answer: the timer lives in the caller's dispatcher process, so it dies with the response subscription it guards.
+   * How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.
    */
   timeout_seconds?: number | null;
+  /**
+   * Max Timeout Seconds
+   *
+   * When set, everything the delegated agent shows while it works starts `timeout_seconds` anew, up to this long in total: an agent with much to do is waited for, one that hangs is not. `None` (the default) keeps `timeout_seconds` fixed.
+   */
+  max_timeout_seconds?: number | null;
   /**
    * Event Name
    *
@@ -913,6 +1245,67 @@ export type AgentInTheLoopResponseEvent = {
    * `event_id` of the `AgentInTheLoopRequestEvent` this answer belongs to. The only thing that tells a caller which delegated answer is which: a run that delegates once can infer it, but a fan-out receives N of these on one topic and nothing else on the payload distinguishes them.
    */
   request_event_id: string;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * AgentInTheLoopTimeoutEvent
+ *
+ * The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.
+ *
+ * With a `max_timeout_seconds` on the request, it showed no progress for that long, or was still working when that
+ * maximum was reached.
+ */
+export type AgentInTheLoopTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  /**
+   * Max Timeout Seconds
+   *
+   * The request's maximum, when that ended the wait rather than a lack of progress.
+   */
+  max_timeout_seconds?: number | null;
   /**
    * Event Name
    *
@@ -2083,6 +2476,102 @@ export type BodyUploadUserFile = {
 };
 
 /**
+ * BotInTheLoopTimeoutEvent
+ *
+ * Nobody answered the question a `BotInTheLoopRequestEvent` posted to Slack or Teams in time.
+ */
+export type BotInTheLoopTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * BrandingDTO
+ *
+ * A tenant's branding. A null field means the platform default, which the UI supplies itself.
+ */
+export type BrandingDto = {
+  /**
+   * App Title
+   *
+   * Browser tab title and the logo's alternative text
+   */
+  app_title?: string | null;
+  /**
+   * Primary Color
+   *
+   * Hex colour (#rrggbb) of buttons and links
+   */
+  primary_color?: string | null;
+  /**
+   * Accent Color
+   *
+   * Hex colour (#rrggbb) of selected list and menu items
+   */
+  accent_color?: string | null;
+  /**
+   * Font Family
+   *
+   * Font tried before the platform fonts
+   */
+  font_family?: string | null;
+  /**
+   * Logo Image Id
+   *
+   * Logo, served at /branding/images/{image_id}
+   */
+  logo_image_id?: string | null;
+  /**
+   * Favicon Image Id
+   *
+   * Favicon, served at /branding/images/{image_id}
+   */
+  favicon_image_id?: string | null;
+};
+
+/**
  * BucketMetadataFilters
  *
  * The metadata filters a publisher wants applied to one bucket at retrieval time.
@@ -3054,6 +3543,12 @@ export type ChatCompletionRequest = {
    * User
    */
   user?: string | null;
+  /**
+   * Locale
+   *
+   * Language of the texts AI Hub adds to the answer, in the format of `Accept-Language`. For clients that cannot send that header; it takes precedence over it.
+   */
+  locale?: string | null;
   audio?: ChatCompletionAudioParam | null;
   /**
    * Frequency Penalty
@@ -3317,36 +3812,16 @@ export type ChatMessage = {
    * Blocks
    */
   blocks?: Array<
-    | ({
-        block_type: "text";
-      } & TextBlock)
-    | ({
-        block_type: "image";
-      } & ImageBlock)
-    | ({
-        block_type: "audio";
-      } & AudioBlock)
-    | ({
-        block_type: "video";
-      } & VideoBlock)
-    | ({
-        block_type: "document";
-      } & DocumentBlock)
-    | ({
-        block_type: "cache";
-      } & CachePoint)
-    | ({
-        block_type: "citable";
-      } & CitableBlock)
-    | ({
-        block_type: "citation";
-      } & CitationBlock)
-    | ({
-        block_type: "thinking";
-      } & ThinkingBlock)
-    | ({
-        block_type: "tool_call";
-      } & ToolCallBlock)
+    | TextBlock
+    | ImageBlock
+    | AudioBlock
+    | VideoBlock
+    | DocumentBlock
+    | CachePoint
+    | CitableBlock
+    | CitationBlock
+    | ThinkingBlock
+    | ToolCallBlock
   >;
 };
 
@@ -3732,17 +4207,7 @@ export type CitableBlock = {
   /**
    * Content
    */
-  content: Array<
-    | ({
-        block_type: "text";
-      } & TextBlock)
-    | ({
-        block_type: "image";
-      } & ImageBlock)
-    | ({
-        block_type: "document";
-      } & DocumentBlock)
-  >;
+  content: Array<TextBlock | ImageBlock | DocumentBlock>;
 };
 
 /**
@@ -3904,6 +4369,154 @@ export type ColorPicker = {
    * Format of the color value (hex, rgb, hsl)
    */
   format?: string | null;
+  /**
+   * Validation
+   */
+  readonly validation: string;
+  [key: string]: unknown;
+};
+
+/**
+ * ColumnSelect
+ *
+ * A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another
+ * field of the same form, plus any the admin types in.
+ *
+ * Picking a type fills in its columns while none are picked yet or the previous type's are still all there, so a
+ * type change never throws away columns the admin chose. The value is the list of column names in the admin's
+ * language, as a table's header shows them.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * columns=ColumnSelect(
+ * label=LocaleString(en="Columns"),
+ * type_ref="instruction.document_type",
+ * columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},
+ * ),
+ * )
+ * ```
+ */
+export type ColumnSelect = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Column select element.
+   */
+  formkit?: "columnSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Typeref
+   *
+   * Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.
+   */
+  typeRef?: string | null;
+  /**
+   * Columnsbytype
+   *
+   * The columns offered for each type, by the type's name, in table order.
+   */
+  columnsByType?: {
+    [key: string]: Array<LocaleString | string>;
+  };
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
   /**
    * Validation
    */
@@ -4279,7 +4892,7 @@ export type ContextualizeConversationEvent = {
   /**
    * User Query
    *
-   * The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.
+   * The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.
    */
   user_query?: string | null;
   /**
@@ -4396,6 +5009,13 @@ export type ContextualizedAgentEvent = {
     | HumanInTheLoopRequestEvent
     | AgentInTheLoopRequestEvent
     | AgentInTheLoopExceptionEvent
+    | AgentInTheLoopTimeoutEvent
+    | HumanInTheLoopChatTimeoutEvent
+    | HumanInTheLoopConfirmationTimeoutEvent
+    | HumanInTheLoopInputTimeoutEvent
+    | DelegatedProgressEvent
+    | HumanInTheLoopTimeoutEvent
+    | BotInTheLoopTimeoutEvent
     | HumanInTheLoopInputResponseEvent
     | ToolApprovalResponseEvent
     | HumanInTheLoopConfirmationResponseEvent
@@ -4440,6 +5060,7 @@ export type ContextualizedAgentEvent = {
     | SandboxFileDisplayedEvent
     | ConversationTitleEvent
     | FollowUpQuestionsEvent
+    | NoticeEvent
     | GuardEvent
     | RouterEvent
     | GuardRejectionEvent
@@ -4822,6 +5443,12 @@ export type CreateTokenRequest = {
    * Expiry date in ISO format (must be in the future)
    */
   expiry_date: Date;
+  /**
+   * Scope
+   *
+   * Access rules the token is limited to, written like a role's rules. A request is allowed only where the owner's roles, the tenant and this scope all allow it. Include the service rule of every API the token calls, such as aihub.user.service.agent. Defaults to full access, aihub.admin.>.
+   */
+  scope?: Array<string>;
 };
 
 /**
@@ -4846,6 +5473,12 @@ export type CreateTokenResponse = {
    * Expiry date
    */
   expiry_date: Date;
+  /**
+   * Scope
+   *
+   * Access rules the token is limited to; aihub.admin.> is full access
+   */
+  scope: Array<string>;
   /**
    * Token
    *
@@ -4885,153 +5518,54 @@ export type CreatedIncidentDto = {
 };
 
 /**
- * CronInput
+ * CronSchedule
  *
- * A FormKit element for editing the cron schedule of a schedulable agent profile.
+ * The cron schedule of one schedule record: the five standard cron positions plus a timezone.
  *
- * The element renders the five cron positions plus a timezone selector, and the submitted value
- * matches the fields of `CronSchedule`:
- * {
- * "minute": str,
- * "hour": str,
- * "day_of_month": str,
- * "month": str,
- * "day_of_week": str,
- * "timezone": str,
- * }
+ * The positions are kept as separate fields rather than a single "0 12 * * *" string so the Schedules
+ * page can offer per-position editing and presets without parsing, and so a malformed position is
+ * rejected at the field that caused it.
  *
- * Presets and the plain-language summary of the current schedule are delivered by the Admin UI
- * (see the cron schedule configuration UI issue); this element only declares the contract.
- *
- * ### Form Duality
- * ```python
- * from swiss_ai_hub.core.form.elements.cron_input import CronInput
- * from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
- *
- * class MyAgentConfig(AgentConfig):
- * schedule: Annotated[
- * CronSchedule | CronInput | None,
- * Field(description="When this profile runs automatically"),
- * ] = None
- *
- * # Form mode - for rendering:
- * config = MyAgentConfig(schedule=CronInput(label=LocaleString(en="Schedule")))
- *
- * # Data mode - from submission (Pydantic validates into CronSchedule):
- * config = MyAgentConfig(schedule=CronSchedule(hour="12", timezone="Europe/Zurich"))
- * ```
+ * The timezone is what makes "every day at 12:00" mean the same wall-clock time year-round: cron
+ * occurrences are computed in this zone and converted to UTC, so a daily schedule survives DST shifts.
  */
-export type CronInput = {
+export type CronSchedule = {
   /**
-   * Is Formkit Element
+   * Minute
    *
-   * Indicates that this element is a FormKit element
+   * Cron minute position (0-59).
    */
-  is_formkit_element?: true;
+  minute: string;
   /**
-   * If
+   * Hour
    *
-   * Conditional expression to show this element
+   * Cron hour position (0-23).
    */
-  if?: string | null;
+  hour: string;
   /**
-   * Id
+   * Day Of Month
    *
-   * Unique identifier for this element
+   * Cron day-of-month position (1-31).
    */
-  id?: string | null;
+  day_of_month: string;
   /**
-   * Nullable
+   * Month
    *
-   * Render with a sibling toggle that sets this field to null when off
+   * Cron month position (1-12).
    */
-  nullable?: boolean;
+  month: string;
   /**
-   * Defaultenabled
+   * Day Of Week
    *
-   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   * Cron day-of-week position (0-6, Sunday is 0).
    */
-  defaultEnabled?: boolean | null;
+  day_of_week: string;
   /**
-   * Togglelabel
+   * Timezone
    *
-   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   * IANA timezone the cron positions are interpreted in, e.g. 'Europe/Zurich'.
    */
-  toggleLabel?: LocaleString | string | null;
-  /**
-   * Togglehelp
-   *
-   * For a nullable element, the help text shown under its toggle.
-   */
-  toggleHelp?: LocaleString | string | null;
-  /**
-   * Formkit
-   *
-   * Cron schedule input element.
-   */
-  formkit?: "cronInput";
-  /**
-   * Name
-   *
-   * Name of this field
-   */
-  name?: string | null;
-  /**
-   * Label
-   *
-   * Label of this field
-   */
-  label: LocaleString | string;
-  /**
-   * Help
-   *
-   * Help text of this field
-   */
-  help?: LocaleString | string | null;
-  /**
-   * Value
-   *
-   * Default value for this field
-   */
-  value?:
-    | string
-    | number
-    | number
-    | boolean
-    | Array<string>
-    | {
-        [key: string]: string;
-      }
-    | null;
-  /**
-   * Required
-   *
-   * Whether this field is required
-   */
-  required?: boolean;
-  /**
-   * Additional Validation Rules
-   *
-   * Validation expression
-   */
-  additional_validation_rules?: string | null;
-  /**
-   * Timezoneplaceholder
-   *
-   * Placeholder for the timezone select
-   */
-  timezonePlaceholder?: LocaleString | string | null;
-  /**
-   * Filter
-   *
-   * Whether to enable filtering/search on the timezone select
-   */
-  filter?: boolean;
-  /**
-   * Validation
-   */
-  readonly validation: string;
-  [key: string]: unknown;
+  timezone?: string;
 };
 
 /**
@@ -5067,21 +5601,31 @@ export type CronStartEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
+   * Always None — scheduled runs are system-initiated and carry no execution identity.
+   */
+  user?: UserIdentity | null;
+  /**
    * Locale
    *
    * The locale the scheduled run reports its display output in.
    */
   locale?: string;
   /**
-   * Always None — scheduled runs are system-initiated and carry no execution identity.
-   */
-  user?: UserIdentity | null;
-  /**
    * Scheduled For
    *
    * The cron occurrence this run fires for, in UTC. Distinct from `created_at`, which records when the scheduler published the event — the two differ by the scheduler's tick latency.
    */
   scheduled_for: Date;
+  /**
+   * Schedule Id
+   *
+   * The schedule that fired this run. None for a run started by hand through the agent's CronStartEvent endpoint, which no schedule stands behind.
+   */
+  schedule_id?: string | null;
   /**
    * Event Name
    *
@@ -5630,6 +6174,79 @@ export type DatePicker = {
 };
 
 /**
+ * DelegatedProgressEvent
+ *
+ * A step a delegated agent started, shown in the delegating run.
+ *
+ * A delegation a model chose as a tool runs on a thread and display of its own, so its answer reaches the model
+ * and not the user. This is what the user sees of it instead: each step as it starts, under the tool call.
+ */
+export type DelegatedProgressEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the delegating `AgentInTheLoopRequestEvent`.
+   */
+  request_event_id: string;
+  /**
+   * Tool Call Id
+   *
+   * The tool call the delegation answers, if any.
+   */
+  tool_call_id?: string | null;
+  /**
+   * Agent Class
+   *
+   * The delegated agent's class.
+   */
+  agent_class: string;
+  /**
+   * Agent Id
+   *
+   * The delegated agent's profile.
+   */
+  agent_id: string;
+  /**
+   * Step
+   *
+   * The step that started, in the run's locale.
+   */
+  step: string;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
  * DeleteAllMemoriesResponse
  *
  * Response for deleting all memories.
@@ -5747,6 +6364,12 @@ export type DisplayStatistics = {
    * Has error events
    */
   has_errors?: boolean;
+  /**
+   * Has Timeouts
+   *
+   * A human, agent or bot did not answer a request in time
+   */
+  has_timeouts?: boolean;
   /**
    * Has Pending
    *
@@ -5979,6 +6602,16 @@ export type DocumentDto = {
    */
   is_ingested: boolean;
   /**
+   * Ingested; processing (waiting for or running an attempt); retrying (an attempt failed and another is scheduled); or failed (no further attempt until the file changes or the pipeline is updated).
+   */
+  ingestion_state?: DocumentIngestionState;
+  /**
+   * Ingestion Failed Attempts
+   *
+   * Failed ingestion attempts so far, while retrying or failed.
+   */
+  ingestion_failed_attempts?: number | null;
+  /**
    * Content
    *
    * Content of the document.
@@ -6019,6 +6652,32 @@ export type DocumentDeletionResult = {
 };
 
 /**
+ * DocumentIngestionState
+ *
+ * Where a document stands in ingestion, as the knowledge list shows it.
+ *
+ * `processing` covers both waiting for and running an attempt: the pipeline records nothing when a run starts,
+ * because a successful parse rewrites the whole record. Only a failure is written, by the pipeline's retry sensor.
+ */
+export const DocumentIngestionState = {
+  INGESTED: "ingested",
+  PROCESSING: "processing",
+  RETRYING: "retrying",
+  FAILED: "failed",
+} as const;
+
+/**
+ * DocumentIngestionState
+ *
+ * Where a document stands in ingestion, as the knowledge list shows it.
+ *
+ * `processing` covers both waiting for and running an attempt: the pipeline records nothing when a run starts,
+ * because a successful parse rewrites the whole record. Only a failure is written, by the pipeline's retry sensor.
+ */
+export type DocumentIngestionState =
+  (typeof DocumentIngestionState)[keyof typeof DocumentIngestionState];
+
+/**
  * DocumentMetadataFilter
  *
  * The documents a request wants by the type and attributes ingestion classified them with (#2348).
@@ -6027,6 +6686,9 @@ export type DocumentDeletionResult = {
  * classified, whose value is empty, whose type is next to a wanted one or whose text only resembles the wanted one is
  * unknown and kept, so the judge reads it. A document counts as a type when that is its primary or one of its
  * secondary types.
+ *
+ * `strict` is a profile's choice of exactly its types: a related type, an unclassified document and `OTHER` are then
+ * excluded instead of unknown, so nothing is opened only to judge its type.
  */
 export type DocumentMetadataFilter = {
   /**
@@ -6035,6 +6697,12 @@ export type DocumentMetadataFilter = {
    * The document is one of these types; empty when any type counts.
    */
   types?: Array<DocumentType>;
+  /**
+   * Strict
+   *
+   * Only documents classified as one of `types`; no related or unclassified document.
+   */
+  strict?: boolean;
   /**
    * Conditions
    *
@@ -6116,6 +6784,187 @@ export const DocumentType = {
  * backfill re-classifies only the documents marked `OTHER`.
  */
 export type DocumentType = (typeof DocumentType)[keyof typeof DocumentType];
+
+/**
+ * DocumentTypeCountDTO
+ */
+export type DocumentTypeCountDto = {
+  /**
+   * Document Type
+   *
+   * The type ingestion classified the documents as; None for documents without one.
+   */
+  document_type: string | null;
+  /**
+   * Count
+   *
+   * How many fully ingested documents of the collections have it.
+   */
+  count: number;
+};
+
+/**
+ * DocumentTypeCountsRequest
+ */
+export type DocumentTypeCountsRequest = {
+  /**
+   * Collections
+   *
+   * The collections whose documents are counted by type.
+   */
+  collections: Array<BucketNamespacePair>;
+};
+
+/**
+ * DocumentTypeSelect
+ *
+ * A FormKit element for picking one document type among those ingestion classified in the collections chosen
+ * elsewhere on the same form.
+ *
+ * The options come from the documents rather than from the whole type catalogue, each with how many documents of
+ * the chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a
+ * type are counted apart. The value is the type's name, as `DocumentType` stores it.
+ *
+ * `options` name every type the blueprint offers, each with its label: the counts come from the documents at
+ * runtime, the words from the blueprint, so the platform needs no translation of either.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * document_type=DocumentTypeSelect(
+ * label=LocaleString(en="Document type"),
+ * options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],
+ * collections_ref="knowledge_tool.sources",
+ * ),
+ * )
+ * ```
+ */
+export type DocumentTypeSelect = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Document type select element.
+   */
+  formkit?: "documentTypeSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Collectionsref
+   *
+   * Dot path, from the form root, of the list of knowledge sources whose collections supply the options, e.g. 'knowledge_tool.sources'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. While no collection is chosen there is nothing to offer.
+   */
+  collectionsRef?: string | null;
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
+  /**
+   * Options
+   *
+   * Every offered type: `value` (its name) and `label`.
+   */
+  options?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Validation
+   */
+  readonly validation: string;
+  [key: string]: unknown;
+};
 
 /**
  * DocumentUploadRequest
@@ -6707,6 +7556,12 @@ export type ExtractRecordsEvent = {
    */
   fields: string;
   /**
+   * Record Kind
+   *
+   * What one row stands for, e.g. 'invoice' or 'invoice line item'; none when it is left open.
+   */
+  record_kind?: string | null;
+  /**
    * Instructions
    *
    * Which records to keep, e.g. 'only hardware'; never turned into a column.
@@ -7137,6 +7992,12 @@ export type FolderListingDto = {
    * The title of the chat, when the folder is a conversation's own.
    */
   folder_title?: string | null;
+  /**
+   * Max Upload Bytes
+   *
+   * Largest file an upload to this file space takes, in bytes.
+   */
+  max_upload_bytes: number;
 };
 
 /**
@@ -7347,8 +8208,9 @@ export type FullProcessInstanceDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -7550,8 +8412,9 @@ export type Group = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -7758,6 +8621,82 @@ export type HttpValidationError = {
 };
 
 /**
+ * HandedBackTable
+ *
+ * The table a run extracted, handed to the run that asked it as a tool, next to its answer text.
+ *
+ * The asking run keeps it as if it had extracted the table itself: its model reads the summary and the first rows,
+ * its aggregation tool computes over the stored file, and its user sees the preview with the file to download. Every
+ * row stays in object storage; this carries the reference and the preview the extraction already made.
+ */
+export type HandedBackTable = {
+  /**
+   * Extraction Id
+   *
+   * The extraction that made the table.
+   */
+  extraction_id: string;
+  /**
+   * Columns
+   *
+   * The table's columns, the source columns first.
+   */
+  columns?: Array<string>;
+  /**
+   * Table
+   *
+   * The first rows as a markdown table, as the extraction previewed them.
+   */
+  table: string;
+  /**
+   * The whole table as a CSV file.
+   */
+  file: ExtractedTableFile;
+  /**
+   * Summary
+   *
+   * The extraction's summary: what was read, found, left out and why.
+   */
+  summary: string;
+  /**
+   * Sums
+   *
+   * The sum of every numeric column over all rows, for a model only.
+   */
+  sums?: string;
+  /**
+   * Unit Columns
+   *
+   * The columns naming the currency or unit, when the rows hold several of them.
+   */
+  unit_columns?: Array<string>;
+  /**
+   * File Count
+   *
+   * Documents extracted from.
+   */
+  file_count?: number;
+  /**
+   * Row Count
+   *
+   * Rows in the preview.
+   */
+  row_count?: number;
+  /**
+   * Total Row Count
+   *
+   * Rows in the file.
+   */
+  total_row_count?: number;
+  /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection.
+   */
+  sample?: boolean;
+};
+
+/**
  * HealthResponse
  *
  * Standard health check response.
@@ -7946,8 +8885,9 @@ export type HumanInDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -8031,8 +8971,9 @@ export type HumanInSpecs = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -8108,6 +9049,12 @@ export type HumanInTheLoopChatRequestEvent = {
    */
   hitl_type?: "chat";
   /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -8163,6 +9110,59 @@ export type HumanInTheLoopChatResponseEvent = {
    * The id of the user who answered. Set by the server from the authenticated sender, never taken from the client; none when no user answered.
    */
   responded_by?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * HumanInTheLoopChatTimeoutEvent
+ *
+ * A chat question went unanswered. Its own class, like its response, so a step waiting for it does not also fire
+ * when an input or confirmation question of the same run times out.
+ */
+export type HumanInTheLoopChatTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
   /**
    * Event Name
    *
@@ -8278,6 +9278,12 @@ export type HumanInTheLoopConfirmationRequestEvent = {
    */
   hitl_type?: "confirmation";
   /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -8350,6 +9356,59 @@ export type HumanInTheLoopConfirmationResponseEvent = {
 };
 
 /**
+ * HumanInTheLoopConfirmationTimeoutEvent
+ *
+ * A yes/no question went unanswered. Its own class, like its response, so a step waiting for it does not also fire
+ * when an input or chat question of the same run times out.
+ */
+export type HumanInTheLoopConfirmationTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopInputRequestEvent
  *
  * Request free-form text input from a human operator.
@@ -8389,6 +9448,12 @@ export type HumanInTheLoopInputRequestEvent = {
    * Hitl Type
    */
   hitl_type?: "input";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   /**
    * Event Name
    *
@@ -8462,6 +9527,59 @@ export type HumanInTheLoopInputResponseEvent = {
 };
 
 /**
+ * HumanInTheLoopInputTimeoutEvent
+ *
+ * A free-text question went unanswered. Its own class, like its response, so a step waiting for it does not also
+ * fire when a confirmation or chat question of the same run times out.
+ */
+export type HumanInTheLoopInputTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopQuestionsRequestEvent
  *
  * A chat question that also carries its parts as choice questions.
@@ -8505,6 +9623,12 @@ export type HumanInTheLoopQuestionsRequestEvent = {
    * Hitl Type
    */
   hitl_type?: "chat";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   /**
    * Questions
    *
@@ -8575,6 +9699,12 @@ export type HumanInTheLoopRequestEvent = {
    */
   hitl_type: "input" | "confirmation" | "chat";
   /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -8635,6 +9765,58 @@ export type HumanInTheLoopResponseEvent = {
    * The id of the user who answered. Set by the server from the authenticated sender, never taken from the client; none when no user answered.
    */
   responded_by?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * HumanInTheLoopTimeoutEvent
+ *
+ * The person asked by a `HumanInTheLoopRequestEvent` did not answer within its `timeout_seconds`.
+ */
+export type HumanInTheLoopTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
   /**
    * Event Name
    *
@@ -9258,8 +10440,9 @@ export type IncidentFormDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -9554,8 +10737,9 @@ export type IngestorDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -10286,6 +11470,8 @@ export type JsonSchema = {
   strict?: boolean | null;
   [key: string]: unknown;
 };
+
+export type JsonValue = unknown;
 
 /**
  * Knob
@@ -11135,6 +12321,12 @@ export type LlmEvent = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -11234,6 +12426,10 @@ export type LlmStopEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Input Messages
    *
    * List of messages sent to the LLM as input.
@@ -11310,6 +12506,12 @@ export type LlmStopEvent = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -11325,6 +12527,12 @@ export type LlmStopEvent = {
   structured_output?: {
     [key: string]: unknown;
   } | null;
+  /**
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
   /**
    * Event Name
    *
@@ -12735,6 +13943,12 @@ export type Message = {
    * The ID of the tool call, if applicable.
    */
   tool_call_id?: string | null;
+  /**
+   * Reasoning Content
+   *
+   * The model's thinking behind its tool calls, sent back to it while the tool loop runs.
+   */
+  reasoning_content?: string | null;
   /**
    * Contents
    *
@@ -14382,6 +15596,36 @@ export type MultiSelect = {
 };
 
 /**
+ * MyAccessLevelsRequest
+ *
+ * The permission templates one page needs resolved against the caller's own access, sent in a single call.
+ */
+export type MyAccessLevelsRequest = {
+  /**
+   * Permission Templates
+   *
+   * Permission templates to resolve, each naming concrete resources or ending in the `?*`/`?>` existence wildcards. Fill in every placeholder such as `{bucket_id}` before sending.
+   */
+  permission_templates: Array<string>;
+};
+
+/**
+ * MyAccessLevelsResponse
+ *
+ * The caller's access level for each requested permission template.
+ */
+export type MyAccessLevelsResponse = {
+  /**
+   * Levels
+   *
+   * Access level per permission template, keyed by the template as sent, so a template sent twice is answered once. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.
+   */
+  levels: {
+    [key: string]: AccessMatrixLevel;
+  };
+};
+
+/**
  * MyLocaleDTO
  *
  * The UI language the user wants persisted against their account.
@@ -14622,6 +15866,115 @@ export type NotAMetaQuestionEvent = {
 };
 
 /**
+ * NoticeEvent
+ *
+ * Something the user must know about how an answer came about, such as knowledge left out for lack of access.
+ *
+ * Chat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the
+ * model said, and the answer then repeated it in other words.
+ */
+export type NoticeEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * What the notice is about.
+   */
+  kind: NoticeKind;
+  /**
+   * How a client styles the notice.
+   */
+  severity?: NoticeSeverity;
+  /**
+   * Message
+   *
+   * One line in the run's locale saying what happened.
+   */
+  message: string;
+  /**
+   * Items
+   *
+   * The resources concerned, by the names the user knows them by.
+   */
+  items?: Array<string>;
+  /**
+   * Hint
+   *
+   * What the user can do about it, in the run's locale.
+   */
+  hint?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * NoticeKind
+ *
+ * What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.
+ */
+export const NoticeKind = {
+  ANONYMISED: "anonymised",
+  ANSWER_CUT_SHORT: "answer_cut_short",
+  FIELDS_NOT_READ: "fields_not_read",
+  NO_ACCESSIBLE_KNOWLEDGE: "no_accessible_knowledge",
+  PARTLY_READ_DOCUMENTS: "partly_read_documents",
+  QUERY_READING: "query_reading",
+  SKIPPED_KNOWLEDGE: "skipped_knowledge",
+  STOPPED_EARLY: "stopped_early",
+  UNREADABLE_FILES: "unreadable_files",
+  UNREADABLE_WEB_PAGES: "unreadable_web_pages",
+} as const;
+
+/**
+ * NoticeKind
+ *
+ * What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.
+ */
+export type NoticeKind = (typeof NoticeKind)[keyof typeof NoticeKind];
+
+/**
+ * NoticeSeverity
+ *
+ * How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.
+ */
+export const NoticeSeverity = { INFO: "info", WARNING: "warning" } as const;
+
+/**
+ * NoticeSeverity
+ *
+ * How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.
+ */
+export type NoticeSeverity =
+  (typeof NoticeSeverity)[keyof typeof NoticeSeverity];
+
+/**
  * NotificationDTO
  *
  * Data Transfer Object for a notification.
@@ -14711,6 +16064,90 @@ export type OpenChatHitlResponse = {
    * The HITL request event if there is an open chat HITL, None otherwise.
    */
   hitl_request?: HumanInTheLoopRequestEvent | null;
+};
+
+/**
+ * OpenWebuiModActivation
+ */
+export type OpenWebuiModActivation = {
+  /**
+   * Mod Id
+   */
+  mod_id: string;
+  /**
+   * Enabled
+   */
+  enabled?: boolean;
+  /**
+   * Settings
+   */
+  settings?: {
+    [key: string]: JsonValue;
+  };
+  /**
+   * Publication
+   */
+  publication: string;
+  /**
+   * Has Backend
+   */
+  has_backend: boolean;
+};
+
+/**
+ * OpenWebuiModCompatibility
+ */
+export type OpenWebuiModCompatibility = {
+  /**
+   * Openwebui
+   */
+  openwebui: string;
+  /**
+   * Source Commit
+   */
+  source_commit: string;
+  /**
+   * Svelte
+   */
+  svelte: string;
+  /**
+   * Host Protocol
+   */
+  host_protocol: number;
+  /**
+   * Python
+   */
+  python: string;
+};
+
+/**
+ * OpenWebuiModResolvedConfiguration
+ */
+export type OpenWebuiModResolvedConfiguration = {
+  /**
+   * Version
+   */
+  version: number;
+  /**
+   * Mods
+   */
+  mods: Array<OpenWebuiModActivation>;
+};
+
+/**
+ * OpenWebuiModRuntimeConfiguration
+ */
+export type OpenWebuiModRuntimeConfiguration = {
+  /**
+   * Tenant Id
+   */
+  tenant_id: string;
+  compatibility: OpenWebuiModCompatibility;
+  configuration: OpenWebuiModResolvedConfiguration;
+  /**
+   * Revision
+   */
+  revision: string;
 };
 
 /**
@@ -15251,8 +16688,9 @@ export type ProcessClassDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -15683,7 +17121,8 @@ export type PromptTokensDetails = {
 /**
  * RAGFailureReason
  *
- * Why a RAG run failed to produce a useful answer. Input refusals live on `RefusalStopEvent`.
+ * Why a RAG run failed to produce a useful answer. Refusals because of the input or a live source's answer live
+ * on `RefusalStopEvent`.
  */
 export const RagFailureReason = {
   CONTEXT_INSUFFICIENT: "context_insufficient",
@@ -15696,7 +17135,8 @@ export const RagFailureReason = {
 /**
  * RAGFailureReason
  *
- * Why a RAG run failed to produce a useful answer. Input refusals live on `RefusalStopEvent`.
+ * Why a RAG run failed to produce a useful answer. Refusals because of the input or a live source's answer live
+ * on `RefusalStopEvent`.
  */
 export type RagFailureReason =
   (typeof RagFailureReason)[keyof typeof RagFailureReason];
@@ -15728,6 +17168,10 @@ export type RagFailureStopEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Answer
    *
@@ -15782,15 +17226,19 @@ export type RagStartEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
+   * User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.
+   */
+  user?: UserIdentity | null;
+  /**
    * Locale
    *
    * The user's locale, guiding language or regional adaptations.
    */
   locale?: string;
-  /**
-   * User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.
-   */
-  user?: UserIdentity | null;
   /**
    * Messages
    *
@@ -15867,6 +17315,10 @@ export type RagSuccessStopEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Answer
    *
@@ -16406,6 +17858,18 @@ export type RecordsExtractedEvent = {
    */
   summary: string;
   /**
+   * Sums
+   *
+   * The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.
+   */
+  sums?: string;
+  /**
+   * Unit Columns
+   *
+   * The columns naming the currency or unit of the amounts, when the rows hold several of them; empty for a sample. A model is told, since the first rows it reads can all be in one currency.
+   */
+  unit_columns?: Array<string>;
+  /**
    * File Count
    *
    * Documents extracted from.
@@ -16448,6 +17912,12 @@ export type RecordsExtractedEvent = {
    */
   awaiting_confirmation?: boolean;
   /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
+   */
+  sample?: boolean;
+  /**
    * Tool Call Id
    *
    * The tool call this answers when a model chose the extraction in a tool loop; none otherwise.
@@ -16472,7 +17942,9 @@ export type RecordsExtractedEvent = {
 /**
  * RefusalReason
  *
- * Why a conversational turn was refused before any answer was attempted.
+ * Why a conversational turn ended without an answer: because of its input, or because of what a live source it
+ * reads answered. Named for the outcome, not the source, so a caller can act on it whichever blueprint it called.
+ * RAG's retrieval outcomes stay on `RAGFailureStopEvent`.
  */
 export const RefusalReason = {
   CONDENSATION_EMPTY: "condensation_empty",
@@ -16480,23 +17952,36 @@ export const RefusalReason = {
   INPUT_TOO_LARGE: "input_too_large",
   OUT_OF_SCOPE: "out_of_scope",
   TOO_MANY_IMAGES: "too_many_images",
+  INVALID_CONFIGURATION: "invalid_configuration",
+  ACCESS_DENIED: "access_denied",
+  INVALID_QUERY: "invalid_query",
+  UNKNOWN_VALUE: "unknown_value",
+  SOURCE_ANSWER_MALFORMED: "source_answer_malformed",
+  SOURCE_UNAVAILABLE: "source_unavailable",
+  NO_MATCHES: "no_matches",
+  TOO_MANY_RESULTS: "too_many_results",
+  SELECTION_TOO_LARGE: "selection_too_large",
+  ITEM_TOO_LARGE: "item_too_large",
 } as const;
 
 /**
  * RefusalReason
  *
- * Why a conversational turn was refused before any answer was attempted.
+ * Why a conversational turn ended without an answer: because of its input, or because of what a live source it
+ * reads answered. Named for the outcome, not the source, so a caller can act on it whichever blueprint it called.
+ * RAG's retrieval outcomes stay on `RAGFailureStopEvent`.
  */
 export type RefusalReason = (typeof RefusalReason)[keyof typeof RefusalReason];
 
 /**
  * RefusalStopEvent
  *
- * Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.
+ * Stop event for a turn that ended without an answer because of its input or because of what a live source
+ * answered, not because of what RAG retrieved.
  *
  * Shaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through
- * `output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The
- * retrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
+ * `output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes
+ * stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
  */
 export type RefusalStopEvent = {
   /**
@@ -16517,6 +18002,10 @@ export type RefusalStopEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Input Messages
    *
@@ -16594,6 +18083,12 @@ export type RefusalStopEvent = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -16610,7 +18105,13 @@ export type RefusalStopEvent = {
     [key: string]: unknown;
   } | null;
   /**
-   * What about the input made the turn unanswerable.
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
+  /**
+   * Why the turn has no answer: its input, or what a live source answered.
    */
   reason: RefusalReason;
   /**
@@ -16777,8 +18278,9 @@ export type Repeater = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -17342,6 +18844,12 @@ export type RunStatistics = {
    */
   has_errors?: boolean;
   /**
+   * Has Timeouts
+   *
+   * A human, agent or bot did not answer a request in time
+   */
+  has_timeouts?: boolean;
+  /**
    * Has Pending
    *
    * Has pending events (more start than stop/exception events)
@@ -17590,6 +19098,379 @@ export type SandboxFileDisplayedEvent = {
    */
   readonly _parent_event_names: Array<string>;
   [key: string]: unknown;
+};
+
+/**
+ * ScheduleActor
+ *
+ * The person who created or last changed a schedule, kept with a display name so the page needs no lookup.
+ */
+export type ScheduleActor = {
+  /**
+   * User Id
+   *
+   * The user's id.
+   */
+  user_id: string;
+  /**
+   * Display Name
+   *
+   * The user's name when they made the change.
+   */
+  display_name: string;
+};
+
+/**
+ * ScheduleBlockReason
+ *
+ * Why a personal schedule's run was not started: its owner no longer may do what the schedule does.
+ *
+ * Checked again at every due occurrence, so a schedule whose owner gets the access back runs again on its own.
+ */
+export const ScheduleBlockReason = {
+  OWNER_DELETED: "owner_deleted",
+  OWNER_LEFT_TENANT: "owner_left_tenant",
+  OWNER_DISABLED: "owner_disabled",
+  OWNER_LOST_SCHEDULE_ACCESS: "owner_lost_schedule_access",
+  OWNER_LOST_AGENT_ACCESS: "owner_lost_agent_access",
+} as const;
+
+/**
+ * ScheduleBlockReason
+ *
+ * Why a personal schedule's run was not started: its owner no longer may do what the schedule does.
+ *
+ * Checked again at every due occurrence, so a schedule whose owner gets the access back runs again on its own.
+ */
+export type ScheduleBlockReason =
+  (typeof ScheduleBlockReason)[keyof typeof ScheduleBlockReason];
+
+/**
+ * ScheduleCapabilitiesDTO
+ *
+ * What the caller may do on the Schedules page beyond their own personal schedules.
+ *
+ * Decided by the API, under the tenant ceiling and the sysadmin bypass, which the page cannot reproduce from the
+ * rules it sees.
+ */
+export type ScheduleCapabilitiesDto = {
+  /**
+   * Is Schedule Admin
+   *
+   * May create system schedules and see, pause and delete every user's personal schedules.
+   */
+  is_schedule_admin: boolean;
+};
+
+/**
+ * ScheduleCreateRequest
+ *
+ * A new schedule. Unknown fields are refused, so a client cannot set what only the server may set.
+ */
+export type ScheduleCreateRequest = {
+  /**
+   * A system schedule, or a personal one with a message.
+   */
+  kind?: ScheduleKind;
+  /**
+   * Name
+   *
+   * Shown on the Schedules page.
+   */
+  name: string;
+  /**
+   * Agent Class
+   *
+   * Class of the profile the schedule starts.
+   */
+  agent_class: string;
+  /**
+   * Agent Id
+   *
+   * Id of the profile the schedule starts.
+   */
+  agent_id: string;
+  /**
+   * When the schedule fires.
+   */
+  cron: CronSchedule;
+  /**
+   * Message
+   *
+   * What a personal schedule sends to its chat agent; required for one, refused otherwise.
+   */
+  message?: string | null;
+};
+
+/**
+ * ScheduleDTO
+ *
+ * A schedule as the Schedules page shows it. Carries no thread id: only the server may know or set it.
+ */
+export type ScheduleDto = {
+  /**
+   * Id
+   *
+   * The schedule's id.
+   */
+  id: string;
+  /**
+   * Who the schedule belongs to.
+   */
+  kind: ScheduleKind;
+  /**
+   * Name
+   *
+   * Shown on the Schedules page.
+   */
+  name: string;
+  /**
+   * Agent Class
+   *
+   * Class of the profile the schedule starts.
+   */
+  agent_class: string;
+  /**
+   * Agent Id
+   *
+   * Id of the profile the schedule starts.
+   */
+  agent_id: string;
+  /**
+   * Agent Name
+   *
+   * Name of that profile, in the request's locale.
+   */
+  agent_name?: string | null;
+  /**
+   * Cron
+   *
+   * The stored cron positions and timezone, as stored, so an invalid one can still be edited.
+   */
+  cron: {
+    [key: string]: unknown;
+  };
+  /**
+   * Active
+   *
+   * False while the schedule is paused.
+   */
+  active: boolean;
+  /**
+   * Whether the schedule can fire right now.
+   */
+  status: ScheduleStatus;
+  /**
+   * Next Runs
+   *
+   * The next occurrences, in UTC; empty for every status except ok and agent_offline.
+   */
+  next_runs: Array<Date>;
+  /**
+   * Last Run At
+   *
+   * The occurrence the scheduler last fired.
+   */
+  last_run_at?: Date | null;
+  /**
+   * Whether that occurrence's run was started.
+   */
+  last_run_outcome?: ScheduleRunOutcome | null;
+  /**
+   * Why the last due run of a personal schedule was not started, while that holds.
+   */
+  blocked_reason?: ScheduleBlockReason | null;
+  /**
+   * Whose name a personal schedule runs in; None for a system one.
+   */
+  owner?: ScheduleActor | null;
+  /**
+   * Message
+   *
+   * What a personal schedule sends; None for a system one.
+   */
+  message?: string | null;
+  /**
+   * Editable
+   *
+   * Whether the caller may change and resume it. An admin may see, pause and delete another user's personal schedule but not change it, since its runs act in that user's name.
+   */
+  editable: boolean;
+  /**
+   * None for a schedule migrated from a profile.
+   */
+  created_by?: ScheduleActor | null;
+  /**
+   * Who changed it last.
+   */
+  updated_by?: ScheduleActor | null;
+  /**
+   * Created At
+   */
+  created_at: Date;
+  /**
+   * Updated At
+   */
+  updated_at: Date;
+};
+
+/**
+ * ScheduleKind
+ *
+ * Who a schedule belongs to.
+ *
+ * A system schedule starts an agent built to run without a message and belongs to the tenant; a personal one sends
+ * its owner's message to a chat agent, in the owner's name (#2656).
+ */
+export const ScheduleKind = { SYSTEM: "system", PERSONAL: "personal" } as const;
+
+/**
+ * ScheduleKind
+ *
+ * Who a schedule belongs to.
+ *
+ * A system schedule starts an agent built to run without a message and belongs to the tenant; a personal one sends
+ * its owner's message to a chat agent, in the owner's name (#2656).
+ */
+export type ScheduleKind = (typeof ScheduleKind)[keyof typeof ScheduleKind];
+
+/**
+ * SchedulePreviewDTO
+ *
+ * What a cron would do if saved: its next runs, and why the deployment would refuse it, if it would.
+ */
+export type SchedulePreviewDto = {
+  /**
+   * Next Runs
+   *
+   * The next occurrences, in UTC.
+   */
+  next_runs: Array<Date>;
+  /**
+   * Rejection Reason
+   *
+   * Why saving this cron would be refused; None if it would be accepted.
+   */
+  rejection_reason?: string | null;
+};
+
+/**
+ * SchedulePreviewRequest
+ *
+ * A cron being edited, checked before it is saved.
+ */
+export type SchedulePreviewRequest = {
+  /**
+   * The cron to preview.
+   */
+  cron: CronSchedule;
+  /**
+   * Schedule Id
+   *
+   * The schedule being edited, so its runs are not counted against it; None for a new one.
+   */
+  schedule_id?: string | null;
+  /**
+   * The kind of a new schedule; a personal one is also checked against the caller's own ceiling. An edited schedule is checked as the kind it is.
+   */
+  kind?: ScheduleKind;
+};
+
+/**
+ * ScheduleRunOutcome
+ *
+ * Whether the scheduler managed to start a run, not whether the run finished (#2657 reports that).
+ */
+export const ScheduleRunOutcome = {
+  STARTED: "started",
+  FAILED_TO_START: "failed_to_start",
+  BLOCKED: "blocked",
+} as const;
+
+/**
+ * ScheduleRunOutcome
+ *
+ * Whether the scheduler managed to start a run, not whether the run finished (#2657 reports that).
+ */
+export type ScheduleRunOutcome =
+  (typeof ScheduleRunOutcome)[keyof typeof ScheduleRunOutcome];
+
+/**
+ * ScheduleStatus
+ *
+ * Whether a schedule can fire right now, judged from its target, its stored cron and, for a personal one,
+ * whether its last due run was blocked because its owner lost access.
+ */
+export const ScheduleStatus = {
+  OK: "ok",
+  PAUSED: "paused",
+  AGENT_OFFLINE: "agent_offline",
+  AGENT_NOT_SCHEDULABLE: "agent_not_schedulable",
+  PROFILE_MISSING: "profile_missing",
+  OVER_LIMIT: "over_limit",
+  INVALID_SCHEDULE: "invalid_schedule",
+  BLOCKED: "blocked",
+} as const;
+
+/**
+ * ScheduleStatus
+ *
+ * Whether a schedule can fire right now, judged from its target, its stored cron and, for a personal one,
+ * whether its last due run was blocked because its owner lost access.
+ */
+export type ScheduleStatus =
+  (typeof ScheduleStatus)[keyof typeof ScheduleStatus];
+
+/**
+ * ScheduleTargetDTO
+ *
+ * An agent profile the caller may aim a schedule at.
+ */
+export type ScheduleTargetDto = {
+  /**
+   * Agent Class
+   *
+   * Class of the profile.
+   */
+  agent_class: string;
+  /**
+   * Agent Id
+   *
+   * Id of the profile.
+   */
+  agent_id: string;
+  /**
+   * Agent Name
+   *
+   * Name of the profile, in the request's locale.
+   */
+  agent_name: string;
+};
+
+/**
+ * ScheduleUpdateRequest
+ *
+ * A schedule's new name and cron, and a personal one's message.
+ *
+ * The target profile and the kind are fixed: the runs already live in the schedule's thread.
+ */
+export type ScheduleUpdateRequest = {
+  /**
+   * Name
+   *
+   * Shown on the Schedules page.
+   */
+  name: string;
+  /**
+   * When the schedule fires.
+   */
+  cron: CronSchedule;
+  /**
+   * Message
+   *
+   * A personal schedule's new message; required for one, refused for a system schedule.
+   */
+  message?: string | null;
 };
 
 /**
@@ -18639,8 +20520,9 @@ export type SourcePipelineDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -18755,6 +20637,20 @@ export type StartEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
+   * The user the run acts for; none on a scheduled run. Declared here because every caller sets it, the API as much as a delegating agent, and an undeclared one reaches the agent as an untyped dict.
+   */
+  user?: UserIdentity | null;
+  /**
+   * Locale
+   *
+   * The locale the run answers in.
+   */
+  locale?: string;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -18810,6 +20706,10 @@ export type StopEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Event Name
    *
@@ -19020,15 +20920,19 @@ export type StoreUserMemoryRequestedEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
+   * User the memories belong to.
+   */
+  user: UserIdentity;
+  /**
    * Locale
    *
    * Originating run's locale, so extraction prompts stay in the user's language.
    */
   locale?: string;
-  /**
-   * User the memories belong to.
-   */
-  user: UserIdentity;
   /**
    * Messages
    *
@@ -19782,6 +21686,12 @@ export type ThreadDto = {
    */
   has_errors?: boolean;
   /**
+   * Has Timeouts
+   *
+   * A human, agent or bot did not answer a request in time
+   */
+  has_timeouts?: boolean;
+  /**
    * Is Hitl
    *
    * There are HumanInTheLoopRequest events present
@@ -20208,6 +22118,12 @@ export type TokenResponse = {
    * When the token last authenticated a request, to within five minutes; null if never
    */
   last_used_at: Date | null;
+  /**
+   * Scope
+   *
+   * Access rules the token is limited to; aihub.admin.> is full access
+   */
+  scope: Array<string>;
 };
 
 /**
@@ -20250,6 +22166,12 @@ export type ToolApprovalRequestEvent = {
    * Hitl Type
    */
   hitl_type?: "confirmation";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   /**
    * Tool Call Id
    *
@@ -21733,6 +23655,12 @@ export type UserIdentity = {
    * Whether the user has the AIHubSysAdmin realm role but arrived through OpenWebUI's signed headers. Grants user access in the acting tenant instead of the sysadmin bypass.
    */
   openwebui_sys_admin?: boolean;
+  /**
+   * Token Scope
+   *
+   * The access rules the authenticating API token is limited to, or None when the credential is not limited. Serialized with the identity, so the agent runs a token starts, and every run they delegate to, stay within it.
+   */
+  token_scope?: Array<string> | null;
 };
 
 /**
@@ -21781,15 +23709,19 @@ export type UserMessageEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
+   * User who sent the message
+   */
+  user: UserIdentity;
+  /**
    * Locale
    *
    * The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.
    */
   locale?: string;
-  /**
-   * User who sent the message
-   */
-  user: UserIdentity;
   /**
    * Messages
    *
@@ -22400,6 +24332,12 @@ export type WebSearchedEvent = {
    */
   unresponsive_engines?: Array<string>;
   /**
+   * Notice
+   *
+   * A general note for the user, in their language, when the premium search could not answer and the standard one did, so lower quality results are not a surprise; none otherwise.
+   */
+  notice?: string | null;
+  /**
    * Tool Call Id
    *
    * The tool call this answers when the model chose the search in a tool loop; none otherwise.
@@ -22748,8 +24686,9 @@ export type AgentClassDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -22892,8 +24831,9 @@ export type AgentConfigDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -23049,17 +24989,23 @@ export type AgentInTheLoopRequestEventWritable = {
    */
   share_display_id?: boolean;
   /**
-   * Share Run Id
+   * Tool Call Id
    *
-   * Whether to share the run context with the other agent. Warning: In almost all cases, you will not want to share the run! The response subscription is scoped to the delegated run id, so sharing it makes every subscriber of a fan-out fire on every delegate.
+   * The tool call the delegation answers, when a model chose it in a tool loop.
    */
-  share_run_id?: boolean;
+  tool_call_id?: string | null;
   /**
    * Timeout Seconds
    *
-   * How long to wait for the delegated agent before synthesizing a failure. `None` (the default) waits forever, which is what a delegate that never starts — an offline agent, a mistyped agent_id — costs the caller: no stop event is ever published, so the caller's run never resumes. Set it when the caller cannot tolerate that, and note it only covers a delegate that does not answer: the timer lives in the caller's dispatcher process, so it dies with the response subscription it guards.
+   * How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.
    */
   timeout_seconds?: number | null;
+  /**
+   * Max Timeout Seconds
+   *
+   * When set, everything the delegated agent shows while it works starts `timeout_seconds` anew, up to this long in total: an agent with much to do is waited for, one that hangs is not. `None` (the default) keeps `timeout_seconds` fixed.
+   */
+  max_timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 
@@ -23102,6 +25048,54 @@ export type AgentInTheLoopResponseEventWritable = {
    * `event_id` of the `AgentInTheLoopRequestEvent` this answer belongs to. The only thing that tells a caller which delegated answer is which: a run that delegates once can infer it, but a fan-out receives N of these on one topic and nothing else on the payload distinguishes them.
    */
   request_event_id: string;
+  [key: string]: unknown;
+};
+
+/**
+ * AgentInTheLoopTimeoutEvent
+ *
+ * The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.
+ *
+ * With a `max_timeout_seconds` on the request, it showed no progress for that long, or was still working when that
+ * maximum was reached.
+ */
+export type AgentInTheLoopTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  /**
+   * Max Timeout Seconds
+   *
+   * The request's maximum, when that ended the wait rather than a lack of progress.
+   */
+  max_timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 
@@ -23797,6 +25791,45 @@ export type BaseStoreMemoryEventWritable = {
 };
 
 /**
+ * BotInTheLoopTimeoutEvent
+ *
+ * Nobody answered the question a `BotInTheLoopRequestEvent` posted to Slack or Teams in time.
+ */
+export type BotInTheLoopTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  [key: string]: unknown;
+};
+
+/**
  * CascadeSelect
  *
  * https://formkit-primevue.netlify.app/inputs/CascadeSelect
@@ -24425,6 +26458,150 @@ export type ColorPickerWritable = {
 };
 
 /**
+ * ColumnSelect
+ *
+ * A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another
+ * field of the same form, plus any the admin types in.
+ *
+ * Picking a type fills in its columns while none are picked yet or the previous type's are still all there, so a
+ * type change never throws away columns the admin chose. The value is the list of column names in the admin's
+ * language, as a table's header shows them.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * columns=ColumnSelect(
+ * label=LocaleString(en="Columns"),
+ * type_ref="instruction.document_type",
+ * columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},
+ * ),
+ * )
+ * ```
+ */
+export type ColumnSelectWritable = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Column select element.
+   */
+  formkit?: "columnSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Typeref
+   *
+   * Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.
+   */
+  typeRef?: string | null;
+  /**
+   * Columnsbytype
+   *
+   * The columns offered for each type, by the type's name, in table order.
+   */
+  columnsByType?: {
+    [key: string]: Array<LocaleString | string>;
+  };
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
+  [key: string]: unknown;
+};
+
+/**
  * CompleteConversationEvent
  *
  * Asks the conversation capability to end the turn: generate the follow-up questions from the answer, then
@@ -24654,7 +26831,7 @@ export type ContextualizeConversationEventWritable = {
   /**
    * User Query
    *
-   * The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.
+   * The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.
    */
   user_query?: string | null;
   /**
@@ -24758,6 +26935,13 @@ export type ContextualizedAgentEventWritable = {
     | HumanInTheLoopRequestEventWritable
     | AgentInTheLoopRequestEventWritable
     | AgentInTheLoopExceptionEventWritable
+    | AgentInTheLoopTimeoutEventWritable
+    | HumanInTheLoopChatTimeoutEventWritable
+    | HumanInTheLoopConfirmationTimeoutEventWritable
+    | HumanInTheLoopInputTimeoutEventWritable
+    | DelegatedProgressEventWritable
+    | HumanInTheLoopTimeoutEventWritable
+    | BotInTheLoopTimeoutEventWritable
     | HumanInTheLoopInputResponseEventWritable
     | ToolApprovalResponseEventWritable
     | HumanInTheLoopConfirmationResponseEventWritable
@@ -24802,6 +26986,7 @@ export type ContextualizedAgentEventWritable = {
     | SandboxFileDisplayedEventWritable
     | ConversationTitleEventWritable
     | FollowUpQuestionsEventWritable
+    | NoticeEventWritable
     | GuardEventWritable
     | RouterEventWritable
     | GuardRejectionEventWritable
@@ -24960,152 +27145,6 @@ export type ConversationTitleEventWritable = {
 };
 
 /**
- * CronInput
- *
- * A FormKit element for editing the cron schedule of a schedulable agent profile.
- *
- * The element renders the five cron positions plus a timezone selector, and the submitted value
- * matches the fields of `CronSchedule`:
- * {
- * "minute": str,
- * "hour": str,
- * "day_of_month": str,
- * "month": str,
- * "day_of_week": str,
- * "timezone": str,
- * }
- *
- * Presets and the plain-language summary of the current schedule are delivered by the Admin UI
- * (see the cron schedule configuration UI issue); this element only declares the contract.
- *
- * ### Form Duality
- * ```python
- * from swiss_ai_hub.core.form.elements.cron_input import CronInput
- * from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
- *
- * class MyAgentConfig(AgentConfig):
- * schedule: Annotated[
- * CronSchedule | CronInput | None,
- * Field(description="When this profile runs automatically"),
- * ] = None
- *
- * # Form mode - for rendering:
- * config = MyAgentConfig(schedule=CronInput(label=LocaleString(en="Schedule")))
- *
- * # Data mode - from submission (Pydantic validates into CronSchedule):
- * config = MyAgentConfig(schedule=CronSchedule(hour="12", timezone="Europe/Zurich"))
- * ```
- */
-export type CronInputWritable = {
-  /**
-   * Is Formkit Element
-   *
-   * Indicates that this element is a FormKit element
-   */
-  is_formkit_element?: true;
-  /**
-   * If
-   *
-   * Conditional expression to show this element
-   */
-  if?: string | null;
-  /**
-   * Id
-   *
-   * Unique identifier for this element
-   */
-  id?: string | null;
-  /**
-   * Nullable
-   *
-   * Render with a sibling toggle that sets this field to null when off
-   */
-  nullable?: boolean;
-  /**
-   * Defaultenabled
-   *
-   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
-   */
-  defaultEnabled?: boolean | null;
-  /**
-   * Togglelabel
-   *
-   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
-   */
-  toggleLabel?: LocaleString | string | null;
-  /**
-   * Togglehelp
-   *
-   * For a nullable element, the help text shown under its toggle.
-   */
-  toggleHelp?: LocaleString | string | null;
-  /**
-   * Formkit
-   *
-   * Cron schedule input element.
-   */
-  formkit?: "cronInput";
-  /**
-   * Name
-   *
-   * Name of this field
-   */
-  name?: string | null;
-  /**
-   * Label
-   *
-   * Label of this field
-   */
-  label: LocaleString | string;
-  /**
-   * Help
-   *
-   * Help text of this field
-   */
-  help?: LocaleString | string | null;
-  /**
-   * Value
-   *
-   * Default value for this field
-   */
-  value?:
-    | string
-    | number
-    | number
-    | boolean
-    | Array<string>
-    | {
-        [key: string]: string;
-      }
-    | null;
-  /**
-   * Required
-   *
-   * Whether this field is required
-   */
-  required?: boolean;
-  /**
-   * Additional Validation Rules
-   *
-   * Validation expression
-   */
-  additional_validation_rules?: string | null;
-  /**
-   * Timezoneplaceholder
-   *
-   * Placeholder for the timezone select
-   */
-  timezonePlaceholder?: LocaleString | string | null;
-  /**
-   * Filter
-   *
-   * Whether to enable filtering/search on the timezone select
-   */
-  filter?: boolean;
-  [key: string]: unknown;
-};
-
-/**
  * CronStartEvent
  *
  * Start event fired by the cron scheduler — handling it is what makes an agent schedulable.
@@ -25138,21 +27177,31 @@ export type CronStartEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
+   * Always None — scheduled runs are system-initiated and carry no execution identity.
+   */
+  user?: UserIdentity | null;
+  /**
    * Locale
    *
    * The locale the scheduled run reports its display output in.
    */
   locale?: string;
   /**
-   * Always None — scheduled runs are system-initiated and carry no execution identity.
-   */
-  user?: UserIdentity | null;
-  /**
    * Scheduled For
    *
    * The cron occurrence this run fires for, in UTC. Distinct from `created_at`, which records when the scheduler published the event — the two differ by the scheduler's tick latency.
    */
   scheduled_for: Date;
+  /**
+   * Schedule Id
+   *
+   * The schedule that fired this run. None for a run started by hand through the agent's CronStartEvent endpoint, which no schedule stands behind.
+   */
+  schedule_id?: string | null;
   [key: string]: unknown;
 };
 
@@ -25307,6 +27356,66 @@ export type DatePickerWritable = {
 };
 
 /**
+ * DelegatedProgressEvent
+ *
+ * A step a delegated agent started, shown in the delegating run.
+ *
+ * A delegation a model chose as a tool runs on a thread and display of its own, so its answer reaches the model
+ * and not the user. This is what the user sees of it instead: each step as it starts, under the tool call.
+ */
+export type DelegatedProgressEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the delegating `AgentInTheLoopRequestEvent`.
+   */
+  request_event_id: string;
+  /**
+   * Tool Call Id
+   *
+   * The tool call the delegation answers, if any.
+   */
+  tool_call_id?: string | null;
+  /**
+   * Agent Class
+   *
+   * The delegated agent's class.
+   */
+  agent_class: string;
+  /**
+   * Agent Id
+   *
+   * The delegated agent's profile.
+   */
+  agent_id: string;
+  /**
+   * Step
+   *
+   * The step that started, in the run's locale.
+   */
+  step: string;
+  [key: string]: unknown;
+};
+
+/**
  * DisplayEvent
  *
  * Represents a user-facing event that can be shown to end-users, UIs, or monitoring dashboards.
@@ -25363,6 +27472,12 @@ export type DisplayStatisticsWritable = {
    * Has error events
    */
   has_errors?: boolean;
+  /**
+   * Has Timeouts
+   *
+   * A human, agent or bot did not answer a request in time
+   */
+  has_timeouts?: boolean;
   /**
    * Has Pending
    *
@@ -25435,6 +27550,153 @@ export type DisplayStatisticsWritable = {
    * Runs in this display, sorted by start time
    */
   runs?: Array<RunStatisticsWritable>;
+};
+
+/**
+ * DocumentTypeSelect
+ *
+ * A FormKit element for picking one document type among those ingestion classified in the collections chosen
+ * elsewhere on the same form.
+ *
+ * The options come from the documents rather than from the whole type catalogue, each with how many documents of
+ * the chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a
+ * type are counted apart. The value is the type's name, as `DocumentType` stores it.
+ *
+ * `options` name every type the blueprint offers, each with its label: the counts come from the documents at
+ * runtime, the words from the blueprint, so the platform needs no translation of either.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * document_type=DocumentTypeSelect(
+ * label=LocaleString(en="Document type"),
+ * options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],
+ * collections_ref="knowledge_tool.sources",
+ * ),
+ * )
+ * ```
+ */
+export type DocumentTypeSelectWritable = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Document type select element.
+   */
+  formkit?: "documentTypeSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Collectionsref
+   *
+   * Dot path, from the form root, of the list of knowledge sources whose collections supply the options, e.g. 'knowledge_tool.sources'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. While no collection is chosen there is nothing to offer.
+   */
+  collectionsRef?: string | null;
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
+  /**
+   * Options
+   *
+   * Every offered type: `value` (its name) and `label`.
+   */
+  options?: Array<{
+    [key: string]: unknown;
+  }>;
+  [key: string]: unknown;
 };
 
 /**
@@ -25574,6 +27836,12 @@ export type ExtractRecordsEventWritable = {
    * What each row holds, in the user's words, e.g. 'date, item, amount'.
    */
   fields: string;
+  /**
+   * Record Kind
+   *
+   * What one row stands for, e.g. 'invoice' or 'invoice line item'; none when it is left open.
+   */
+  record_kind?: string | null;
   /**
    * Instructions
    *
@@ -25950,8 +28218,9 @@ export type FullProcessInstanceDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -26092,8 +28361,9 @@ export type GroupWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -26300,8 +28570,9 @@ export type HumanInDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -26385,8 +28656,9 @@ export type HumanInSpecsWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -26461,6 +28733,12 @@ export type HumanInTheLoopChatRequestEventWritable = {
    * Hitl Type
    */
   hitl_type?: "chat";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 
@@ -26508,6 +28786,46 @@ export type HumanInTheLoopChatResponseEventWritable = {
 };
 
 /**
+ * HumanInTheLoopChatTimeoutEvent
+ *
+ * A chat question went unanswered. Its own class, like its response, so a step waiting for it does not also fire
+ * when an input or confirmation question of the same run times out.
+ */
+export type HumanInTheLoopChatTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopConfirmationRequestEvent
  *
  * Request yes/no confirmation from a human operator.
@@ -26547,6 +28865,12 @@ export type HumanInTheLoopConfirmationRequestEventWritable = {
    * Hitl Type
    */
   hitl_type?: "confirmation";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 
@@ -26594,6 +28918,46 @@ export type HumanInTheLoopConfirmationResponseEventWritable = {
 };
 
 /**
+ * HumanInTheLoopConfirmationTimeoutEvent
+ *
+ * A yes/no question went unanswered. Its own class, like its response, so a step waiting for it does not also fire
+ * when an input or chat question of the same run times out.
+ */
+export type HumanInTheLoopConfirmationTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopInputRequestEvent
  *
  * Request free-form text input from a human operator.
@@ -26633,6 +28997,12 @@ export type HumanInTheLoopInputRequestEventWritable = {
    * Hitl Type
    */
   hitl_type?: "input";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 
@@ -26680,6 +29050,46 @@ export type HumanInTheLoopInputResponseEventWritable = {
 };
 
 /**
+ * HumanInTheLoopInputTimeoutEvent
+ *
+ * A free-text question went unanswered. Its own class, like its response, so a step waiting for it does not also
+ * fire when a confirmation or chat question of the same run times out.
+ */
+export type HumanInTheLoopInputTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopQuestionsRequestEvent
  *
  * A chat question that also carries its parts as choice questions.
@@ -26723,6 +29133,12 @@ export type HumanInTheLoopQuestionsRequestEventWritable = {
    * Hitl Type
    */
   hitl_type?: "chat";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   /**
    * Questions
    *
@@ -26779,6 +29195,12 @@ export type HumanInTheLoopRequestEventWritable = {
    * HITL type: 'input' (free-form text), 'confirmation' (yes/no), 'chat' (chat-style).
    */
   hitl_type: "input" | "confirmation" | "chat";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 
@@ -26827,6 +29249,45 @@ export type HumanInTheLoopResponseEventWritable = {
    * The id of the user who answered. Set by the server from the authenticated sender, never taken from the client; none when no user answered.
    */
   responded_by?: string | null;
+  [key: string]: unknown;
+};
+
+/**
+ * HumanInTheLoopTimeoutEvent
+ *
+ * The person asked by a `HumanInTheLoopRequestEvent` did not answer within its `timeout_seconds`.
+ */
+export type HumanInTheLoopTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
   [key: string]: unknown;
 };
 
@@ -26993,8 +29454,9 @@ export type IncidentFormDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -27283,8 +29745,9 @@ export type IngestorDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -28674,6 +31137,12 @@ export type LlmEventWritable = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -28706,6 +31175,10 @@ export type LlmStopEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Input Messages
    *
@@ -28783,6 +31256,12 @@ export type LlmStopEventWritable = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -28798,6 +31277,12 @@ export type LlmStopEventWritable = {
   structured_output?: {
     [key: string]: unknown;
   } | null;
+  /**
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
   [key: string]: unknown;
 };
 
@@ -29553,6 +32038,12 @@ export type MessageWritable = {
    * The ID of the tool call, if applicable.
    */
   tool_call_id?: string | null;
+  /**
+   * Reasoning Content
+   *
+   * The model's thinking behind its tool calls, sent back to it while the tool loop runs.
+   */
+  reasoning_content?: string | null;
   /**
    * Contents
    *
@@ -30478,6 +32969,62 @@ export type NotAMetaQuestionEventWritable = {
 };
 
 /**
+ * NoticeEvent
+ *
+ * Something the user must know about how an answer came about, such as knowledge left out for lack of access.
+ *
+ * Chat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the
+ * model said, and the answer then repeated it in other words.
+ */
+export type NoticeEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * What the notice is about.
+   */
+  kind: NoticeKind;
+  /**
+   * How a client styles the notice.
+   */
+  severity?: NoticeSeverity;
+  /**
+   * Message
+   *
+   * One line in the run's locale saying what happened.
+   */
+  message: string;
+  /**
+   * Items
+   *
+   * The resources concerned, by the names the user knows them by.
+   */
+  items?: Array<string>;
+  /**
+   * Hint
+   *
+   * What the user can do about it, in the run's locale.
+   */
+  hint?: string | null;
+  [key: string]: unknown;
+};
+
+/**
  * OpenChatHitlResponse
  *
  * Response indicating whether there's an open chat HITL request for a thread.
@@ -30776,8 +33323,9 @@ export type ProcessClassDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -30947,6 +33495,10 @@ export type RagFailureStopEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Answer
    *
    * Final assistant answer text, populated for non-streaming consumers.
@@ -30987,15 +33539,19 @@ export type RagStartEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
+   * User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.
+   */
+  user?: UserIdentity | null;
+  /**
    * Locale
    *
    * The user's locale, guiding language or regional adaptations.
    */
   locale?: string;
-  /**
-   * User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.
-   */
-  user?: UserIdentity | null;
   /**
    * Messages
    *
@@ -31059,6 +33615,10 @@ export type RagSuccessStopEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Answer
    *
@@ -31551,6 +34111,18 @@ export type RecordsExtractedEventWritable = {
    */
   summary: string;
   /**
+   * Sums
+   *
+   * The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.
+   */
+  sums?: string;
+  /**
+   * Unit Columns
+   *
+   * The columns naming the currency or unit of the amounts, when the rows hold several of them; empty for a sample. A model is told, since the first rows it reads can all be in one currency.
+   */
+  unit_columns?: Array<string>;
+  /**
    * File Count
    *
    * Documents extracted from.
@@ -31593,6 +34165,12 @@ export type RecordsExtractedEventWritable = {
    */
   awaiting_confirmation?: boolean;
   /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
+   */
+  sample?: boolean;
+  /**
    * Tool Call Id
    *
    * The tool call this answers when a model chose the extraction in a tool loop; none otherwise.
@@ -31604,11 +34182,12 @@ export type RecordsExtractedEventWritable = {
 /**
  * RefusalStopEvent
  *
- * Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.
+ * Stop event for a turn that ended without an answer because of its input or because of what a live source
+ * answered, not because of what RAG retrieved.
  *
  * Shaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through
- * `output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The
- * retrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
+ * `output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes
+ * stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
  */
 export type RefusalStopEventWritable = {
   /**
@@ -31629,6 +34208,10 @@ export type RefusalStopEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Input Messages
    *
@@ -31706,6 +34289,12 @@ export type RefusalStopEventWritable = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -31722,7 +34311,13 @@ export type RefusalStopEventWritable = {
     [key: string]: unknown;
   } | null;
   /**
-   * What about the input made the turn unanswerable.
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
+  /**
+   * Why the turn has no answer: its input, or what a live source answered.
    */
   reason: RefusalReason;
   [key: string]: unknown;
@@ -31876,8 +34471,9 @@ export type RepeaterWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -32194,6 +34790,12 @@ export type RunStatisticsWritable = {
    * Has error events
    */
   has_errors?: boolean;
+  /**
+   * Has Timeouts
+   *
+   * A human, agent or bot did not answer a request in time
+   */
+  has_timeouts?: boolean;
   /**
    * Has Pending
    *
@@ -33287,8 +35889,9 @@ export type SourcePipelineDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -33389,6 +35992,20 @@ export type StartEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
+   * The user the run acts for; none on a scheduled run. Declared here because every caller sets it, the API as much as a delegating agent, and an undeclared one reaches the agent as an untyped dict.
+   */
+  user?: UserIdentity | null;
+  /**
+   * Locale
+   *
+   * The locale the run answers in.
+   */
+  locale?: string;
   [key: string]: unknown;
 };
 
@@ -33432,6 +36049,10 @@ export type StopEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   [key: string]: unknown;
 };
 
@@ -33603,15 +36224,19 @@ export type StoreUserMemoryRequestedEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
+   * User the memories belong to.
+   */
+  user: UserIdentity;
+  /**
    * Locale
    *
    * Originating run's locale, so extraction prompts stay in the user's language.
    */
   locale?: string;
-  /**
-   * User the memories belong to.
-   */
-  user: UserIdentity;
   /**
    * Messages
    *
@@ -34067,6 +36692,12 @@ export type ThreadDtoWritable = {
    */
   has_errors?: boolean;
   /**
+   * Has Timeouts
+   *
+   * A human, agent or bot did not answer a request in time
+   */
+  has_timeouts?: boolean;
+  /**
    * Is Hitl
    *
    * There are HumanInTheLoopRequest events present
@@ -34462,6 +37093,12 @@ export type ToolApprovalRequestEventWritable = {
    * Hitl Type
    */
   hitl_type?: "confirmation";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   /**
    * Tool Call Id
    *
@@ -35121,15 +37758,19 @@ export type UserMessageEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
+   * User who sent the message
+   */
+  user: UserIdentity;
+  /**
    * Locale
    *
    * The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.
    */
   locale?: string;
-  /**
-   * User who sent the message
-   */
-  user: UserIdentity;
   /**
    * Messages
    *
@@ -35460,6 +38101,12 @@ export type WebSearchedEventWritable = {
    */
   unresponsive_engines?: Array<string>;
   /**
+   * Notice
+   *
+   * A general note for the user, in their language, when the premium search could not answer and the standard one did, so lower quality results are not a surprise; none otherwise.
+   */
+  notice?: string | null;
+  /**
    * Tool Call Id
    *
    * The tool call this answers when the model chose the search in a tool loop; none otherwise.
@@ -35586,6 +38233,105 @@ export type GetTenantAuthProviderResponses = {
 
 export type GetTenantAuthProviderResponse =
   GetTenantAuthProviderResponses[keyof GetTenantAuthProviderResponses];
+
+export type GetDefaultBrandingData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/branding/default";
+};
+
+export type GetDefaultBrandingResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type GetDefaultBrandingResponse =
+  GetDefaultBrandingResponses[keyof GetDefaultBrandingResponses];
+
+export type GetKeycloakStylesheetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/branding/default/keycloak.css";
+};
+
+export type GetKeycloakStylesheetResponses = {
+  /**
+   * Successful Response
+   */
+  200: Blob | File;
+};
+
+export type GetKeycloakStylesheetResponse =
+  GetKeycloakStylesheetResponses[keyof GetKeycloakStylesheetResponses];
+
+export type GetTenantBrandingData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant to read, or `active` for the caller's active tenant
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/branding/tenants/{tenant_id}";
+};
+
+export type GetTenantBrandingErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetTenantBrandingError =
+  GetTenantBrandingErrors[keyof GetTenantBrandingErrors];
+
+export type GetTenantBrandingResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type GetTenantBrandingResponse =
+  GetTenantBrandingResponses[keyof GetTenantBrandingResponses];
+
+export type GetBrandingImageData = {
+  body?: never;
+  path: {
+    /**
+     * Image Id
+     *
+     * Id from a branding's logo_image_id or favicon_image_id
+     */
+    image_id: string;
+  };
+  query?: never;
+  url: "/branding/images/{image_id}";
+};
+
+export type GetBrandingImageErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetBrandingImageError =
+  GetBrandingImageErrors[keyof GetBrandingImageErrors];
+
+export type GetBrandingImageResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
 
 export type GetSuiteData = {
   body?: never;
@@ -35718,6 +38464,40 @@ export type GetMyIdentityResponses = {
 
 export type GetMyIdentityResponse =
   GetMyIdentityResponses[keyof GetMyIdentityResponses];
+
+export type ResolveMyAccessLevelsData = {
+  body: MyAccessLevelsRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/my-account/access-levels";
+};
+
+export type ResolveMyAccessLevelsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ResolveMyAccessLevelsError =
+  ResolveMyAccessLevelsErrors[keyof ResolveMyAccessLevelsErrors];
+
+export type ResolveMyAccessLevelsResponses = {
+  /**
+   * Successful Response
+   */
+  200: MyAccessLevelsResponse;
+};
+
+export type ResolveMyAccessLevelsResponse =
+  ResolveMyAccessLevelsResponses[keyof ResolveMyAccessLevelsResponses];
 
 export type GetMyDashboardData = {
   body?: never;
@@ -38131,6 +40911,363 @@ export type CreateRoleResponses = {
 
 export type CreateRoleResponse = CreateRoleResponses[keyof CreateRoleResponses];
 
+export type GetScheduleCapabilitiesData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/capabilities";
+};
+
+export type GetScheduleCapabilitiesResponses = {
+  /**
+   * Successful Response
+   */
+  200: ScheduleCapabilitiesDto;
+};
+
+export type GetScheduleCapabilitiesResponse =
+  GetScheduleCapabilitiesResponses[keyof GetScheduleCapabilitiesResponses];
+
+export type GetSchedulesData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules";
+};
+
+export type GetSchedulesResponses = {
+  /**
+   * Response Get Schedules
+   *
+   * Successful Response
+   */
+  200: Array<ScheduleDto>;
+};
+
+export type GetSchedulesResponse =
+  GetSchedulesResponses[keyof GetSchedulesResponses];
+
+export type CreateScheduleData = {
+  body: ScheduleCreateRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules";
+};
+
+export type CreateScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type CreateScheduleError =
+  CreateScheduleErrors[keyof CreateScheduleErrors];
+
+export type CreateScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  201: ScheduleDto;
+};
+
+export type CreateScheduleResponse =
+  CreateScheduleResponses[keyof CreateScheduleResponses];
+
+export type GetScheduleTargetsData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: {
+    /**
+     * The kind of schedule to be aimed.
+     */
+    kind?: ScheduleKind;
+  };
+  url: "/{tenant_id}/schedules/targets";
+};
+
+export type GetScheduleTargetsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetScheduleTargetsError =
+  GetScheduleTargetsErrors[keyof GetScheduleTargetsErrors];
+
+export type GetScheduleTargetsResponses = {
+  /**
+   * Response Get Schedule Targets
+   *
+   * Successful Response
+   */
+  200: Array<ScheduleTargetDto>;
+};
+
+export type GetScheduleTargetsResponse =
+  GetScheduleTargetsResponses[keyof GetScheduleTargetsResponses];
+
+export type PreviewScheduleData = {
+  body: SchedulePreviewRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/preview";
+};
+
+export type PreviewScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type PreviewScheduleError =
+  PreviewScheduleErrors[keyof PreviewScheduleErrors];
+
+export type PreviewScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  200: SchedulePreviewDto;
+};
+
+export type PreviewScheduleResponse =
+  PreviewScheduleResponses[keyof PreviewScheduleResponses];
+
+export type DeleteScheduleData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Schedule Id
+     *
+     * The schedule's id.
+     */
+    schedule_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/{schedule_id}";
+};
+
+export type DeleteScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type DeleteScheduleError =
+  DeleteScheduleErrors[keyof DeleteScheduleErrors];
+
+export type DeleteScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  204: void;
+};
+
+export type DeleteScheduleResponse =
+  DeleteScheduleResponses[keyof DeleteScheduleResponses];
+
+export type GetScheduleData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Schedule Id
+     *
+     * The schedule's id.
+     */
+    schedule_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/{schedule_id}";
+};
+
+export type GetScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetScheduleError = GetScheduleErrors[keyof GetScheduleErrors];
+
+export type GetScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  200: ScheduleDto;
+};
+
+export type GetScheduleResponse =
+  GetScheduleResponses[keyof GetScheduleResponses];
+
+export type UpdateScheduleData = {
+  body: ScheduleUpdateRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Schedule Id
+     *
+     * The schedule's id.
+     */
+    schedule_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/{schedule_id}";
+};
+
+export type UpdateScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type UpdateScheduleError =
+  UpdateScheduleErrors[keyof UpdateScheduleErrors];
+
+export type UpdateScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  200: ScheduleDto;
+};
+
+export type UpdateScheduleResponse =
+  UpdateScheduleResponses[keyof UpdateScheduleResponses];
+
+export type PauseScheduleData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Schedule Id
+     *
+     * The schedule's id.
+     */
+    schedule_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/{schedule_id}/pause";
+};
+
+export type PauseScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type PauseScheduleError = PauseScheduleErrors[keyof PauseScheduleErrors];
+
+export type PauseScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  200: ScheduleDto;
+};
+
+export type PauseScheduleResponse =
+  PauseScheduleResponses[keyof PauseScheduleResponses];
+
+export type ResumeScheduleData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Schedule Id
+     *
+     * The schedule's id.
+     */
+    schedule_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/{schedule_id}/resume";
+};
+
+export type ResumeScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ResumeScheduleError =
+  ResumeScheduleErrors[keyof ResumeScheduleErrors];
+
+export type ResumeScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  200: ScheduleDto;
+};
+
+export type ResumeScheduleResponse =
+  ResumeScheduleResponses[keyof ResumeScheduleResponses];
+
 export type GetAccessCapabilitiesData = {
   body: AccessCapabilitiesRequest;
   path: {
@@ -38217,7 +41354,7 @@ export type GetDefaultTenantRulesResponses = {
 export type GetDefaultTenantRulesResponse =
   GetDefaultTenantRulesResponses[keyof GetDefaultTenantRulesResponses];
 
-export type GetChatDisclaimerData = {
+export type GetTenantAccessMatrixData = {
   body?: never;
   path: {
     /**
@@ -38227,21 +41364,159 @@ export type GetChatDisclaimerData = {
      */
     tenant_id: string;
   };
-  query?: never;
-  url: "/{tenant_id}/openai/chat-disclaimer";
+  query?: {
+    /**
+     * Tenant Ids
+     *
+     * Tenants to evaluate; ids of no active tenant are ignored. Omitted: the first 7 active tenants by name.
+     */
+    tenant_ids?: Array<string> | null;
+  };
+  url: "/{tenant_id}/access/tenant-matrix";
 };
 
-export type GetChatDisclaimerResponses = {
+export type GetTenantAccessMatrixErrors = {
   /**
-   * Response Get Chat Disclaimer
-   *
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetTenantAccessMatrixError =
+  GetTenantAccessMatrixErrors[keyof GetTenantAccessMatrixErrors];
+
+export type GetTenantAccessMatrixResponses = {
+  /**
    * Successful Response
    */
-  200: string;
+  200: AccessMatrixResponse;
 };
 
-export type GetChatDisclaimerResponse =
-  GetChatDisclaimerResponses[keyof GetChatDisclaimerResponses];
+export type GetTenantAccessMatrixResponse =
+  GetTenantAccessMatrixResponses[keyof GetTenantAccessMatrixResponses];
+
+export type ResolveOpenwebuiModConfigurationData = {
+  body: OpenWebuiModCompatibility;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/openai/mods/configuration";
+};
+
+export type ResolveOpenwebuiModConfigurationErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ResolveOpenwebuiModConfigurationError =
+  ResolveOpenwebuiModConfigurationErrors[keyof ResolveOpenwebuiModConfigurationErrors];
+
+export type ResolveOpenwebuiModConfigurationResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModRuntimeConfiguration;
+};
+
+export type ResolveOpenwebuiModConfigurationResponse =
+  ResolveOpenwebuiModConfigurationResponses[keyof ResolveOpenwebuiModConfigurationResponses];
+
+export type DownloadOpenwebuiModArchiveData = {
+  body?: never;
+  headers: {
+    /**
+     * X-Aihub-Mod-Compatibility
+     */
+    "X-AIHub-Mod-Compatibility": string;
+  };
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Revision
+     */
+    revision: string;
+    /**
+     * Kind
+     */
+    kind: "frontend" | "source";
+  };
+  query?: never;
+  url: "/{tenant_id}/openai/mods/publications/{revision}/{kind}";
+};
+
+export type DownloadOpenwebuiModArchiveErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type DownloadOpenwebuiModArchiveError =
+  DownloadOpenwebuiModArchiveErrors[keyof DownloadOpenwebuiModArchiveErrors];
+
+export type DownloadOpenwebuiModArchiveResponses = {
+  /**
+   * Successful Response
+   */
+  200: Blob | File;
+};
+
+export type DownloadOpenwebuiModArchiveResponse =
+  DownloadOpenwebuiModArchiveResponses[keyof DownloadOpenwebuiModArchiveResponses];
+
+export type CheckOpenwebuiModPublicationData = {
+  body?: never;
+  headers: {
+    /**
+     * X-Aihub-Mod-Compatibility
+     */
+    "X-AIHub-Mod-Compatibility": string;
+  };
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Revision
+     */
+    revision: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/openai/mods/publications/{revision}/frontend";
+};
+
+export type CheckOpenwebuiModPublicationErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type CheckOpenwebuiModPublicationError =
+  CheckOpenwebuiModPublicationErrors[keyof CheckOpenwebuiModPublicationErrors];
+
+export type CheckOpenwebuiModPublicationResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
 
 export type GetModelsData = {
   body?: never;
@@ -38973,6 +42248,42 @@ export type GetDatabasesResponses = {
 
 export type GetDatabasesResponse =
   GetDatabasesResponses[keyof GetDatabasesResponses];
+
+export type CountDocumentTypesData = {
+  body: DocumentTypeCountsRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/knowledge/document-types";
+};
+
+export type CountDocumentTypesErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type CountDocumentTypesError =
+  CountDocumentTypesErrors[keyof CountDocumentTypesErrors];
+
+export type CountDocumentTypesResponses = {
+  /**
+   * Response Count Document Types
+   *
+   * Successful Response
+   */
+  200: Array<DocumentTypeCountDto>;
+};
+
+export type CountDocumentTypesResponse =
+  CountDocumentTypesResponses[keyof CountDocumentTypesResponses];
 
 export type ResolveOpenwebuiReferencesData = {
   body: ResolveKnowledgeReferencesRequest;

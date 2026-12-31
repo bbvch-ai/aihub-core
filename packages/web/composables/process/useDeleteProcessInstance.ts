@@ -11,6 +11,7 @@ export const useDeleteProcessInstance = defineMutation(() => {
     mutation: async ({ processClass, processId, tenantId }: { processClass: string, processId: string, tenantId: string }) => {
       await deleteProcessInstance({
         composable: '$fetch',
+        ...CALLER_SHOWS_ERRORS,
         path: {
           tenant_id: tenantId,
           process_class: processClass,

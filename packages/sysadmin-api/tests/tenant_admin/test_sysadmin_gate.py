@@ -27,9 +27,13 @@ def non_sysadmin_client():
         .list_tenants()
         .list_unconfigured_tenants()
         .get_default_access_rules()
+        .get_tenant_access_matrix()
         .get_tenant()
         .create_tenant_metadata()
         .update_tenant_metadata()
+        .export_access_rules()
+        .preview_access_rules_import()
+        .import_access_rules()
         .delete_tenant_metadata()
     )
     return TestClient(runner.create_app())
@@ -41,9 +45,13 @@ def non_sysadmin_client():
         ("get", f"{BASE}/", None),
         ("get", f"{BASE}/unconfigured", None),
         ("get", f"{BASE}/default-access-rules", None),
+        ("get", f"{BASE}/access-matrix", None),
         ("get", f"{BASE}/some-tenant-id", None),
         ("post", f"{BASE}/", {"tenant_id": "x", "name": "X"}),
         ("patch", f"{BASE}/some-tenant-id", {"name": "X"}),
+        ("get", f"{BASE}/some-tenant-id/access-rules/export", None),
+        ("post", f"{BASE}/some-tenant-id/access-rules/preview", {"content": ""}),
+        ("post", f"{BASE}/some-tenant-id/access-rules/import", {"content": ""}),
         ("delete", f"{BASE}/some-tenant-id", None),
     ],
 )

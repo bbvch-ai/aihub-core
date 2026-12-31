@@ -21,8 +21,3 @@ config:
       par des espaces réservés avant qu'une requête de ce profil n'atteigne un modèle
       de langage, même si le modèle tourne dans ce déploiement. Les réponses affichent
       toujours les valeurs d'origine.
-  cron:
-    label: Planification
-    help: Quand ce profil s'exécute automatiquement. Laisser vide pour désactiver
-      les exécutions planifiées.
-    timezone_placeholder: Sélectionner le fuseau horaire...

@@ -129,9 +129,7 @@ thoughts:
     %{tokens} Token gegenüber einem nutzbaren Budget von %{budget}. Der Aufruf des
     Modells wird abgelehnt.'
 messages:
-  no_accessible_knowledge: 'Das Wissen dieses Agenten steht Ihnen nicht zur Verfügung:
-    Sie haben auf keine der Sammlungen Zugriff, aus denen er antwortet. Bitten Sie
-    bei Bedarf eine Administratorin oder einen Administrator um Zugriff.'
+  no_accessible_knowledge: "Das Wissen dieses Agenten steht Ihnen nicht zur Verfügung: Sie haben auf keine der Sammlungen Zugriff, aus denen er antwortet."
   condensation_empty: Ich konnte aus dieser Nachricht nicht ableiten, wonach ich suchen
     soll. Bitte formulieren Sie Ihre Frage neu und versuchen Sie es erneut.
   input_too_large: Diese Datei ist zu gross, als dass ich sie auf einmal lesen könnte.

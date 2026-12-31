@@ -33,8 +33,9 @@ control.
 
 The instance connects to LLM services via its LiteLLM proxy. Non-GPU deployments route through Swiss LLM Cloud (a
 Swiss-hosted provider). GPU deployments run all inference locally via vLLM on an NVIDIA RTX 6000 Pro (96 GB VRAM). The
-proxy handles model selection, budgets, rate limits, and versions. All prompts, responses, and user data stay within the
-instance.
+GPU host needs an NVIDIA driver that supports CUDA 12.9 (R575 or newer), because the vLLM and MinerU containers are
+built on CUDA 12.9. The proxy handles model selection, budgets, rate limits, and versions. All prompts, responses, and
+user data stay within the instance.
 
 ______________________________________________________________________
 

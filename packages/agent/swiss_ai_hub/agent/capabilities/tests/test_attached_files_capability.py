@@ -7,7 +7,7 @@ and a waiting step never hangs. Images are left out, since they already reach th
 
 import asyncio
 import re
-from unittest.mock import AsyncMock, PropertyMock, patch
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
@@ -15,6 +15,7 @@ from swiss_ai_hub.core.events.agent import (
     AttachedFileEvent,
     AttachedFilesReadEvent,
     AttachedFileStatus,
+    NoticeKind,
     UserUploadedFile,
 )
 from swiss_ai_hub.core.generative_ai import (
@@ -88,6 +89,7 @@ async def _read(
     first_page: int | None = None,
     last_page: int | None = None,
     code_sandbox_offered: bool = False,
+    displayer: MagicMock | None = None,
 ) -> list:
     config = _config()
     request = AttachedFiles.read(files, HISTORY, query, reserve_tokens, cite_sources, first_page, last_page)
@@ -108,6 +110,8 @@ async def _read(
             conversation=config,
             files_config=config,
             t=LocaleHandler("en"),
+            displayer=displayer or MagicMock(display_notice=AsyncMock()),
+            run_context=None,
         )
 
 
@@ -186,6 +190,20 @@ async def test_an_unreadable_file_is_reported_not_dropped():
     assert source.error == "corrupt PDF"
     assert "broken.pdf" in (read.block[0].content or "")
     assert "corrupt PDF" in (read.block[0].content or "")
+
+
+@pytest.mark.asyncio
+async def test_the_user_sees_an_unreadable_file_as_a_notice_beside_the_answer():
+    displayer = MagicMock(display_notice=AsyncMock())
+    with patch(
+        f"{READER_MODULE}.DocumentExtractor.extract_from_s3", new=AsyncMock(side_effect=ValueError("corrupt PDF"))
+    ):
+        await _read([_file("broken.pdf")], displayer=displayer)
+
+    kind, message = displayer.display_notice.await_args.args
+    assert kind == NoticeKind.UNREADABLE_FILES
+    assert message == "These attached files could not be read:"
+    assert displayer.display_notice.await_args.kwargs["items"] == ["broken.pdf"]
 
 
 @pytest.mark.asyncio

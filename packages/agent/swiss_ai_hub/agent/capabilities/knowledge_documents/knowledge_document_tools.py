@@ -2,13 +2,17 @@ import asyncio
 from typing import Annotated, Any
 
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
+from pydantic import TypeAdapter, ValidationError
+from swiss_ai_hub.core.events.agent import KnowledgeDocumentReadEvent
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
+    DocumentAttributeCondition,
+    DocumentMetadataFilter,
+    DocumentType,
     KnowledgeContentSearch,
     KnowledgeContentSearchLimits,
     KnowledgeContentSearchTimeoutError,
     KnowledgeDocument,
-    KnowledgeDocumentListing,
     KnowledgeDocumentNotFoundError,
     KnowledgeDocumentPendingError,
     KnowledgeDocumentReader,
@@ -27,6 +31,8 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_scop
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_tool_output import (
     KnowledgeDocumentToolOutput,
 )
+from swiss_ai_hub.agent.capabilities.knowledge_documents.narrowed_listing import NarrowedListing
+from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
@@ -46,6 +52,11 @@ RANKING_PASSAGES = 2
 RANKING_TIMEOUT_SECONDS = 20.0
 READ_CHARACTERS = 12_000
 _EXAMPLE_PATHS = 3
+# Written out because a model shown only the nested schema guessed its keys (attribute_name, operator, value).
+_CONDITION_EXAMPLES = (
+    '[{"attribute": "document_parties", "contains": "Hooli"}] or '
+    '[{"attribute": "document_total_amount", "at_least": "10000", "currency": "CHF"}]'
+)
 
 
 class KnowledgeDocumentTools(BaseToolSpec):
@@ -100,27 +111,71 @@ class KnowledgeDocumentTools(BaseToolSpec):
             "Last day of a period, YYYY-MM-DD: documents whose path dates them after it are left out; paths without a "
             "date stay.",
         ] = None,
+        document_types: Annotated[
+            list[DocumentType] | None,
+            "Only documents recorded as one of these types, e.g. ['contract'] for 'our contracts'; null for all types.",
+        ] = None,
+        attribute_conditions: Annotated[
+            list[DocumentAttributeCondition] | None,
+            f"Conditions on values recorded for a document, all of which must hold, e.g. {_CONDITION_EXAMPLES}; "
+            "null for none. A period goes into period_start and period_end instead.",
+        ] = None,
         offset: Annotated[int, "Where the page starts, from a previous result's 'more with offset='."] = 0,
     ) -> str:
         """Lists the documents of our knowledge collections whose path matches, with ids for the other document
-        tools. Use it to find documents by name, folder or file type, or to see what a collection holds. A path starts
+        tools. Use it to find documents by name, folder or file type, by the kind of document, party, amount or date
+        recorded for them, or to see what a collection holds. For a kind of document pass document_types with
+        path_glob '**', since file names rarely tell it. A path starts
         inside its collection, so name a collection in collection, never in path_glob. For a period, pass period_start
         and period_end rather than a year in the glob. Paths are matched ignoring case; a glob that is too narrow
         misses files, so prefer '**/*acme*' over '*.pdf'."""
         date_range = PathDateRange.written(period_start, period_end)
+        metadata_filter = self._metadata_filter(document_types, attribute_conditions)
         scope = await KnowledgeDocumentScope.for_tool(self.context)
         everything = await KnowledgeDocumentReader.list_documents(self._named(scope, collection))
-        allowed = everything.matching_glob(scope.restricting_glob) if scope.restricting_glob else everything
-        matching = allowed.matching_glob(path_glob)
+        allowed = scope.allowed(everything)
+        glob = self._without_period_folders(path_glob, path_regex, date_range)
+        searched_glob = glob if glob != path_glob else None
+        matching = allowed.matching_glob(glob)
         if path_regex:
             matching = matching.matching_regex(path_regex)
-        path_dates = None
-        if date_range is not None:
-            matching, path_dates = await asyncio.to_thread(matching.dated_within, date_range)
-        if not matching.documents:
-            return KnowledgeDocumentToolOutput.nothing_listed(scope, allowed.documents[:_EXAMPLE_PATHS], path_dates)
-        page = matching.documents[offset : offset + LISTING_PAGE_SIZE]
-        return KnowledgeDocumentToolOutput.listing(scope, page, offset, matching.total, path_dates)
+        narrowed = await asyncio.to_thread(NarrowedListing.of, matching, date_range, metadata_filter)
+        types = KnowledgeDocumentToolOutput.types_in_scope(allowed.documents)
+        if not narrowed.documents:
+            return KnowledgeDocumentToolOutput.nothing_listed(
+                scope, allowed.documents[:_EXAMPLE_PATHS], narrowed, searched_glob, types
+            )
+        return KnowledgeDocumentToolOutput.listing(scope, narrowed, offset, LISTING_PAGE_SIZE, searched_glob, types)
+
+    @staticmethod
+    def _metadata_filter(document_types: object, attribute_conditions: object) -> DocumentMetadataFilter | None:
+        """The filter as the model passed it, as raw values or empty lists. A condition code cannot compare fails the
+        call: nothing judges a listing afterwards, so dropping it would list documents that do not meet it."""
+        try:
+            types = TypeAdapter(list[DocumentType]).validate_python(document_types or [])
+        except ValidationError as error:
+            known = ", ".join(kind.value for kind in DocumentType if kind is not DocumentType.OTHER)
+            raise ValueError(f"document_types must be a list of these types: {known}. {error}") from error
+        try:
+            conditions = TypeAdapter(list[DocumentAttributeCondition]).validate_python(attribute_conditions or [])
+        except ValidationError as error:
+            raise ValueError(f"attribute_conditions must look like {_CONDITION_EXAMPLES}. {error}") from error
+        unreadable = [condition.attribute.value for condition in conditions if condition.readable() is None]
+        if unreadable:
+            raise ValueError(
+                f"The conditions on {', '.join(unreadable)} state nothing to compare: give a text attribute contains, "
+                "a date at_least or at_most as YYYY-MM-DD, and an amount at_least or at_most as a number."
+            )
+        return DocumentMetadataFilter.of(types, conditions)
+
+    def _without_period_folders(self, path_glob: str, path_regex: str | None, date_range: PathDateRange | None) -> str:
+        """The glob without the date folders that only repeat the period, unless the user wrote them as a path: a model
+        lists invoices/2025/** next to the period 2025, which leaves out every document without a date in its path. An
+        empty regex is none, as models fill optional arguments with one."""
+        if date_range is None:
+            return path_glob
+        location = RequestedLocation(collection=None, path_glob=path_glob, path_regex=path_regex or None)
+        return location.without_period_folders(date_range, self.context.user_text).path_glob or path_glob
 
     @ToolOptions.of(**_options(SEARCH_KNOWLEDGE_CONTENT_TOOL))
     async def search_knowledge_content(
@@ -148,7 +203,8 @@ class KnowledgeDocumentTools(BaseToolSpec):
             offset=offset,
             limits=SEARCH_PAGE_LIMITS,
         )
-        return KnowledgeDocumentToolOutput.search(scope, result, offset)
+        allowed = [match for match in result.matches if scope.allows(match.summary)]
+        return KnowledgeDocumentToolOutput.search(scope, result.model_copy(update={"matches": allowed}), offset)
 
     @ToolOptions.of(**_options(RANK_KNOWLEDGE_DOCUMENTS_TOOL))
     async def rank_knowledge_documents(
@@ -172,6 +228,8 @@ class KnowledgeDocumentTools(BaseToolSpec):
         scope = await KnowledgeDocumentScope.for_tool(self.context)
         globs = [glob for glob in (scope.restricting_glob, path_glob) if glob]
         ranking = await self._rank(self._named(scope, collection), query, globs)
+        allowed = [match for match in ranking.matches if scope.allows(match.summary)]
+        ranking = ranking.model_copy(update={"matches": allowed})
         return KnowledgeDocumentToolOutput.ranking(scope, ranking, max(offset, 0), RANKING_PAGE_SIZE)
 
     async def _rank(
@@ -210,14 +268,13 @@ class KnowledgeDocumentTools(BaseToolSpec):
         beginning."""
         scope = await KnowledgeDocumentScope.for_tool(self.context)
         document = await self._load(scope, document_id, max(start, 0))
-        if (
-            scope.restricting_glob
-            and not KnowledgeDocumentListing.from_summaries([document.summary])
-            .matching_glob(scope.restricting_glob)
-            .documents
-        ):
+        if not scope.allows(document.summary):
             raise LookupError(self._no_access(scope, document_id))
-        return KnowledgeDocumentToolOutput.excerpt(scope, document)
+        read = KnowledgeDocumentReadEvent.of(document)
+        await self.context.displayer.display_event(read)
+        return KnowledgeDocumentToolOutput.excerpt(
+            scope, document, read.citation_id if self.context.cite_sources else None
+        )
 
     @staticmethod
     def _named(scope: KnowledgeDocumentRunScope, collection: str | None) -> list[BucketNamespacePair]:

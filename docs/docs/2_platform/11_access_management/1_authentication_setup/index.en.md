@@ -45,8 +45,8 @@ User profile data (name, email) is read from JWT claims for OAuth2 flows or fetc
 bearer tokens. There is no local user record — Keycloak is the single source of truth for user identity.
 
 **First User Behavior**: The first user to join a tenant automatically receives admin roles. Subsequent users receive
-the roles the tenant stored when it was created, by default `AIHubTenantUser`, which allows the tenant's standard
-assistants, knowledge databases, processes and models; in tenants created before this release they receive
+the roles the tenant stored when it was created, by default `AIHubTenantUser`, which allows the standard models, the
+tenant's default assistant and the user's own files and memories; in tenants created before this release they receive
 `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`, by default `AIHubUser` (configurable via `UserSignupSettings`; see
 [Default Roles](../3_default_roles/)). This applies per-tenant, not globally, and is enforced in `UserTenantRoleEntity`
 when a new membership is created.
@@ -83,7 +83,7 @@ return UserIdentity(
     email=user.email,
     roles=roles,
     acting_within_tenant=tenant,  # may be None for sysadmin-only requests
-    is_sys_admin=is_sys_admin,    # derived from the AIHubSysAdmin Keycloak realm role
+    is_sys_admin=is_sys_admin,    # AIHubSysAdmin realm role; logins and the static superuser token only
 )
 ```
 
@@ -112,8 +112,8 @@ endpoints.
 **RoleEntity**
 
 - Every role belongs to exactly one tenant — `tenant_id` is required
-- The default role set (`AIHubUser`, `AIHubAdmin`, `AIHubModelUser`, `AIHubTenantUser`, `AIHubAgentUser`, etc.) is
-  seeded per tenant at creation time; see [Default Roles](../3_default_roles/) for what each grants
+- The default role set (`AIHubUser`, `AIHubAdmin`, `AIHubTenantUser`, `AIHubAgentUser`, etc.) is seeded per tenant at
+  creation time; see [Default Roles](../3_default_roles/) for what each grants
 - System-wide roles no longer exist; see ADR `2026_04_14_tenant_scoped_roles.md`
 
 **User profile data**
@@ -136,7 +136,8 @@ access_rules = RoleEntity.get_access_rules_for_roles(roles, tenant_id=tenant_id)
 
 ### AccessChecker
 
-The `AccessChecker` class performs authorization checks with two-stage access control:
+The `AccessChecker` class checks a request against the tenant's rules, the user's roles and, for a scoped API token, the
+token's scope:
 
 ```python
 from aihub_lib.auth.access.AccessChecker import AccessChecker
@@ -149,13 +150,16 @@ level = checker.access_level("aihub.user.agent.class-a.id-123")
 # Returns: AccessLevel.ACCESS_ADMIN | ACCESS_USER | ACCESS_DENIED
 ```
 
-### Two-Stage Access Checking
+### Access Checking Stages
 
-**CRITICAL**: Tenant access rules act as a CEILING/BOUNDARY for user permissions.
+**CRITICAL**: Tenant access rules act as a CEILING/BOUNDARY for user permissions. An API token's scope is a further
+ceiling.
 
 1. **STAGE 1**: Determine tenant's access level (admin or user)
 2. **STAGE 2**: Determine user's access level (admin or user)
-3. **STAGE 3**: Return MINIMUM of both levels
+3. **STAGE 3**: For a request made with a scoped API token, determine the scope's access level
+   (`UserIdentity.token_scope`, `None` for logins and the static superuser token, which skip this stage)
+4. **STAGE 4**: Return the MINIMUM of these levels
 
 **Example**:
 
@@ -312,7 +316,8 @@ UserTenantRoleEntity.create_or_update(
 ### "Access Denied" Despite User Having Admin Roles
 
 **Cause**: Tenant access rules are limiting user permissions. (Sysadmins — users with the `AIHubSysAdmin` Keycloak realm
-role — bypass this check entirely; if the issue persists for a sysadmin, the bypass itself is misconfigured.)
+role — bypass this check when they log in. An API token a sysadmin issued does not, by design: it is held to the
+tenant's rules like anyone else's. If a logged-in sysadmin is refused, the bypass itself is misconfigured.)
 
 **Solution**: Check tenant access rules:
 

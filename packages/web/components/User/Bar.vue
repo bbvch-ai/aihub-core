@@ -1,13 +1,16 @@
 <template>
   <div class="flex flex-row items-center gap-5 pr-3">
     <TenantSwitcher />
-    <NotificationsOverlay />
+    <CanAccess :permission="NOTIFICATION_SERVICE_PERMISSION">
+      <NotificationsOverlay />
+    </CanAccess>
 
     <Button
       v-tooltip.bottom="{ value: t('bar.toggle_dark_mode') }"
       :icon="isDark ? 'pi pi-sun' : 'pi pi-moon'"
       variant="text"
       rounded
+      :class="NEUTRAL_TEXT_BUTTON_CLASSES"
       :aria-label="t('bar.toggle_dark_mode')"
       @click="toggleDarkMode()"
     />
@@ -56,6 +59,7 @@
 
 <script setup lang="ts">
 import NotificationsOverlay from '@core/components/Notification/NotificationsOverlay.vue'
+import { NOTIFICATION_SERVICE_PERMISSION } from '@core/composables/notification/useNotificationPoller'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 

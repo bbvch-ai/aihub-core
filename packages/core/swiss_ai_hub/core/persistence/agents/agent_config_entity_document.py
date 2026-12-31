@@ -27,6 +27,13 @@ class AgentConfigEntityDocument(Document):
     description: Annotated[LocaleString, Field(description="Description of the agent's purpose or functionality.")]
     icon: Annotated[str, Field(description="Icon representing the agent, e.g., 'meteor-icons:robot'.")]
     config_data: Annotated[dict[str, Any], Field(description="The configuration data matching the Pydantic model.")]
+    default_for_tenant_id: Annotated[
+        str | None,
+        Field(
+            description="The tenant this profile was created for as its default assistant; None for every other "
+            "profile. Marks the profiles the main API may remove once that tenant is deleted."
+        ),
+    ] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -121,6 +128,12 @@ class AgentConfigEntityDocument(Document):
         matching = cls.find({"_id": document_id, "config_data": expected_config_data})
         result = await matching.update({"$set": {"config_data": config_data}})
         return result.modified_count == 1
+
+    @classmethod
+    @trace_fn
+    async def find_default_profiles(cls) -> list[Self]:
+        """Every profile created as some tenant's default assistant."""
+        return await cls.find({"default_for_tenant_id": {"$ne": None}}).to_list()
 
     @classmethod
     @trace_fn

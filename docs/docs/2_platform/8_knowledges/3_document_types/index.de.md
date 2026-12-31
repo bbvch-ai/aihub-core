@@ -1,6 +1,6 @@
 ---
 title: Dokumenttypen und Attribute
-source_sha: 24866a04322fac27389742517d1fd2dd24cf9376e49ed09b4408404d58bf6c81
+source_sha: 20cbaa7fe0acaffbff6d9bc229e8f3ae98bef60faa125c78826d2c1e4edc4f44
 ---
 
 # Dokumenttypen und Attribute
@@ -214,7 +214,9 @@ Dokument und jeder seiner Chunks im Vector Store:
 
 Jedes Attribut des Typs ist vorhanden und leer, wo es unbekannt ist. Ein Filter sollte einen leeren Wert als unbekannt
 behandeln, nicht als Nichtübereinstimmung. Ein Attribut, das für einen Typ nicht gilt, wird bei Dokumenten dieses Typs
-nicht gespeichert.
+nicht gespeichert. Gerichtsstand, Kündigungsfrist, Service-Levels und Produkt werden so gespeichert, wie das Dokument
+sie formuliert («Switzerland», «Zürich»). Ein Filter nutzt ihren Text daher nur, um eine Übereinstimmung zu bestätigen:
+Ein anders formulierter Wert ist unbekannt, keine Nichtübereinstimmung.
 
 Regeln, die verhindern, dass Werte geraten werden:
 

@@ -2,6 +2,9 @@ import { getNotifications, type NotificationDto } from '@core/sdk/client'
 import { useIntervalFn } from '@vueuse/core'
 import { useToast } from 'primevue/usetoast'
 
+// What every notification route is guarded on: the service rule also meets their own `aihub.user.?>`.
+export const NOTIFICATION_SERVICE_PERMISSION = 'aihub.user.service.notification'
+
 export const useNotificationPoller = (options?: {
   pollingInterval?: number
   enabled?: boolean
@@ -9,10 +12,13 @@ export const useNotificationPoller = (options?: {
   const { tenantId } = useTenant()
   const toast = useToast()
   const queryCache = useQueryCache()
+  const tenantReady = useTenantReady()
+  const { canAccess: canReadNotifications, recheckAccess } = useCanAccess(NOTIFICATION_SERVICE_PERMISSION)
+  const pollingAllowed = computed(() => tenantReady.value && canReadNotifications.value)
 
   const knownUnreadIds = ref(new Set<string>())
 
-  const { data: unreadResponse, refetch } = useQuery({
+  const { data: unreadResponse, error: pollError, refetch } = useQuery({
     key: () => ['tenant', tenantId.value, 'notifications_poller_data'],
     query: () =>
       getNotifications({
@@ -20,7 +26,13 @@ export const useNotificationPoller = (options?: {
         path: { tenant_id: tenantId.value! },
         query: { read: false, page_size: 100 },
       }),
-    enabled: useTenantReady(),
+    enabled: pollingAllowed,
+  })
+
+  watch(pollError, (error) => {
+    if (error && httpStatusOf(error) === 403) {
+      recheckAccess()
+    }
   })
 
   watch(unreadResponse, (newData) => {
@@ -50,8 +62,9 @@ export const useNotificationPoller = (options?: {
   const pollingInterval = options?.pollingInterval ?? 30_000
   const enabled = options?.enabled ?? true
 
+  // refetch() fetches even while the query is disabled, so the interval has to ask for itself.
   useIntervalFn(() => {
-    if (tenantId.value) {
+    if (pollingAllowed.value) {
       refetch()
     }
   }, pollingInterval, { immediate: enabled })

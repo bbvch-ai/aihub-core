@@ -45,6 +45,9 @@
     exempt from the check). #}
 {#- Must match the transcription model_name registered in configs/litellm-config.yml.j2 for the same hardware variant. #}
 {%- set stt_model = 'transcription/faster-whisper-large-v3' if gpu_enabled else 'transcription/whisper-large-v3' %}
+{#- Must match the OCR model_name registered in configs/litellm-config.yml.j2 for the same hardware variant. The GPU stack
+    serves MinerU's Pro model itself; Swiss LLM Cloud hosts only the 2509 model. #}
+{%- set ocr_model = 'text-generation/MinerU2.5-Pro-2605-1.2B' if gpu_enabled else 'text-generation/MinerU2.5-2509-1.2B' %}
 
 {#- ===================================================================
     Internal Service Endpoints (Identical Across All Stages)
@@ -1250,6 +1253,9 @@ services:
         max-file: 2
     {%- if stage != 'dev' %}
     labels:
+      # Production Keycloak keeps the login theme's texts until it restarts. The digest changes with the theme, so
+      # `docker compose up` recreates Keycloak when a release changes it (start-dev on dev caches nothing).
+      - "aihub.keycloak-theme-digest={{ keycloak_theme_digest }}"
       - "traefik.enable=true"
       - "traefik.docker.network=proxy"
       - "traefik.http.routers.keycloak.rule=Host(`auth.${DOMAIN}`) && !PathPrefix(`/admin`) && !PathPrefix(`/realms/master`)"
@@ -1479,21 +1485,12 @@ services:
         condition: service_started
     # One-way copy of every user's sandbox home into the sandbox-files bucket. The homes volume is read-only here and
     # every write goes through the sandbox's API, so the volume stays the only place anything is written. Links are
-    # skipped rather than followed, so a link in a home cannot make the mirror copy anything outside it.
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - >-
-        while true; do
-        rclone sync /home mirror:sandbox-files
-        --metadata --skip-links --max-size 200M
-        --exclude "/.deleted/**" --exclude "/user/**"
-        --exclude ".cache/**" --exclude ".local/**" --exclude ".npm/**"
-        --exclude "**/.venv/**" --exclude "**/node_modules/**" --exclude "**/__pycache__/**"
-        --backup-dir "mirror:sandbox-files/.deleted/$$(date +%Y-%m-%dT%H%M%S)"
-        --log-level NOTICE;
-        sleep ${SANDBOX_MIRROR_INTERVAL_SECONDS};
-        done
+    # skipped rather than followed, so a link in a home cannot make the mirror copy anything outside it. It copies at
+    # most SANDBOX_MIRROR_MAX_HOME_MB of each home's live copy, newest files first (sandbox-mirror.sh).
+    entrypoint: ["/bin/sh", "/usr/local/bin/sandbox-mirror.sh"]
     environment:
+      SANDBOX_MIRROR_INTERVAL_SECONDS: ${SANDBOX_MIRROR_INTERVAL_SECONDS}
+      SANDBOX_MIRROR_MAX_HOME_MB: ${SANDBOX_MIRROR_MAX_HOME_MB}
       RCLONE_CONFIG_MIRROR_TYPE: s3
       RCLONE_CONFIG_MIRROR_PROVIDER: SeaweedFS
       RCLONE_CONFIG_MIRROR_ENDPOINT: {{ S3_STORAGE_ENDPOINT }}
@@ -1502,6 +1499,11 @@ services:
       RCLONE_CONFIG_MIRROR_NO_CHECK_BUCKET: "true"
     volumes:
       - {{ global.volume_root }}/open-terminal:/home:ro{{ selinux_ro }}
+      - ./configs/sandbox-mirror/sandbox-mirror.sh:/usr/local/bin/sandbox-mirror.sh:ro{{ selinux_ro }}
+    # The digest changes with the script, so `docker compose up` recreates the mirror when a release changes only it;
+    # the bind-mounted file alone changes nothing compose compares.
+    labels:
+      aihub.sandbox-mirror-digest: "sha256:{{ sandbox_mirror_digest }}"
     networks:
       - backend  # reaches seaweedfs-s3; never code-sandbox, so the sandbox has no path to it
     logging:
@@ -2365,19 +2367,22 @@ services:
     # 10 s and more. A CLI flag only: MinerU reads no environment variable for it.
     command: ["--host", "0.0.0.0", "--port", "8000", "--max-concurrency", "8"]
     {%- if stage in ['dev', 'local', 'build'] %}
+    # Loopback only: with --allow-public-http-client, whoever reaches mineru-api can have it send
+    # MINERU_VL_API_KEY (the LiteLLM master key) to a server_url of their choice. Every container that calls it
+    # already holds that key.
     ports:
-      - "8002:8000"
+      - "127.0.0.1:8002:8000"
     {%- endif %}
     environment:
       # VLM routing through LiteLLM: mineru_vl_utils' HTTP client reads only these MINERU_VL_* variables
       MINERU_VL_SERVER: {{ LITE_LLM_PROXY_BASE_URL }}/v1
       MINERU_VL_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VL_MODEL_NAME: ${MINERU_VLM_NAME}
-      # Processing configuration. This cap is the only server-wide memory bound:
-      # baseline + cap x (MINERU_PAGE_BATCH_SIZE x ~30 MB) must fit the memory limit below.
+      MINERU_VL_MODEL_NAME: {{ ocr_model }}
+      # Processing configuration. This cap is the only server-wide memory bound: baseline + cap x
+      # (MINERU_PAGE_BATCH_SIZE x ~33 MB on MinerU 3.4) must fit the memory limit below.
       MINERU_API_MAX_CONCURRENT_REQUESTS: ${MINERU_API_MAX_CONCURRENT_REQUESTS}
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8000/openapi.json" ]
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
       timeout: 10s
       interval: 30s
       retries: 3
@@ -2393,7 +2398,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 4G
+          memory: 5G
     networks:
       - backend
 
@@ -2413,7 +2418,7 @@ services:
       mineru-vllm-server
       --host 0.0.0.0
       --port 30000
-      --served-model-name MinerU2.5-2509-1.2B
+      --served-model-name MinerU2.5-Pro-2605-1.2B
       --gpu-memory-utilization 0.05
     environment:
       MINERU_MODEL_SOURCE: local
@@ -2498,7 +2503,7 @@ services:
     # both networks — and the egress address is NOT reachable container-to-container,
     # because egress sets enable_icc=false (an iptables DROP, so a client hangs on connect
     # rather than getting a refusal). Three OTLP clients sit on egress as well (imap_agent,
-    # email_classification_agent, release_notes_agent), so for them the bare name is ambiguous by construction.
+    # email_classification_agent, jira_agent), so for them the bare name is ambiguous by construction.
     # The alias below is registered on backend only and can therefore resolve to nothing
     # but the reachable address; every OTLP client targets it instead of the name.
     networks:
@@ -2524,11 +2529,9 @@ services:
     {%- endif %}
     volumes:
       - {{ global.volume_root }}/open-webui:/app/backend/data{{ selinux_rw }}
-      - ./configs/openwebui/disclaimer/loader.js:/app/build/static/loader.js:ro{{ selinux_ro }}
-      - ./configs/openwebui/style/custom.css:/app/build/static/custom.css:ro{{ selinux_ro }}
     configs:
-      - source: openwebui-disclaimer
-        target: /app/build/static/aihub-disclaimer.json
+      - source: openwebui-mods
+        target: /app/build/static/aihub-mods.json
     depends_on:
       otel-collector:
         condition: service_started
@@ -2546,6 +2549,10 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+      {%- if image_tags['sysadmin-api'][stage] %}
+      sysadmin-api:
+        condition: service_started
+      {%- endif %}
     environment:
       # --- General Settings ---
       WEBUI_NAME: Swiss AI-Hub
@@ -2675,6 +2682,7 @@ services:
 
       # --- AI-Hub Internal Connection ---
       AIHUB_BASE_URL: http://{{ 'localhost' if stage == 'dev' else 'api' }}:8000
+      AIHUB_SYSADMIN_API_URL: {{ 'http://localhost:8001/api/v1' if stage == 'dev' else 'http://sysadmin-api:8000/api/v1' }}
       AIHUB_FRONTEND_URL: {{ 'http://localhost:3333' if stage == 'dev' else 'https://${DOMAIN}' }}
       AIHUB_SUPERUSER_API_KEY: ${SUPERUSER_TOKEN}
       OPEN_WEBUI_SIGNING_SECRET: ${AUTH_OPEN_WEBUI_SIGNING_SECRET}
@@ -2768,6 +2776,11 @@ services:
       # Attach Webpage first fetches the page itself, and without a user agent it sends aiohttp's default, which
       # Wikipedia refuses with 403. Wikimedia asks for a name and a contact.
       USER_AGENT: "Swiss-AI-Hub (+https://docs.ai-hub.bbv.ch/)"
+      # Attach Webpage reads the page with OpenWebUI's loader, which follows no redirect and gives up on a page still
+      # loading after 10 s: 17 of 30 news and government sites failed. A link pasted into the message is read by the
+      # agent instead. Seeded on first boot only, and admins always see the entry: an existing deployment turns it off
+      # under Admin Panel > Settings > Interface > Visibility.
+      UI_VISIBILITY: '{"chat.attach_webpage": false}'
       FILE_IMAGE_COMPRESSION_WIDTH: 796
       FILE_IMAGE_COMPRESSION_HEIGHT: 796
 
@@ -2799,7 +2812,7 @@ services:
       USER_PERMISSIONS_FEATURES_CODE_INTERPRETER: True
       USER_PERMISSIONS_FEATURES_NOTES: True
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8080/_aihub/mods/ready"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -2826,11 +2839,12 @@ services:
       - "traefik.http.routers.openwebui-static.priority=2000"
       - "traefik.http.routers.openwebui-static.entrypoints=websecure"
       - "traefik.http.routers.openwebui-static.middlewares=openwebui-static-middleware"
-      - "traefik.http.routers.openwebui-path.rule=Host(`openwebui.${DOMAIN}`) && PathPrefix(`/openwebui`)"
+      # Control is internal-only, including the stripped alias and encoded slashes decoded by ASGI.
+      - "traefik.http.routers.openwebui-path.rule=Host(`openwebui.${DOMAIN}`) && PathPrefix(`/openwebui`) && !PathRegexp(`(?i)^/(openwebui(/|%2f))?_aihub(/|%2f)mods(/|%2f)control`)"
       - "traefik.http.routers.openwebui-path.priority=3000"
       - "traefik.http.routers.openwebui-path.entrypoints=websecure"
       - "traefik.http.routers.openwebui-path.middlewares=openwebui-strip-middleware"
-      - "traefik.http.routers.openwebui-default.rule=Host(`openwebui.${DOMAIN}`)"
+      - "traefik.http.routers.openwebui-default.rule=Host(`openwebui.${DOMAIN}`) && !PathRegexp(`(?i)^/(openwebui(/|%2f))?_aihub(/|%2f)mods(/|%2f)control`)"
       - "traefik.http.routers.openwebui-default.priority=500"
       - "traefik.http.routers.openwebui-default.entrypoints=websecure"
       - "traefik.http.routers.openwebui-default.middlewares=openwebui-default-middleware"
@@ -2856,7 +2870,7 @@ services:
       - "traefik.http.middlewares.openwebui-strip-middleware.chain.middlewares=openwebui-strip-prefix,security-headers@file,openwebui-iframe"
       - "traefik.http.middlewares.openwebui-strip-prefix.stripprefix.prefixes=/openwebui"
       - "traefik.http.middlewares.openwebui-default-middleware.chain.middlewares=security-headers@file,openwebui-iframe,openwebui-forwarded-headers"
-      - "traefik.http.middlewares.openwebui-iframe.headers.customResponseHeaders.Content-Security-Policy=frame-ancestors 'self' https://${DOMAIN}"
+      - "traefik.http.middlewares.openwebui-iframe.headers.customResponseHeaders.Content-Security-Policy=frame-ancestors 'self' https://${DOMAIN} https://sysadmin.${DOMAIN}"
       - "traefik.http.middlewares.openwebui-iframe.headers.customResponseHeaders.X-Frame-Options=SAMEORIGIN"
       - "traefik.http.middlewares.openwebui-forwarded-headers.headers.customrequestheaders.X-Forwarded-Proto=https"
       - "traefik.http.middlewares.openwebui-forwarded-headers.headers.customrequestheaders.X-Forwarded-Host=openwebui.${DOMAIN}"
@@ -2902,6 +2916,33 @@ services:
         max-file: 2
     networks:
       - data
+
+  {{ service_license('open-webui') }}
+  openwebui-mods-init:
+    image: {{ global.registry_prefix }}{{ image_tags.open_webui }}
+    restart: "no"
+    depends_on:
+      open-webui:
+        condition: service_healthy
+      {%- if image_tags['sysadmin-api'][stage] %}
+      sysadmin-api:
+        condition: service_started
+      {%- endif %}
+    environment:
+      AIHUB_SYSADMIN_API_URL: {{ 'http://host.docker.internal:8001/api/v1' if stage == 'dev' else 'http://sysadmin-api:8000/api/v1' }}
+      AIHUB_SUPERUSER_API_KEY: ${SUPERUSER_TOKEN}
+    entrypoint: ["python", "-m", "aihub_mods.initialize"]
+    {%- if stage == 'dev' %}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    {%- endif %}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: 2
+    networks:
+      - backend
 
   {%- if image_tags.dagster[stage] %}
   # ===================================================================
@@ -3347,6 +3388,7 @@ services:
       {#- Same value as open-webui's TASK_MODEL above (both name the raw LiteLLM id directly now); kept
           as its own setting since the access catalog reads it independently as a `capability/name` pair. #}
       OPENWEBUI_CONVERSATION_METADATA_MODEL: {{ default_model }}
+      OPENWEBUI_MODS_DEFAULTS: ${OPENWEBUI_MODS_DEFAULTS:-[]}
 
 
       # NATs
@@ -3364,8 +3406,9 @@ services:
       SCHEDULER_REDIS_KEY_PREFIX: ${SCHEDULER_REDIS_KEY_PREFIX}
       SCHEDULER_EVENT_RETENTION_DAYS: ${SCHEDULER_EVENT_RETENTION_DAYS}
       SCHEDULER_RETENTION_INTERVAL_SECONDS: ${SCHEDULER_RETENTION_INTERVAL_SECONDS}
-      SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH: ${SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH}
+      SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH: ${SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH}
       SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH: ${SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH}
+      SCHEDULER_MAX_RUNS_PER_OWNER_PER_MONTH: ${SCHEDULER_MAX_RUNS_PER_OWNER_PER_MONTH}
 
       # Agent/process discovery rounds
       DISCOVERY_INTERVAL_SECONDS: ${DISCOVERY_INTERVAL_SECONDS}
@@ -3385,7 +3428,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -3411,6 +3454,7 @@ services:
       INCIDENT_GITHUB_INSTALLATION_ID: ${INCIDENT_GITHUB_INSTALLATION_ID}
       INCIDENT_GITHUB_PRIVATE_KEY: ${INCIDENT_GITHUB_PRIVATE_KEY}
       API_REQUEST_MAX_BODY_BYTES: ${API_REQUEST_MAX_BODY_BYTES}
+      API_REQUEST_MY_FILES_MAX_UPLOAD_MB: ${API_REQUEST_MY_FILES_MAX_UPLOAD_MB}
       AGENT_INLINE_FILE_MAX_FILE_BYTES: ${AGENT_INLINE_FILE_MAX_FILE_BYTES}
       AGENT_INLINE_FILE_MAX_FILES_PER_REQUEST: ${AGENT_INLINE_FILE_MAX_FILES_PER_REQUEST}
       AGENT_INLINE_IMAGE_MAX_BYTES: ${AGENT_INLINE_IMAGE_MAX_BYTES}
@@ -3605,9 +3649,17 @@ services:
       AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES: ${AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES}
       AIHUB_USER_SIGNUP_REGULAR_USER_ROLES: ${AIHUB_USER_SIGNUP_REGULAR_USER_ROLES}
       AIHUB_INTERNAL_API_BASE_URL: http://api:8000
+      # Same tenant as the api's: the login page shows its branding, and users of several tenants fall back to it.
+      AIHUB_STARTUP_TENANT_ID: ${AIHUB_STARTUP_TENANT_ID}
 
       # Mongo DB — durable storage for tenant metadata, roles, dashboards
       MONGO_CONNECTION_STRING: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@ferretdb:27017/
+
+      # Private Open WebUI mod source archives
+      S3_STORAGE_ENDPOINT: {{ S3_STORAGE_ENDPOINT }}
+      S3_STORAGE_ACCESS_KEY: ${S3_STORAGE_ACCESS_KEY}
+      S3_STORAGE_SECRET_KEY: ${S3_STORAGE_SECRET_KEY}
+      S3_STORAGE_URL_SIGNING_SECRET: ${S3_STORAGE_SECRET_KEY}
 
       # NATS + Redis — required by the medium lifespan in
       # sysadmin_runner.py (ADR 2026_05_26_sysadmin_api_full_self_contained_lifespan).
@@ -3627,6 +3679,8 @@ services:
       OPENWEBUI_SCIM_TOKEN: ${OPENWEBUI_SCIM_TOKEN}
       OPENWEBUI_WEBHOOK_SECRET: ${OPENWEBUI_WEBHOOK_SECRET}
       OPENWEBUI_SERVICE_ACCOUNT_ID: ${OPENWEBUI_SERVICE_ACCOUNT_ID}
+
+      OPENWEBUI_MODS_DEFAULTS: ${OPENWEBUI_MODS_DEFAULTS:-[]}
 
       # OpenTelemetry Configuration
       OTEL_ENABLED: ${OTEL_ENABLED}
@@ -3649,7 +3703,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=proxy"
-      - "traefik.http.routers.sysadmin-api.rule=Host(`sysadmin.${DOMAIN}`) && PathPrefix(`/api/v1`)"
+      - "traefik.http.routers.sysadmin-api.rule=Host(`sysadmin.${DOMAIN}`) && PathPrefix(`/api/v1`) && !PathRegexp(`(?i)^/api(/|%2f)v1(/|%2f)internal(/|%2f|$)`)"
       - "traefik.http.routers.sysadmin-api.priority=6000"
       - "traefik.http.routers.sysadmin-api.entrypoints=websecure"
       - "traefik.http.routers.sysadmin-api.middlewares=security-headers@file"
@@ -3691,6 +3745,7 @@ services:
       MAIN_APP_URL: https://${DOMAIN}
       # LiteLLM's admin UI (oauth2proxy-litellm), the target of the LLM usage links.
       LITELLM_ADMIN_URL: https://litellm.${DOMAIN}
+      WEBUI_URL: https://openwebui.${DOMAIN}
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/"]
       interval: 30s
@@ -3720,7 +3775,7 @@ services:
       - "traefik.http.routers.sysadmin-web-index.priority=400"
       - "traefik.http.routers.sysadmin-web-index.entrypoints=websecure"
       - "traefik.http.routers.sysadmin-web-index.middlewares=sysadmin-web-standard-middleware"
-      - "traefik.http.routers.sysadmin-web-default.rule=Host(`sysadmin.${DOMAIN}`)"
+      - "traefik.http.routers.sysadmin-web-default.rule=Host(`sysadmin.${DOMAIN}`) && !PathRegexp(`(?i)^/api(/|%2f)v1(/|%2f)internal(/|%2f|$)`)"
       - "traefik.http.routers.sysadmin-web-default.priority=100"
       - "traefik.http.routers.sysadmin-web-default.entrypoints=websecure"
       - "traefik.http.routers.sysadmin-web-default.middlewares=sysadmin-web-standard-middleware"
@@ -3786,7 +3841,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -3883,7 +3938,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -3997,12 +4052,21 @@ services:
       PLAYWRIGHT_PROXY_URL: {{ PLAYWRIGHT_PROXY_URL }}
       SEARXNG_BASE_URL: {{ SEARXNG_BASE_URL }}
 
+      # Staan (paid web search; an empty key keeps web search on SearXNG). Its requests leave through the browser's
+      # filtering proxy, the agent's only way out.
+      STAAN_API_KEY: ${STAAN_API_KEY}
+      STAAN_PROXY_URL: {{ PLAYWRIGHT_PROXY_URL }}
+
+      # Where the users are: the agent answers country-dependent questions for it and takes today's date from it
+      DEPLOYMENT_COUNTRY: ${DEPLOYMENT_COUNTRY}
+      DEPLOYMENT_TIMEZONE: ${DEPLOYMENT_TIMEZONE}
+
       # MinerU (document parsing)
       MINERU_API_BASE_URL: {{ MINERU_API_BASE_URL }}
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -4185,7 +4249,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -4286,7 +4350,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -4382,7 +4446,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -4621,7 +4685,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -4988,7 +5052,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -5040,17 +5104,17 @@ services:
       - egress  # Outbound access to external IMAP servers
   {%- endif %}
 
-  {%- if image_tags.release_notes_agent[stage] %}
-  {{ service_license('release_notes_agent') }}
-  release_notes_agent:
-    container_name: release-notes-agent
+  {%- if image_tags.jira_agent[stage] %}
+  {{ service_license('jira_agent') }}
+  jira_agent:
+    container_name: jira-agent
     restart: always
-    {%- if image_tags.release_notes_agent[stage] == 'localbuild' %}
+    {%- if image_tags.jira_agent[stage] == 'localbuild' %}
     build:
       context: ..
-      dockerfile: ./packages/agent/app/release_notes_agent/Dockerfile
+      dockerfile: ./packages/agent/app/jira_agent/Dockerfile
     {%- else %}
-    image: {{ global.registry_prefix }}{{ image_tags.release_notes_agent[stage] }}
+    image: {{ global.registry_prefix }}{{ image_tags.jira_agent[stage] }}
     {%- endif %}
     depends_on:
       otel-collector:
@@ -5064,7 +5128,7 @@ services:
       # Decrypts the profile's secret fields (Password inputs) when a run validates its config.
       AIHUB_CONFIG_ENCRYPTION_KEY: ${AIHUB_CONFIG_ENCRYPTION_KEY}
 
-      # LiteLLM Access (release notes, translations, titles and follow-ups)
+      # LiteLLM Access (JQL conditions, answers, translations, titles and follow-ups)
       LITE_LLM_PROXY_BASE_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       LITE_LLM_PROXY_API_KEY: ${LITELLM_MASTER_KEY}
 
@@ -5104,8 +5168,8 @@ services:
       OTEL_ENABLED: ${OTEL_ENABLED}
       OTEL_EXPORTER_OTLP_ENDPOINT: {{ OTEL_EXPORTER_OTLP_ENDPOINT }}
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
-      OTEL_RESOURCE_SERVICE_NAME: release-notes-agent
-      OTEL_RESOURCE_SERVICE_VERSION: {{ get_service_version('release_notes_agent') }}
+      OTEL_RESOURCE_SERVICE_NAME: jira-agent
+      OTEL_RESOURCE_SERVICE_VERSION: {{ get_service_version('jira_agent') }}
       OTEL_RESOURCE_SERVICE_NAMESPACE: swiss-ai-hub
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8090/health"]
@@ -5153,7 +5217,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -5234,7 +5298,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -5326,7 +5390,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -5779,6 +5843,6 @@ volumes:
 {%- endif %}
 
 configs:
-  openwebui-disclaimer:
+  openwebui-mods:
     content: |
       {"parentOrigin": "{{ 'http://localhost:3333' if stage == 'dev' else 'https://${DOMAIN}' }}"}

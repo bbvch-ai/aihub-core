@@ -921,7 +921,7 @@ span.set_attribute("rpc.success", True)
 headers = NATSMessageHeaders().with_trace_context().to_dict()
 
 # Subscribing — extract context
-parent_context = NATSTraceContextPropagator.extract_and_activate_trace_context(msg.headers)
+parent_context = NATSTraceContextPropagator.extract_trace_context(msg.headers)
 with tracer.start_as_current_span(..., context=parent_context):
     ...
 ```

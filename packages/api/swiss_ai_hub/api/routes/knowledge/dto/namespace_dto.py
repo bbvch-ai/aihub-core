@@ -24,8 +24,8 @@ class NamespaceDTO(BaseModel):
     ]
 
     @staticmethod
-    def _safe_extract_locale_from_entity(entity: LocaleStringEntity | None, t: LocaleHandler) -> str | None:
-        """Safely extract a localized string from a LocaleStringEntity, handling None and empty entities."""
+    def safe_extract_locale_from_entity(entity: LocaleStringEntity | None, t: LocaleHandler) -> str | None:
+        """Shared with the names-only database listing, so a folder reads the same wherever it is listed."""
         if not entity:
             return None
 
@@ -41,8 +41,8 @@ class NamespaceDTO(BaseModel):
             id=str(entity.id),
             name=entity.namespace_name,
             database_id=entity.bucket_id,
-            display_name=cls._safe_extract_locale_from_entity(entity.display_name, t),
-            description=cls._safe_extract_locale_from_entity(entity.description, t),
+            display_name=cls.safe_extract_locale_from_entity(entity.display_name, t),
+            description=cls.safe_extract_locale_from_entity(entity.description, t),
             updated_at=entity.updated_at,
             inserted_at=entity.inserted_at,
             created_at=entity.created_at,

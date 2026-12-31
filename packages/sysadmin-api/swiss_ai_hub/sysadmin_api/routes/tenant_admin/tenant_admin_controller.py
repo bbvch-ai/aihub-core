@@ -1,17 +1,23 @@
 import logging
 from typing import Annotated, Self
 
-from fastapi import HTTPException, Request, Security, status
+from fastapi import HTTPException, Query, Request, Security, status
 from mongoengine.errors import NotUniqueError
+from swiss_ai_hub.api import AccessMatrixResponse
 from swiss_ai_hub.core.auth.dependencies.auth_handler import AuthHandler
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.routes import Controller
 
 from swiss_ai_hub.sysadmin_api.i18n import SysadminApiLocaleString
 from swiss_ai_hub.sysadmin_api.routes.access.platform_access_proxy import PlatformAccessProxy
+from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_export_response import AccessRulesExportResponse
+from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_import_preview import AccessRulesImportPreview
+from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_import_request import AccessRulesImportRequest
+from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_preview_request import AccessRulesPreviewRequest
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.create_tenant_metadata_request import CreateTenantMetadataRequest
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.tenant_response import TenantResponse
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.update_tenant_metadata_request import UpdateTenantMetadataRequest
+from swiss_ai_hub.sysadmin_api.routes.tenant_admin.tenant_access_rules_service import TenantAccessRulesService
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.tenant_admin_service import TenantAdminService
 
 logger = logging.getLogger(__name__)
@@ -62,6 +68,25 @@ class TenantAdminController(Controller):
         ) -> list[str]:
             """The ceiling a new tenant starts with, so the configure form can show it before saving."""
             return await self._fetch_default_access_rules(http_request)
+
+        return self
+
+    def get_tenant_access_matrix(self, route: str = "/access-matrix") -> Self:
+        @self.router.get(route, tags=self.tags)
+        async def get_tenant_access_matrix(
+            http_request: Request,
+            _: Annotated[UserIdentity, Security(self.sys_admin_user())],
+            tenant_ids: Annotated[
+                list[str] | None,
+                Query(
+                    description="Tenants to evaluate, at most the response's `max_tenants`; ids of no active "
+                    "tenant are ignored. Omitted: the first active tenants by name."
+                ),
+            ] = None,
+        ) -> AccessMatrixResponse:
+            """The selected active tenants' effective access (none, user or admin) to every resource of the
+            instance."""
+            return await self._fetch_tenant_access_matrix(http_request, tenant_ids)
 
         return self
 
@@ -132,6 +157,43 @@ class TenantAdminController(Controller):
 
         return self
 
+    def export_access_rules(self, route: str = f"{_TENANT_ROUTE}/access-rules/export") -> Self:
+        @self.router.get(route, tags=self.tags)
+        async def export_access_rules(
+            tenant_id: str,
+            _: Annotated[UserIdentity, Security(self.sys_admin_user())],
+        ) -> AccessRulesExportResponse:
+            """Returns the tenant-level rules and every role with its rules as an editable YAML file."""
+            return TenantAccessRulesService.export_file(tenant_id)
+
+        return self
+
+    def preview_access_rules_import(self, route: str = f"{_TENANT_ROUTE}/access-rules/preview") -> Self:
+        @self.router.post(route, tags=self.tags)
+        async def preview_access_rules_import(
+            tenant_id: str,
+            data: AccessRulesPreviewRequest,
+            _: Annotated[UserIdentity, Security(self.sys_admin_user())],
+        ) -> AccessRulesImportPreview:
+            """Compares the file with the tenant rule by rule, listing what an import may add or remove, without
+            changing anything."""
+            return await TenantAccessRulesService.preview_import(tenant_id, data.content)
+
+        return self
+
+    def import_access_rules(self, route: str = f"{_TENANT_ROUTE}/access-rules/import") -> Self:
+        @self.router.post(route, tags=self.tags)
+        async def import_access_rules(
+            tenant_id: str,
+            data: AccessRulesImportRequest,
+            _: Annotated[UserIdentity, Security(self.sys_admin_user())],
+        ) -> AccessRulesImportPreview:
+            """Writes the picked rules of the file. A file with an invalid line, or a picked rule the preview does not
+            offer, is rejected whole (422) and nothing is written."""
+            return await TenantAccessRulesService.import_file(tenant_id, data)
+
+        return self
+
     def delete_tenant_metadata(self, route: str = _TENANT_ROUTE) -> Self:
         @self.router.delete(route, status_code=status.HTTP_204_NO_CONTENT, tags=self.tags)
         async def delete_tenant_metadata(
@@ -154,4 +216,13 @@ class TenantAdminController(Controller):
         base_url = PlatformAccessProxy.base_url_or_raise(self._runner.platform_api_base_url)
         return await PlatformAccessProxy.fetch_default_tenant_rules(
             base_url, AuthHandler.ACTIVE_TENANT_SLUG, http_request
+        )
+
+    async def _fetch_tenant_access_matrix(
+        self, http_request: Request, tenant_ids: list[str] | None
+    ) -> AccessMatrixResponse:
+        """Proxied to the platform API like the default rules; the matrix does not depend on which tenant asks."""
+        base_url = PlatformAccessProxy.base_url_or_raise(self._runner.platform_api_base_url)
+        return await PlatformAccessProxy.fetch_tenant_access_matrix(
+            base_url, AuthHandler.ACTIVE_TENANT_SLUG, http_request, tenant_ids
         )
