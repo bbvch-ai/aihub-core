@@ -9,6 +9,7 @@ from llama_index.core.prompts.rich import RichPromptTemplate
 from pydantic import BaseModel, ValidationError
 
 from swiss_ai_hub.core.generative_ai.structured_extraction.document_match import DocumentMatch
+from swiss_ai_hub.core.generative_ai.structured_extraction.dollar_currency_check import DollarCurrencyCheck
 from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record import RecordValue
 from swiss_ai_hub.core.generative_ai.structured_extraction.printed_text import PrintedText
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_merger import RecordMerger
@@ -49,6 +50,7 @@ class ExtractionWindowCall:
         limiter: asyncio.Semaphore | None,
         token_counter: Callable[[str], list[int]],
         vat_rate_check: VatRateCheck,
+        dollar_currency_check: DollarCurrencyCheck,
         printed_only_names: frozenset[str] = frozenset(),
     ) -> None:
         self.llm = llm
@@ -60,6 +62,7 @@ class ExtractionWindowCall:
         self.limiter = limiter
         self.token_counter = token_counter
         self.vat_rate_check = vat_rate_check
+        self.dollar_currency_check = dollar_currency_check
         self.printed_only_names = printed_only_names
         self.printed_text = PrintedText("\n".join(windows) if printed_only_names else "")
         self.cut_off_tokens: int | None = None
@@ -186,7 +189,7 @@ class ExtractionWindowCall:
             if not self._ruled_out(record)
             and any(value is not None for name, value in record.items() if name != RecordSchema.MATCH_FIELD)
         ]
-        return self.vat_rate_check.checked(kept)
+        return self.dollar_currency_check.checked(self.vat_rate_check.checked(kept))
 
     @staticmethod
     def _ruled_out(record: dict[str, RecordValue]) -> bool:

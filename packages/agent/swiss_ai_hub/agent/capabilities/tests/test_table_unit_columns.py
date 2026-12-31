@@ -115,6 +115,7 @@ def test_an_amount_is_given_per_its_own_unit_column_and_per_all_when_none_is_its
         ("Betrag in Franken", []),
         ("Preis Fr.", []),
         ("Amount SEK", []),
+        ("Amount ($)", []),
         ("Kurs EUR/CHF", [1]),
         ("Umsatz FR", [1]),
         ("Betrag try", [1]),
@@ -185,6 +186,8 @@ def test_only_a_unit_column_with_two_units_in_the_rows_is_mixed():
             "chf",
         ),
         (["EUR", "€", "Euro", "euros"], "eur"),
+        (["USD", "US$", "US dollars"], "usd"),
+        (["$", "Dollar", "dollars"], "$"),
         (["Stk.", "Stk", "Stück", "St.", "pce", "pcs", "pz."], "stk"),
         (["h", "Std.", "Stunden", "heures", "ore"], "h"),
         (["Pauschal", "psch.", "forfait"], "pauschal"),
@@ -211,6 +214,11 @@ def test_swiss_abbreviated_unit_column_names_hold_units(name: str):
     assert TableUnitColumns.mixed([name], _column(["Stk", "Std.", "Pauschal"])) == [0]
 
 
+def test_a_bare_dollar_sign_is_kept_apart_from_us_dollars():
+    assert TableUnitColumns.mixed(["Currency"], _column(["USD", "$", "USD"])) == [0]
+    assert TableUnitColumns.mixed(["Currency"], _column(["$", "$"])) == []
+
+
 def test_chf_written_as_fr_and_franken_is_no_second_currency():
     assert TableUnitColumns.mixed(["Währung"], _column(["CHF", "Fr.", "SFr.", "Franken"])) == []
 
@@ -218,6 +226,9 @@ def test_chf_written_as_fr_and_franken_is_no_second_currency():
 @pytest.mark.parametrize(
     ("written", "shown"),
     [
+        ("Dollar", "$"),
+        ("dollars", "$"),
+        ("$", "$"),
         ("Fr.", "CHF"),
         ("Franken", "CHF"),
         ("SFr.", "CHF"),
