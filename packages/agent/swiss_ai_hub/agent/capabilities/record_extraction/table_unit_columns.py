@@ -334,7 +334,7 @@ class TableUnitColumns:
         folded = TableUnitColumns.folded(written)
         spelled = folded in _CANONICAL or folded.removesuffix(".") in _CANONICAL or written.isupper()
         canonical = TableUnitColumns.canonical(written).upper()
-        return canonical if spelled and canonical in _CURRENCY_CODES else written
+        return canonical if spelled and (canonical in _CURRENCY_CODES or canonical == "$") else written
 
     @staticmethod
     def folded(text: str) -> str:

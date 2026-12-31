@@ -226,6 +226,9 @@ def test_chf_written_as_fr_and_franken_is_no_second_currency():
 @pytest.mark.parametrize(
     ("written", "shown"),
     [
+        ("Dollar", "$"),
+        ("dollars", "$"),
+        ("$", "$"),
         ("Fr.", "CHF"),
         ("Franken", "CHF"),
         ("SFr.", "CHF"),
