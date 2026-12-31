@@ -217,6 +217,8 @@ jobs:
         run: uv run pytest infra/deployment/tests/test_keycloak_theme_digest.py
       - name: Check the sandbox mirror's wiring
         run: uv run pytest infra/deployment/tests/test_sandbox_mirror_wiring.py
+      - name: Check that no secret is shared between deployments
+        run: uv run pytest infra/deployment/tests/test_env_secrets.py
   sandbox-mirror-script:
     name: Sandbox mirror script
     runs-on: ubuntu-latest  # the rclone image is published for linux/amd64 only
