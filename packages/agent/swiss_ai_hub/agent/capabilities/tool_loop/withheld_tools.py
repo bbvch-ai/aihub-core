@@ -18,6 +18,9 @@ class WithheldTools(BaseModel):
     by_toggle: Annotated[
         list[ChatFeature], Field(description="Chat toggles the user left off, each withholding the tools it gates.")
     ] = []
+    unreachable: Annotated[
+        list[str], Field(description="Labels of the tools whose service did not answer; nobody has to turn them on.")
+    ] = []
 
     def add_by_profile(self, label: str) -> None:
         if label not in self.by_profile:
@@ -27,8 +30,12 @@ class WithheldTools(BaseModel):
         if feature not in self.by_toggle:
             self.by_toggle.append(feature)
 
+    def add_unreachable(self, label: str) -> None:
+        if label not in self.unreachable:
+            self.unreachable.append(label)
+
     def note(self, t: LocaleHandler) -> str | None:
-        if not self.by_profile and not self.by_toggle:
+        if not self.by_profile and not self.by_toggle and not self.unreachable:
             return None
         lines = [
             t("agent.tool_loop.prompt.withheld.intro"),
@@ -40,6 +47,7 @@ class WithheldTools(BaseModel):
                 )
                 for feature in self.by_toggle
             ),
+            *(t("agent.tool_loop.prompt.withheld.unreachable", tool=label) for label in self.unreachable),
         ]
         return "\n".join(lines)
 

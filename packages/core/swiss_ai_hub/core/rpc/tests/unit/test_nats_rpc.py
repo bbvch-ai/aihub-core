@@ -3,6 +3,8 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from nats.errors import ConnectionClosedError, NoRespondersError
+from nats.errors import TimeoutError as NatsTimeoutError
 from pydantic import BaseModel
 
 from swiss_ai_hub.core.requester.nc_requester import NCRequester
@@ -96,8 +98,6 @@ class TestNCRequester:
         self, requester: NCRequester[SimpleRequest, SimpleResponse], mock_nc: MagicMock
     ) -> None:
         """Test that timeout raises TimeoutError."""
-        from nats.errors import TimeoutError as NatsTimeoutError
-
         mock_nc.request.side_effect = NatsTimeoutError()
 
         with patch("swiss_ai_hub.core.requester.nc_requester.get_tracer") as mock_tracer:
@@ -106,11 +106,53 @@ class TestNCRequester:
             mock_span.__exit__ = MagicMock(return_value=None)
             mock_tracer.return_value.start_as_current_span.return_value = mock_span
 
-            with pytest.raises(TimeoutError, match="timed out"):
+            with (
+                patch.object(NCRequester, "RETRY_DELAY_SECONDS", 0),
+                pytest.raises(TimeoutError, match="timed out after 1.0s, 2 attempts"),
+            ):
                 await requester.request(
                     SimpleRequest(message="test"),
                     subject="test.subject",
                 )
+
+        assert mock_nc.request.await_count == 2
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("unanswered", [NatsTimeoutError(), NoRespondersError()])
+    async def test_a_request_nobody_answered_is_sent_again(
+        self, requester: NCRequester[SimpleRequest, SimpleResponse], mock_nc: MagicMock, unanswered: Exception
+    ) -> None:
+        answer = MagicMock(data=b'{"result": "late"}')
+        mock_nc.request.side_effect = [unanswered, answer]
+
+        with patch.object(NCRequester, "RETRY_DELAY_SECONDS", 0):
+            response = await requester.request(SimpleRequest(message="test"), subject="test.subject")
+
+        assert response.result == "late"
+
+    @pytest.mark.asyncio
+    async def test_a_service_that_never_listens_ends_in_a_timeout_error(
+        self, requester: NCRequester[SimpleRequest, SimpleResponse], mock_nc: MagicMock
+    ) -> None:
+        """Callers handle an API that is down like one that is slow, so both are the same error to them."""
+        mock_nc.request.side_effect = NoRespondersError()
+
+        with (
+            patch.object(NCRequester, "RETRY_DELAY_SECONDS", 0),
+            pytest.raises(TimeoutError, match="no service listening"),
+        ):
+            await requester.request(SimpleRequest(message="test"), subject="test.subject")
+
+    @pytest.mark.asyncio
+    async def test_any_other_failure_is_not_repeated(
+        self, requester: NCRequester[SimpleRequest, SimpleResponse], mock_nc: MagicMock
+    ) -> None:
+        mock_nc.request.side_effect = ConnectionClosedError()
+
+        with pytest.raises(ConnectionClosedError):
+            await requester.request(SimpleRequest(message="test"), subject="test.subject")
+
+        assert mock_nc.request.await_count == 1
 
     @pytest.mark.asyncio
     async def test_request_custom_timeout(

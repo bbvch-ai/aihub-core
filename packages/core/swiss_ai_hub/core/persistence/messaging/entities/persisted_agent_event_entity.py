@@ -163,8 +163,13 @@ class PersistedAgentEventEntity(Document):
 
     @classmethod
     @trace_fn
-    def persist_event(cls, event: "BaseEvent", topic: "AgentInstanceTopic", db: str):
-        persisted_entity = cls(
+    def persist_event(cls, event: "BaseEvent", topic: "AgentInstanceTopic") -> None:
+        """Stores one event with a single insert.
+
+        Never through `switch_db`: it drops the collection the class has cached, so every event would create all
+        indexes again, and it rebinds the class for the whole process, which breaks other threads using it.
+        """
+        cls(
             id=ObjectId(),
             agent_class=topic.agent_class,
             agent_id=topic.agent_id,
@@ -176,9 +181,7 @@ class PersistedAgentEventEntity(Document):
             event_name=topic.event_name,
             event_data=event.model_dump(),
             event_parents=event._parent_event_names,
-        )
-        persisted_entity.switch_db(db)
-        persisted_entity.save()
+        ).save(force_insert=True)
 
     @classmethod
     @trace_fn

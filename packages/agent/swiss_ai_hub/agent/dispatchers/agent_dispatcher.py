@@ -5,6 +5,7 @@ import math
 import traceback
 from collections.abc import Awaitable, Callable
 from functools import partial
+from http import HTTPStatus
 from typing import Annotated, Any, cast, get_args, override
 
 from bson import ObjectId
@@ -340,9 +341,20 @@ class AgentDispatcher(BaseDispatcher):
         else:
             logger.exception(f"{message}: {cause}")
         await self.publish_event(
-            ExceptionEvent(message=f"The agent configuration is invalid: {self._describe_config_failure(cause)}"),
+            self._config_failure_event(cause),
             AgentInstanceTopic.from_agent_class_topic(agent_class_topic=topic, agent_id=topic.agent_id),
         )
+
+    @classmethod
+    def _config_failure_event(cls, cause: Annotated[Exception, "Why there is no usable config."]) -> ExceptionEvent:
+        """An API that did not answer says nothing about the config, so it is reported as unavailable, not invalid."""
+        if isinstance(cause, TimeoutError):
+            return ExceptionEvent(
+                message="The agent could not load its configuration because the API did not answer in time. This is "
+                "temporary, please try again.",
+                http_status_code=HTTPStatus.SERVICE_UNAVAILABLE,
+            )
+        return ExceptionEvent(message=f"The agent configuration is invalid: {cls._describe_config_failure(cause)}")
 
     @staticmethod
     def _describe_config_failure(cause: Exception) -> str:

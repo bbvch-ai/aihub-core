@@ -8,6 +8,7 @@ key. That paths are computed lazily is pinned in `playground/minimal_workflow/co
 import json
 from collections.abc import AsyncIterator
 from contextlib import ExitStack, asynccontextmanager
+from http import HTTPStatus
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -48,6 +49,12 @@ class _ServedConfigRunner(AgentTestRunner):
     async def start(self) -> None:
         await super().start()
         self.dispatcher._config_client.fetch_config = AsyncMock(return_value=self.served)
+
+
+class _SilentApiRunner(_ServedConfigRunner):
+    async def start(self) -> None:
+        await super().start()
+        self.dispatcher._config_client.fetch_config = AsyncMock(side_effect=TimeoutError("Request to aihub.rpc.config"))
 
 
 def _imap_config() -> ImapAgentConfig:
@@ -200,3 +207,16 @@ async def test_spans_of_a_run_on_encrypted_secrets_carry_no_plaintext(key: str):
 )
 def test_secret_field_paths_are_read_off_the_class_form(config_type: type, paths: set[str]):
     assert config_type.secret_field_paths() == paths
+
+
+@async_test
+async def test_an_api_that_does_not_answer_is_not_called_an_invalid_configuration(no_key: None):
+    runner = _SilentApiRunner(served={}, agent_type=ImapAgent, agent_config=_imap_config())
+
+    opened, _ = await _read_mail(runner)
+
+    assert not opened
+    exception = runner.get_event_of_class(ExceptionEvent)
+    assert "invalid" not in exception.message
+    assert "aihub.rpc" not in exception.message
+    assert exception.http_status_code == HTTPStatus.SERVICE_UNAVAILABLE

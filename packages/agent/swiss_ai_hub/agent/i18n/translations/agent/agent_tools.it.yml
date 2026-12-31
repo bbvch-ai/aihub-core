@@ -22,6 +22,7 @@ result:
   no_answer: "%{agent} non ha risposto: nessun progresso per %{seconds} s. Non chiederglielo di nuovo in questa risposta; rispondi senza di lui. Di' all'utente che %{agent} non ha finito, che una richiesta più mirata può funzionare e che un amministratore può controllare quell'agente e aumentare «Attendere una risposta (secondi)» nel profilo di questo assistente."
   still_working: "%{agent} stava ancora lavorando dopo %{minutes} minuti, l'attesa massima di questo assistente. Non chiederglielo di nuovo in questa risposta; rispondi senza di lui. Di' all'utente che %{agent} non ha finito, che conviene dividere la richiesta in richieste più piccole e che un amministratore può aumentare «Attesa massima (minuti)» nel profilo di questo assistente."
   failed: L'agente ha fallito senza rispondere. Rispondi senza di lui e dillo.
+  unavailable: "L'agente non è potuto partire perché la piattaforma era sovraccarica in questo momento. Rispondi senza di lui, di' che l'agente è temporaneamente non disponibile e che l'utente può chiedere di nuovo tra poco."
   empty: L'agente ha terminato senza rispondere. Rispondi senza di lui e dillo.
   notes: "Note su come è nata questa risposta, non ancora mostrate all'utente:"
   table_expired: L'agente ha creato una tabella, ma non è più salvata. Chiedine una

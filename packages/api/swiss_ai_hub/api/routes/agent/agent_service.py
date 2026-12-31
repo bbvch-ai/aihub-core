@@ -344,8 +344,8 @@ class AgentService:
         Deliberately not masked: the agent decrypts its secrets only when it validates the config, so the RPC
         reply, and the RunContext the agent stores it in, carry ciphertext and never plaintext.
 
-        `AgentConfigResponder` serves this over NATS RPC, and the requester (`NCRequester`) gives it one 5 s shot
-        with no retry. The read is awaited rather than blocking, so it no longer competes with every other
+        `AgentConfigResponder` serves this over NATS RPC, and the requester (`NCRequester`) gives up after a few
+        seconds. The read is awaited rather than blocking, so it no longer competes with every other
         coroutine in this process for that budget.
         """
         config_entity = await AgentConfigEntityDocument.find_for_class_and_id(agent_class, agent_id)

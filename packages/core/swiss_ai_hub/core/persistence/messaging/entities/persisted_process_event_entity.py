@@ -31,8 +31,9 @@ class PersistedProcessEventEntity(Document):
 
     @classmethod
     @trace_fn
-    def persist_event(cls, event: "BaseEvent", topic: "ProcessInstanceTopic", db: str) -> None:
-        persisted_entity = cls(
+    def persist_event(cls, event: "BaseEvent", topic: "ProcessInstanceTopic") -> None:
+        """Stores one event with a single insert, never through `switch_db`: see `PersistedAgentEventEntity`."""
+        cls(
             id=ObjectId(),
             process_class=topic.process_class,
             process_id=topic.process_id,
@@ -42,9 +43,7 @@ class PersistedProcessEventEntity(Document):
             event_name=topic.event_name,
             event_data=event.model_dump(),
             event_parents=event._parent_event_names,
-        )
-        persisted_entity.switch_db(db)
-        persisted_entity.save()
+        ).save(force_insert=True)
 
     @classmethod
     @trace_fn
