@@ -25,7 +25,7 @@ class TelemetryRedactor:
     _SECRET_NAME: ClassVar[str] = (
         r"(?:pass(?:word|wd|phrase)|secret|authorization|cookie"
         r"|(?:api|access|private|secret|master|signing|encryption)[_-]?key"
-        r"|(?:access|refresh|id|user|auth|bearer|session|api|superuser)[_-]?token"
+        r"|(?:access|refresh|(?<!val)id|user|auth|bearer|session|api|superuser)[_-]?token"
         r"|token[_-](?:value|str))"
     )
     _SECRET_FIELD: ClassVar[re.Pattern[str]] = re.compile(rf"(?:{_SECRET_NAME}|(?:^|\.)token)$", re.IGNORECASE)
@@ -44,7 +44,7 @@ class TelemetryRedactor:
     )
     _SECRET_NAME_PARTS: ClassVar[tuple[str, ...]] = ("pass", "secret", "authorization", "cookie", "key", "token")
     _NAME_AND_SEPARATOR: ClassVar[str] = (
-        rf"(?P<keep>(?:{_SECRET_NAME}|(?<=[\"'])token(?=\\*[\"'])|(?<=[?&])token(?==))\\*[\"']?\s*[:=]\s*"
+        rf"(?P<keep>(?:{_SECRET_NAME}|(?<=[\"'])token(?=\\*[\"'])|(?<=[?&])token(?==))\\*[\"']?\s*[:=][ \t]*"
     )
     # The closing quote carries as many backslashes as the opening one, so JSON nested in a string is matched too. A
     # missing one means the text was cut off inside the secret.
