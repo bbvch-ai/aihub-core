@@ -12,7 +12,7 @@ from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExport
 from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.metrics.export import MetricExporter, PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import SpanLimits, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -131,18 +131,20 @@ class OpenTelemetrySettings(EnvironmentSettings):
         # MetricReader until it is registered on a MeterProvider" on every tick for the life of
         # the process.
         resource = self._build_resource()
+        metric_reader = PeriodicExportingMetricReader(self.create_metric_exporter())
+        return MeterProvider(resource=resource, metric_readers=[metric_reader])
 
+    def create_metric_exporter(self) -> MetricExporter:
+        """The OTLP metric exporter for the configured endpoint and protocol, for callers that own their reader."""
+        if not self.EXPORTER_OTLP_ENDPOINT:
+            raise ValueError("OTEL_EXPORTER_OTLP_ENDPOINT is not configured; there is nowhere to export metrics to.")
         if self.EXPORTER_OTLP_PROTOCOL == "grpc":
-            otlp_exporter = GRPCMetricExporter(
+            return GRPCMetricExporter(
                 endpoint=self.EXPORTER_OTLP_ENDPOINT,
                 insecure=self.EXPORTER_OTLP_INSECURE,
                 timeout=self.EXPORTER_OTLP_TIMEOUT,
             )
-        else:
-            otlp_exporter = HTTPMetricExporter(endpoint=self.EXPORTER_OTLP_ENDPOINT, timeout=self.EXPORTER_OTLP_TIMEOUT)
-
-        metric_reader = PeriodicExportingMetricReader(otlp_exporter)
-        return MeterProvider(resource=resource, metric_readers=[metric_reader])
+        return HTTPMetricExporter(endpoint=self.EXPORTER_OTLP_ENDPOINT, timeout=self.EXPORTER_OTLP_TIMEOUT)
 
     def _build_resource(self) -> Resource:
         """The three service attributes every backend keys on; shared by all configure_* methods."""

@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.infrastructure.mem0.memory_not_found_error import MemoryNotFoundError
     from swiss_ai_hub.core.infrastructure.mem0.types.memory import Memory
     from swiss_ai_hub.core.infrastructure.mem0.types.memory_relation import MemoryRelation
+    from swiss_ai_hub.core.infrastructure.mem0.types.memory_type import MemoryType
     from swiss_ai_hub.core.infrastructure.milvus.milvus_settings import MilvusSettings
     from swiss_ai_hub.core.infrastructure.milvus.use_milvus import use_milvus
     from swiss_ai_hub.core.infrastructure.milvus.use_optional_milvus import use_optional_milvus
@@ -100,6 +101,7 @@ __all__ = [
     "StructuredPipelineSettings",
     "OpenTelemetrySettings",
     "MemoryRelation",
+    "MemoryType",
     "Memory",
     "Mem0Settings",
     "MemoryNotFoundError",
@@ -185,6 +187,7 @@ _LAZY_IMPORTS = {
     "StructuredPipelineSettings": "swiss_ai_hub.core.infrastructure.structured_pipeline.structured_pipeline_settings",
     "OpenTelemetrySettings": "swiss_ai_hub.core.infrastructure.opentelemetry.open_telemetry_settings",
     "MemoryRelation": "swiss_ai_hub.core.infrastructure.mem0.types.memory_relation",
+    "MemoryType": "swiss_ai_hub.core.infrastructure.mem0.types.memory_type",
     "Memory": "swiss_ai_hub.core.infrastructure.mem0.types.memory",
     "Mem0Settings": "swiss_ai_hub.core.infrastructure.mem0.mem0_settings",
     "MemoryNotFoundError": "swiss_ai_hub.core.infrastructure.mem0.memory_not_found_error",

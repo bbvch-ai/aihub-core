@@ -40,6 +40,7 @@ packages/api/
 │   │   └── parsing/            # Document parsing (MinerU)
 │   ├── services/               # Dynamic endpoint discovery (NATS-based)
 │   ├── request_limits/         # Request body-size middleware (API_REQUEST_* settings)
+│   ├── storage_usage/          # Daily job: tenant shares of knowledge databases and memories as OTLP metrics
 │   ├── events/                 # EventModelCreationService (Jambo)
 │   ├── rpc/                    # NATS RPC responders (agent/process config)
 │   ├── sockets/                # WebSocket manager, sender, event wrapping
