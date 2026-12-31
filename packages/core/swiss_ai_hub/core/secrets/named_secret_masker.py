@@ -34,7 +34,8 @@ class NamedSecretMasker:
     )
     _NUMBER: ClassVar[re.Pattern[str]] = re.compile(r"-?\d+(?:\.\d+)?(?=[\s,;&)}\]]|$)")
     _BARE_VALUE: ClassVar[re.Pattern[str]] = re.compile(r"[^\s\"'\\,;&]+")
-    _BARE_HEADER: ClassVar[re.Pattern[str]] = re.compile(r"[^\r\n\"'\\]+")
+    # Runs to the end of the line or of the string around it. A quote right after `=` opens a parameter of the header.
+    _BARE_HEADER: ClassVar[re.Pattern[str]] = re.compile(r"(?:[^\r\n\"'\\]|(?<==)\\*[\"'][^\r\n\"'\\]*(?:\\*[\"'])?)+")
 
     def __init__(self, mask: Annotated[str, "What a secret value is replaced with"]) -> None:
         self._mask = mask
@@ -65,10 +66,24 @@ class NamedSecretMasker:
 
     @classmethod
     def _value_span(cls, text: str, search_from: int, hint: int) -> tuple[int, int] | None:
-        name = cls._NAME.search(text, search_from, hint + cls._LONGEST_NAME_REST)
-        separator = cls._SEPARATOR.match(text, name.end()) if name else None
-        if separator is None:
-            return None
+        for name in cls._names_around(text, search_from, hint):
+            separator = cls._SEPARATOR.match(text, name.end())
+            if separator is not None:
+                return cls._value_span_after(text, name, separator)
+        return None
+
+    @classmethod
+    def _names_around(cls, text: str, search_from: int, hint: int) -> Iterator[re.Match[str]]:
+        """Only names that include the hint: an earlier word like `token` in `bad token, api_key=…` has had its turn.
+        Names overlap too, so `user_token_value` is read both as `user_token` and as `token_value`."""
+        end = hint + cls._LONGEST_NAME_REST
+        yield from (name for name in cls._NAME.finditer(text, search_from, end) if name.start() <= hint < name.end())
+        name_at_hint = cls._NAME.match(text, hint, end)
+        if name_at_hint is not None:
+            yield name_at_hint
+
+    @classmethod
+    def _value_span_after(cls, text: str, name: re.Match[str], separator: re.Match[str]) -> tuple[int, int] | None:
         opening = cls._OPENING_QUOTE.match(text, separator.end())
         if opening is not None:
             start = opening.end()

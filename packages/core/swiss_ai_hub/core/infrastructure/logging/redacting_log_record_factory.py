@@ -48,10 +48,19 @@ class RedactingLogRecordFactory:
         except Exception:
             # A message that does not fit its arguments is reported by the handler, which prints it unformatted.
             record.msg = self._redactor.redact(record.msg)
+            record.args = self._masked_representations(record.args)
             return
         redacted = self._redactor.redact_text(message)
         if redacted != message:
             record.msg, record.args = redacted, None
+
+    def _masked_representations(self, args: Any) -> Any:
+        if isinstance(args, Mapping):
+            return {name: self._masked_representation(value) for name, value in args.items()}
+        return tuple(self._masked_representation(arg) for arg in args)
+
+    def _masked_representation(self, argument: Any) -> Any:
+        return argument if isinstance(argument, str | int | float) else self._redactor.redact_text(repr(argument))
 
     def _masked_argument(self, argument: Any) -> Any:
         """The original when nothing is masked: a string enum prints differently from the plain string it equals."""
