@@ -28,7 +28,7 @@ class AgentConfigClient:
     def __init__(
         self,
         nc: Annotated[NATS, "NATS client"],
-        timeout_ms: Annotated[int, "Timeout of one attempt in milliseconds"] = NCRequester.DEFAULT_TIMEOUT_MS,
+        timeout_ms: Annotated[int, "Timeout of one attempt in milliseconds"] = NCRequester.ATTEMPT_TIMEOUT_MS,
     ):
         self._requester: NCRequester[FetchAgentConfigRequest, FetchAgentConfigResponse] = NCRequester(
             name="AgentConfig",

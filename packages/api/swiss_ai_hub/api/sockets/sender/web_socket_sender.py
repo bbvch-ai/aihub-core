@@ -47,12 +47,11 @@ class WebSocketSender:
         """Retrieves the thread an event belongs to, for its users and agents."""
         return await WebSocketSender._shared_lookup(_THREAD_CACHE, thread_id, ThreadEntity.get_thread_by_id)
 
-    @staticmethod
-    async def thread_agents(thread: ThreadEntity, topic: AgentInstanceTopic) -> list[tuple[str, str]]:
+    async def thread_agents(self, thread: ThreadEntity, topic: AgentInstanceTopic) -> list[tuple[str, str]]:
         """Every agent stored on the thread or with an event in it, which a scoped connection must cover as a thread
         read must. The event's own agent joins the cached speakers, so an agent that starts speaking after the lookup
         holds back the thread's later events too, not only its own."""
-        speakers = await WebSocketSender._shared_lookup(_SPEAKER_CACHE, topic.thread_id, WebSocketSender._speakers_of)
+        speakers = await WebSocketSender._shared_lookup(_SPEAKER_CACHE, topic.thread_id, self._speakers_of)
         for agent in WebSocketManager.agents_of_event(topic):
             if agent not in speakers:
                 speakers.append(agent)
@@ -78,8 +77,10 @@ class WebSocketSender:
         if agent not in lookup.result():
             lookup.result().append(agent)
 
-    @staticmethod
-    async def _speakers_of(thread_id: str) -> list[tuple[str, str]]:
+    async def _speakers_of(self, thread_id: str) -> list[tuple[str, str]]:
+        """Waits for the events received so far, because the result is cached and must not miss an agent that spoke. The
+        wait is part of the shared lookup, so all events of the thread wait for the same thing and stay in order."""
+        await self.event_persister.wait_until_stored()
         speakers = await asyncio.to_thread(PersistedAgentEventEntity.agents_by_thread, [thread_id])
         return speakers.get(thread_id, [])
 
@@ -118,9 +119,6 @@ class WebSocketSender:
         user_ids = [user.user_id for user in thread.users]
         thread_agents = None
         if self.ws_manager.has_scoped_connection(user_ids):
-            if topic.thread_id not in _SPEAKER_CACHE:
-                # The lookup reads the stored events once and is then cached, so it must not miss an agent that spoke.
-                await self.event_persister.wait_until_stored()
             thread_agents = await self.thread_agents(thread, topic)
         else:
             self.note_speaker(topic)

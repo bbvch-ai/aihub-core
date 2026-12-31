@@ -82,3 +82,17 @@ async def test_the_api_itself_waits_before_serving_a_request():
 
     assert response.json() == "served"
     persister.wait_until_stored.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_a_database_that_stores_nothing_does_not_hold_a_request_back_for_good(caplog: pytest.LogCaptureFixture):
+    api = _api([])
+    api.state.event_persister = persister = AsyncMock(spec=EventPersister)
+    persister.wait_until_stored.side_effect = asyncio.Event().wait
+
+    with patch.object(StoredEventsMiddleware, "MAX_WAIT_SECONDS", 0.01):
+        async with _mounted(api) as client:
+            response = await asyncio.wait_for(client.get("/threads"), timeout=5)
+
+    assert response.status_code == 200
+    assert "may miss the latest events" in caplog.text
