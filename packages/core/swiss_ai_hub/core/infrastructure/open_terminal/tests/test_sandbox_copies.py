@@ -188,12 +188,14 @@ async def test_copies_made_before_a_failure_are_recorded() -> None:
     async def fail() -> bytes:
         raise ConnectionError("storage is down")
 
-    with pytest.raises(ConnectionError):
+    async def copy_both() -> None:
+        other = "knowledge/finance/reports/other.xlsx"
         async with SandboxCopies(sandbox, THREAD, FakeRedis()) as copies:
             await copies.place(SALES, SALES, "v1", 4, read)
-            await copies.place(
-                "knowledge/finance/reports/other.xlsx", "knowledge/finance/reports/other.xlsx", "v1", 4, fail
-            )
+            await copies.place(other, other, "v1", 4, fail)
+
+    with pytest.raises(ConnectionError):
+        await copy_both()
 
     assert await _place(sandbox, b"rows", "v1") == SandboxCopyOutcome.UNCHANGED
 
@@ -348,10 +350,13 @@ async def test_an_edited_copy_of_another_size_is_kept_without_fetching_its_sourc
 async def test_a_call_that_lost_its_lock_places_nothing_more() -> None:
     sandbox, redis = FakeSandbox(), FakeRedis()
 
-    with pytest.raises(LockNotOwnedError):
+    async def copy() -> None:
         async with SandboxCopies(sandbox, THREAD, redis) as copies:
             redis.locks[0].expired = True
             await copies.place(SALES, SALES, "v1", 4, _rows)
+
+    with pytest.raises(LockNotOwnedError):
+        await copy()
 
     assert sandbox.files == {}
 

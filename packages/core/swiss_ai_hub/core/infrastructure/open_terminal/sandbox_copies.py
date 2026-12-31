@@ -93,6 +93,18 @@ class SandboxCopies:
                 return SandboxCopyOutcome.UNCHANGED
             if record.version == version:
                 return SandboxCopyOutcome.UNCHANGED
+        return await self._write(path, source, version, size, stamp, read)
+
+    async def _write(
+        self,
+        path: str,
+        source: str,
+        version: str,
+        size: int,
+        stamp: Annotated[_Stamp | None, "The copy this one replaces, if there is one"],
+        read: Callable[[], Awaitable[bytes]],
+    ) -> SandboxCopyOutcome:
+        target = self._target(path)
         replaced = 0 if stamp is None else stamp[0]
         if size - replaced > (await self._client.disk_space()).room_for_copies:
             return SandboxCopyOutcome.NO_ROOM
