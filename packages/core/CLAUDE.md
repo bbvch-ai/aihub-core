@@ -674,6 +674,10 @@ must be loaded explicitly when constructing settings instances.
 
 OpenTelemetry: `SmartTracer` for span creation, `@trace_fn` decorator for automatic function tracing.
 
+`TelemetryRedactor` masks credentials in every log record and exported span: values of secret environment variables,
+known shapes (`sk-…`, `Bearer …`, JWT, `enc:v1:…`) and values under a secret name (`client_secret=…`, `"password": "…"`).
+It is a safety net. Keep secrets in `SecretStr`, because an unknown shape under a harmless name is not recognised.
+
 ## Displayers
 
 Real-time event emission for streaming LLM output to the UI:

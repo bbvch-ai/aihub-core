@@ -107,6 +107,10 @@ suppresses all tracing for a function and its sub-calls (used for health checks 
 `SmartTracerProvider` respects the `suppress_instrumentation` context by returning non-recording spans, allowing trace
 suppression to propagate through the call tree.
 
+Credentials are masked before telemetry leaves a Python service. `TelemetryRedactor` sits in front of the span and log
+exporters and in the log record factory, so it covers our own spans, library instrumentation, tracebacks and console
+output alike. It recognises the values of the service's secret environment variables, token shapes and secret field names.
+
 Trace context propagation across NATS boundaries uses W3C Trace Context headers. `NATSTraceContextPropagator` injects
 the current span context into NATS message headers on publish and extracts it on receive. Every
 `JSPublisher.publish_event()` call creates a span with semantic messaging attributes (`messaging.system`,

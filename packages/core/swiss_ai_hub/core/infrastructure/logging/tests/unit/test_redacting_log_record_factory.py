@@ -1,0 +1,73 @@
+import io
+import logging
+from collections.abc import Generator
+
+import pytest
+from uvicorn.logging import AccessFormatter
+
+from swiss_ai_hub.core.infrastructure.logging.redacting_log_record_factory import RedactingLogRecordFactory
+from swiss_ai_hub.core.secrets.telemetry_redactor import TelemetryRedactor
+
+pytestmark = pytest.mark.unit
+
+_SECRET = "sk-Zx81-made-up_token-value-for-tests"
+
+
+@pytest.fixture
+def output() -> io.StringIO:
+    return io.StringIO()
+
+
+@pytest.fixture
+def handler(output: io.StringIO) -> logging.StreamHandler:
+    return logging.StreamHandler(output)
+
+
+@pytest.fixture
+def logger(handler: logging.StreamHandler) -> Generator[logging.Logger]:
+    original_factory = logging.getLogRecordFactory()
+    RedactingLogRecordFactory.install(TelemetryRedactor(set()))
+    logger = logging.Logger("test_redacting_log_record_factory")
+    logger.addHandler(handler)
+    yield logger
+    logging.setLogRecordFactory(original_factory)
+
+
+@pytest.mark.parametrize(
+    ("message", "args", "expected"),
+    [
+        ("got %s", (_SECRET,), "got ••••••••"),
+        ("password=%s", ("hunter2",), "password=••••••••"),
+        ("headers %s", ({"Authorization": "Bearer hunter2"},), "headers {'Authorization': '••••••••'}"),
+        ("%(user)s uses %(api_key)s", ({"user": "a", "api_key": "hunter2"},), "a uses ••••••••"),
+        ("failed: %s", (ValueError(f"bad {_SECRET}"),), "failed: bad ••••••••"),
+        ("%d of %d done", (1, 2), "1 of 2 done"),
+        ("100% of nothing", (), "100% of nothing"),
+    ],
+)
+def test_a_logged_credential_is_masked(
+    logger: logging.Logger, output: io.StringIO, message: str, args: tuple, expected: str
+) -> None:
+    logger.info(message, *args)
+
+    assert output.getvalue() == f"{expected}\n"
+
+
+def test_a_credential_in_a_traceback_is_masked(logger: logging.Logger, output: io.StringIO) -> None:
+    try:
+        raise RuntimeError(f"rejected {_SECRET}")
+    except RuntimeError:
+        logger.exception("call failed")
+
+    assert _SECRET not in output.getvalue()
+    assert "RuntimeError: rejected ••••••••" in output.getvalue()
+
+
+def test_the_access_log_still_reads_its_arguments_by_position(
+    logger: logging.Logger, handler: logging.StreamHandler, output: io.StringIO
+) -> None:
+    handler.setFormatter(AccessFormatter("%(client_addr)s %(request_line)s %(status_code)s", use_colors=False))
+
+    logger.info('%s - "%s %s HTTP/%s" %d', "10.0.0.1:5", "GET", "/files?token=hunter2", "1.1", 200)
+
+    assert output.getvalue() == "10.0.0.1:5 GET /files?token=•••••••• HTTP/1.1 200 OK\n"
