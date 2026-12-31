@@ -41,6 +41,9 @@ def test_an_overloaded_model_is_named_in_the_users_language(status: int, locale:
     "error",
     [
         _error(429, SPENDING_LIMIT),
+        _error(429, "ExceededBudget: User=u1 over budget. Spend=10.2, Budget=10.0"),
+        _error(429, "LiteLLM Team: t1, exceeded budget for model=text-generation/some-model"),
+        _error(429, "Session budget exceeded for session s1."),
         _error(503, "Service Unavailable"),
         _error(400, "Invalid model name"),
         ValueError("a step's own bug"),
@@ -71,3 +74,9 @@ async def test_the_response_to_a_plain_model_chat_speaks_the_requests_language(l
         response = await client.get("/chat")
 
     assert (response.status_code, response.json()["error"]["message"]) == (429, MESSAGES[locale])
+
+
+def test_a_model_with_budget_in_its_name_can_still_be_overloaded():
+    error = _error(429, "Rate limited. Received Model Group=text-generation/budget-model")
+
+    assert ModelGatewayErrorHandler.is_overloaded(error)
