@@ -40,3 +40,11 @@ Alternatives considered:
 - The result depends on a model reading the request correctly; it is a statement to the model, not a rule in code.
 - An amount that a document states only for its parts stays empty instead of being taken from one of them.
 - How detailed line items are where a document groups them still varies between runs.
+- Where one row is a receipt or an invoice, the extraction prompt also shows a hotel bill as an example: each night, tax
+  line and payment has a date and an amount of its own, and the model took each one for a receipt. Where such a bill
+  shows its total only as the payments that settle it, the total is their sum without the minus sign.
+- Code decides from the words of `record_kind` whether it is a receipt or an invoice (`ReceiptKind`, in the four
+  languages of the platform). Shown for every request, the example split contracts into their fee lines and changed the
+  sign of payments and expenses. A model asked for the decision said yes for payments and contracts too. A kind that
+  `ReceiptKind` does not know gets the prompt without the example.
+- With several payments on one bill, the model does not always add them up.

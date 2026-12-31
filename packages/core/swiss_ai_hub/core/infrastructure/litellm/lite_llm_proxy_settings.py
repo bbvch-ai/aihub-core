@@ -7,6 +7,7 @@ import httpx
 import openai
 from pydantic import Field, SecretStr
 
+from swiss_ai_hub.core.infrastructure.litellm.gateway_async_open_ai import GatewayAsyncOpenAI
 from swiss_ai_hub.core.settings.environment_settings import EnvironmentSettings
 
 
@@ -188,5 +189,5 @@ class LiteLLMProxySettings(EnvironmentSettings):
         """Shared, and callers must not close it — see `httpx_client`."""
         return LiteLLMProxySettings.pooled_async_client(
             f"openai:{self.BASE_URL}",
-            lambda: openai.AsyncClient(api_key=self.API_KEY.get_secret_value(), base_url=self.BASE_URL),
+            lambda: GatewayAsyncOpenAI(api_key=self.API_KEY.get_secret_value(), base_url=self.BASE_URL),
         )

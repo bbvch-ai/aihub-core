@@ -1,4 +1,5 @@
 ---
+overloaded: The AI model is overloaded right now. Please try again later.
 config:
   model:
     label: LLM Model

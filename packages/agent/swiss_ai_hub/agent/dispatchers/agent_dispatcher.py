@@ -685,7 +685,12 @@ class AgentDispatcher(BaseDispatcher):
         # Every LLM call the step makes, its delegations and memory writes included, reads the guardrails from here.
         with GatewayGuardrails.requesting(*guardrails):
             await self._run_step(
-                step_method, agent_instance, events_and_kwargs, topic, self._secret_redactor(agent_config)
+                step_method,
+                agent_instance,
+                events_and_kwargs,
+                run_context,
+                topic,
+                self._secret_redactor(agent_config),
             )
 
     async def _run_step(
@@ -693,6 +698,7 @@ class AgentDispatcher(BaseDispatcher):
         step_method: Annotated[Callable, "The step method to execute."],
         agent_instance: Annotated[Agent, "A fresh instance of the agent, as steps are stateless."],
         events_and_kwargs: Annotated[EventsAndKwargs, "The step's resolved arguments."],
+        run_context: Annotated[RunContext, "Holds the user's language."],
         topic: Annotated[AgentInstanceTopic, "Topic info for the current run and thread."],
         redactor: Annotated[SecretRedactor, "The run's decrypted config secrets, kept out of spans and logs."],
     ) -> None:
@@ -702,7 +708,7 @@ class AgentDispatcher(BaseDispatcher):
             try:
                 result = await step_method(agent_instance, **events_and_kwargs.kwargs)
             except Exception as e:
-                await self._report_step_failure(step_method, e, topic, step_span, redactor)
+                await self._report_step_failure(step_method, e, run_context, topic, step_span, redactor)
                 return
 
             # Always finalize the span so Langfuse receives trace metadata (name, session,
@@ -720,7 +726,7 @@ class AgentDispatcher(BaseDispatcher):
                 for event in result_events or []:
                     await self._handle_step_result_event(event, topic)
             except Exception as e:
-                await self._report_step_failure(step_method, e, topic, step_span, redactor)
+                await self._report_step_failure(step_method, e, run_context, topic, step_span, redactor)
                 return
             self.agent_run_tracer.trace_step_ok(step_span)
 
@@ -728,6 +734,7 @@ class AgentDispatcher(BaseDispatcher):
         self,
         step_method: Annotated[Callable, "The step that failed."],
         error: Annotated[Exception, "What it failed with, raised by the step or by publishing its result."],
+        run_context: Annotated[RunContext, "Holds the user's language."],
         topic: Annotated[AgentInstanceTopic, "Topic info for the current run and thread."],
         step_span: Annotated[Span, "The step's span, marked as failed."],
         redactor: Annotated[SecretRedactor, "The run's decrypted config secrets, kept out of spans and logs."],
@@ -738,7 +745,7 @@ class AgentDispatcher(BaseDispatcher):
         # error say "Invalid model name passed in model=…" instead.
         cause = redactor.redact_text(ModelGatewayErrorHandler.cause_of(error))
         if getattr(step_method, Agent.STOP_ON_ERROR_ANNOTATION, False):
-            await self.publish_event(ExceptionEvent(message=cause), topic)
+            await self.publish_event(await self._step_failure_event(error, cause, run_context), topic)
         # One record, not two: this used to log the exception twice — once bare, once with
         # the step name — so every agent failure arrived in the backend as two identical
         # tracebacks, doubling both the volume and any count taken from it. The run id is
@@ -750,6 +757,19 @@ class AgentDispatcher(BaseDispatcher):
             logger.error(f"{message}\n{redactor.redact_text(traceback_text)}")
             return
         logger.exception(message)
+
+    @staticmethod
+    async def _step_failure_event(
+        error: Annotated[Exception, "What the step failed with."],
+        cause: Annotated[str, "The redacted cause, as the log shows it."],
+        run_context: Annotated[RunContext, "Holds the user's language."],
+    ) -> ExceptionEvent:
+        if not ModelGatewayErrorHandler.is_overloaded(error):
+            return ExceptionEvent(message=cause)
+        t = LocaleHandler(await run_context.get("locale", LocaleHandler.DEFAULT_LOCALE))
+        return ExceptionEvent(
+            message=ModelGatewayErrorHandler.user_message(error, t), http_status_code=HTTPStatus.SERVICE_UNAVAILABLE
+        )
 
     @staticmethod
     def _normalize_step_result(result: Any) -> list[BaseEvent] | None:
