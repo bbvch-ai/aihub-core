@@ -218,7 +218,8 @@ async def test_a_request_with_choices_asks_in_an_input_dialog_with_a_select(pipe
             {"label": "Allow for the rest of this conversation, also for Type into Command", "value": "remember"},
         ],
     }
-    assert dialog["data"]["value"] == "remember"
+    assert dialog["data"]["value"] == "", "nothing is preselected: Enter confirms the focused select"
+    assert "placeholder" not in dialog["data"], "Open WebUI's own placeholder is localized, the pipe's is not"
     assert dialog["data"]["message"] == pipe.HumanInTheLoopHandler._tool_approval_message(
         _run_command_question(command)
     )
@@ -253,17 +254,27 @@ async def test_cancel_in_the_choice_dialog_declines_without_a_notice(pipe: Any) 
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("answer", ["", {"value": ""}], ids=["bare", "wrapped"])
+async def test_confirming_without_a_choice_declines_and_says_why(pipe: Any, answer: Any) -> None:
+    payload, context = await _choose(pipe, answer)
+
+    shown = context.state_manager.serialize_to_html()
+    assert (payload["response"], payload["remember"]) == (False, False)
+    assert pipe.HumanInTheLoopHandler.NO_CHOICE_NOTICE in shown
+    assert pipe.HumanInTheLoopHandler.UNANSWERED_CONFIRMATION_NOTICE not in shown
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "caller",
     [
         AsyncMock(return_value=None),
-        AsyncMock(return_value=""),
         AsyncMock(return_value={"error": "Client session disconnected."}),
         AsyncMock(return_value="later"),
         AsyncMock(return_value={"value": "always"}),
         AsyncMock(side_effect=RuntimeError("socket gone")),
     ],
-    ids=["none", "empty", "error", "unknown", "unknown-wrapped", "raises"],
+    ids=["none", "error", "unknown", "unknown-wrapped", "raises"],
 )
 async def test_a_lost_choice_dialog_declines_and_says_so(pipe: Any, caller: AsyncMock) -> None:
     context = _context(pipe, None)
@@ -272,8 +283,10 @@ async def test_a_lost_choice_dialog_declines_and_says_so(pipe: Any, caller: Asyn
     await pipe.EventProcessorFactory.create_chain().process(_choosing(), context)
 
     payload = context.stream_service.send_hitl_response.await_args.args[1]
+    shown = context.state_manager.serialize_to_html()
     assert (payload["response"], payload["remember"]) == (False, False)
-    assert pipe.HumanInTheLoopHandler.UNANSWERED_CONFIRMATION_NOTICE in context.state_manager.serialize_to_html()
+    assert pipe.HumanInTheLoopHandler.UNANSWERED_CONFIRMATION_NOTICE in shown
+    assert pipe.HumanInTheLoopHandler.NO_CHOICE_NOTICE not in shown
 
 
 @pytest.mark.asyncio

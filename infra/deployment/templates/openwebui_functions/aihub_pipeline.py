@@ -1342,6 +1342,7 @@ class HumanInTheLoopHandler(EventHandler):
     UNANSWERED_CONFIRMATION_NOTICE = (
         "The confirmation dialog could not be shown, so the request was declined. Send your message again to retry."
     )
+    NO_CHOICE_NOTICE = "No option was chosen, so the call was not allowed. Send your message again to retry."
 
     async def can_handle(
         self, event: Annotated[dict[str, Any], "Event to check"]
@@ -1433,7 +1434,7 @@ class HumanInTheLoopHandler(EventHandler):
             result = {"error": str(e)}
         if result is None or result == "" or isinstance(result, dict):
             logger.warning(f"Confirmation dialog not answered ({result!r}), declining it")
-            await self._say_unanswered(context)
+            await self._warn(self.UNANSWERED_CONFIRMATION_NOTICE, context)
             return False
         return result is not False
 
@@ -1444,8 +1445,10 @@ class HumanInTheLoopHandler(EventHandler):
         context: Annotated[EventContext, "Processing context"],
     ) -> Annotated[tuple[bool, bool], "Whether the call is approved, and whether the approval is to be remembered"]:
         """Open WebUI's input dialog with a select: the same capped modal as the yes/no confirmation, Cancel declines.
-        The choice that remembers is preselected. Anything but one of the offered values declines and says so, like a
-        lost confirmation."""
+        Nothing is preselected, because the select has the keyboard focus and Enter confirms: a user typing their next
+        message must not approve a call unread. Open WebUI then shows its own localized placeholder and answers a
+        confirmation without a choice with the empty value, which declines and says so. Anything else but one of the
+        offered values is a lost dialog, as in a plain confirmation."""
         options = [
             {"label": choice.get("label", ""), "value": "remember" if choice.get("remember") else "once"}
             for choice in event["choices"]
@@ -1457,7 +1460,7 @@ class HumanInTheLoopHandler(EventHandler):
                     "data": {
                         "title": "Agent Question",
                         "message": self._tool_approval_message(question, event.get("purpose")),
-                        "value": "remember",
+                        "value": "",
                         "input": {"type": "select", "options": options},
                     },
                 }
@@ -1469,12 +1472,18 @@ class HumanInTheLoopHandler(EventHandler):
         value = result.get("value") if isinstance(result, dict) else result
         if value in ("once", "remember"):
             return True, value == "remember"
+        if value == "":
+            await self._warn(self.NO_CHOICE_NOTICE, context)
+            return False, False
         logger.warning(f"Approval dialog not answered ({result!r}), declining it")
-        await self._say_unanswered(context)
+        await self._warn(self.UNANSWERED_CONFIRMATION_NOTICE, context)
         return False, False
 
-    async def _say_unanswered(self, context: Annotated[EventContext, "Processing context"]) -> None:
-        context.state_manager.start_text_block(f"\n\n> [!WARNING]\n> {self.UNANSWERED_CONFIRMATION_NOTICE}\n\n")
+    @staticmethod
+    async def _warn(
+        notice: Annotated[str, "Why the request was declined"], context: Annotated[EventContext, "Processing context"]
+    ) -> None:
+        context.state_manager.start_text_block(f"\n\n> [!WARNING]\n> {notice}\n\n")
         await context.emitter({"type": "replace", "data": {"content": context.state_manager.serialize_to_html()}})
 
     @staticmethod
