@@ -49,7 +49,7 @@ Substitute the backend directory, port and app module for your plane.
 
 ```bash
 cd packages/api                       # or packages/sysadmin-api
-set -a; . ../../.env.dev; set +a      # import-time BaseSettings read the environment
+set -a; . ../../.env; set +a         # import-time BaseSettings read the environment
 export SPEC_DIR=/tmp/spec/api/v1 APP_MODULE=app.main
 mkdir -p "$SPEC_DIR"
 uv run python - <<'PY'
@@ -117,7 +117,7 @@ branch.
 | Problem                                     | Solution                                                                        |
 | ------------------------------------------- | ------------------------------------------------------------------------------- |
 | Import error during the export              | `uv sync --all-packages --dev` from the workspace root                          |
-| `ValidationError` at import time            | `.env.dev` was not sourced — import-time `BaseSettings` read the environment    |
+| `ValidationError` at import time            | `.env` was not sourced — import-time `BaseSettings` read the environment        |
 | Diff full of `…ToRAGAgent…` endpoints       | A real API server answered instead of the static file; confirm `:8000` is yours |
 | `baseURL` differs from the committed client | The `schema["servers"]` line was dropped from the export script                 |
 | CI still fails after a clean local run      | Check you regenerated the plane CI names, and pushed the commit CI tested       |
