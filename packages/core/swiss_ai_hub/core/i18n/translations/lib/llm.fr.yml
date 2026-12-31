@@ -1,4 +1,5 @@
 ---
+overloaded: Le modèle d'IA est surchargé en ce moment. Veuillez réessayer plus tard.
 config:
   model:
     label: Modèle LLM

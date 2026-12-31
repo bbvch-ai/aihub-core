@@ -1,4 +1,5 @@
 ---
+overloaded: Das KI-Modell ist gerade überlastet. Bitte versuchen Sie es später noch einmal.
 config:
   model:
     label: LLM-Modell
