@@ -35,6 +35,10 @@ def _currency(text: str, answered: str | None = "USD", title: str = "") -> str |
         "Calgary T2P 1J9\nGST 5.0 % $1.00\nTotal $21.00",
         "Canada\nG.S.T. (5%) $1.00\nTotal $21.00",
         "Toronto\nHST incl. 1.30\nTotal $11.30",
+        "Montréal QC H3B 1A7\nTPS 5% $1.00\nTotal $21.00",
+        "Regina, SK\nGST 5% $1.00\nTotal $21.00",
+        "Yellowknife, NT\nGST 5% $1.00\nTotal $21.00",
+        "Hotel Vancouver\nGST 5% $1.00\nPST 7% $1.40\nTotal $22.40",
     ],
 )
 @pytest.mark.parametrize("answered", ["USD", "$", "US$", "US dollars"])
@@ -129,6 +133,9 @@ def test_should_keep_us_dollars_the_document_supports(text: str) -> None:
         "Perth, WA, 6000\nTotal $55.00",
         "Muster GmbH, DE 10115 Berlin\nTotal $55.00",
         "GST 5% $1.00\nTotal $21.00",
+        "Check-in 10:45 PST\nGST 5% $1.00\nTotal $21.00",
+        "TPS 5% $1.00\nTotal $21.00",
+        "Manila\nPST 7% $1.40\nTotal $21.40",
         "Five Guys, Arlington, VA\nTotal $19.23\n\nMontréal\nTVQ $2.06\nTotal $23.76",
     ],
 )
@@ -209,3 +216,10 @@ def test_should_count_only_what_it_changes_and_not_touch_the_given_records() -> 
     assert [record["currency"] for record in checked] == ["$", "$", "CAD", None]
     assert records[0]["currency"] == "USD"
     assert check.changed == 1
+
+
+def test_should_not_count_a_dollar_sign_that_stays_one() -> None:
+    check = DollarCurrencyCheck.for_document(_SCHEMA, "Montréal\nTVQ $2.06\nHead office: Lorton, VA 22079")
+
+    assert check.checked([{"total": 1.0, "currency": "$"}]) == [{"total": 1.0, "currency": "$"}]
+    assert check.changed == 0
