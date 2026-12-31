@@ -37,7 +37,8 @@ class TelemetryRedactor:
         ("sk-", re.compile(r"(?<![A-Za-z0-9])sk-[\w-]{12,}")),
         ("eyj", re.compile(r"(?<![A-Za-z0-9])eyJ[\w-]{10,}(?:\.[\w-]*){0,2}")),
         ("enc:v1:", re.compile(r"enc:v1:[\w+/=-]+")),
-        ("://", re.compile(r"(?<=://)(?P<keep>[^\s/:@?]*:)[^\s/@?]+(?=@)")),
+        # Not the port of `http://localhost:3333?mail=joe@example.com`.
+        ("://", re.compile(r"(?<=://)(?P<keep>[^\s/:@?]*:)(?!\d{1,5}\?)[^\s/@]+(?=@)")),
         ("://", re.compile(r"(?<=://)[^\s/:@?]{16,}(?=@)")),
         ("=", re.compile(r"(?P<keep>[?&](?:code|key|sig|signature|x-amz-signature)=)[^\s&\"'\\]+", re.IGNORECASE)),
         # Not the `authorization_uri="https…"` of a WWW-Authenticate challenge.

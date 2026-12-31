@@ -97,13 +97,15 @@ def test_a_malformed_exception_neither_raises_nor_leaks(logger: logging.Logger, 
     assert "withheld" in output.getvalue()
 
 
+@pytest.mark.parametrize("argument", [ValueError("api_key=hunter2"), {"count": ValueError("api_key=hunter2")}])
 def test_a_message_that_does_not_fit_its_arguments_is_masked(
-    logger: logging.Logger, capsys: pytest.CaptureFixture[str]
+    logger: logging.Logger, capsys: pytest.CaptureFixture[str], argument: object
 ) -> None:
-    logger.info(f"password={_SECRET} %d", "x")
+    logger.info("password=hunter2 %(count)d" if isinstance(argument, dict) else "password=hunter2 %d", argument)
 
     reported = capsys.readouterr().err
-    assert "Message: 'password=•••••••• %d'" in reported
+    assert "Message: 'password=••••••••" in reported
+    assert "hunter2" not in reported.partition("Message: ")[2]
 
 
 def test_enabling_logging_once_or_twice_installs_the_masking_once(monkeypatch: pytest.MonkeyPatch) -> None:

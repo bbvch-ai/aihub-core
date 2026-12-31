@@ -32,7 +32,13 @@ def redactor() -> TelemetryRedactor:
         ("Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"),
         ("Authorization: ApiKey hunter2", _PASSWORD),
         ("Cookie: theme=dark; session=hunter2", _PASSWORD),
+        ('Cookie: theme="dark"; session=hunter2', _PASSWORD),
+        ('Authorization: Digest username="bob", response="hunter2"', _PASSWORD),
         ("NATS_TOKEN=hunter2", _PASSWORD),
+        ("bad token, api_key=hunter2", _PASSWORD),
+        ("password secret=hunter2", _PASSWORD),
+        ("user_token_value=hunter2", _PASSWORD),
+        ("amqp://bob:pa?hunter2@mq/vhost", _PASSWORD),
         ("MilvusResource(uri='http://milvus', token='root:hunter2')", _PASSWORD),
         ("password=ab(hunter2)", _PASSWORD),
         ("1 validation error\npassword\n  Too short [type=short, input_value='hunter2', input_type=str]", _PASSWORD),
@@ -127,3 +133,9 @@ def test_a_quoted_setting_is_masked_as_the_service_uses_it() -> None:
     redactor = TelemetryRedactor.from_settings({"nats_token": "'plain words as a token'\n"})
 
     assert redactor.redact_text("sent plain words as a token") == f"sent {_MASK}"
+
+
+def test_a_header_inside_json_is_masked_without_the_fields_after_it(redactor: TelemetryRedactor) -> None:
+    text = '{"message": "sent Authorization: Basic hunter2", "attempt": 1}'
+
+    assert redactor.redact_text(text) == f'{{"message": "sent Authorization: {_MASK}", "attempt": 1}}'
