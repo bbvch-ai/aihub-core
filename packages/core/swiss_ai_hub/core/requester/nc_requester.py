@@ -51,7 +51,7 @@ class NCRequester(AbstractRequester[TRequest, TResponse]):
         response_cls: Annotated[type[TResponse], "Response class for deserialization"],
         default_timeout_ms: Annotated[
             int, "Default timeout of one attempt in milliseconds"
-        ] = AbstractRequester.DEFAULT_TIMEOUT_MS,
+        ] = AbstractRequester.ATTEMPT_TIMEOUT_MS,
         attempts: Annotated[int, "How often a request is sent before giving up"] = 2,
     ):
         super().__init__(name, response_cls, protocol="NATS", default_timeout_ms=default_timeout_ms)

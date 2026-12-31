@@ -136,21 +136,23 @@ class TestNCRequester:
     ) -> None:
         """Callers handle an API that is down like one that is slow, so both are the same error to them."""
         mock_nc.request.side_effect = NoRespondersError()
+        request = SimpleRequest(message="test")
 
         with (
             patch.object(NCRequester, "RETRY_DELAY_SECONDS", 0),
             pytest.raises(TimeoutError, match="no service listening"),
         ):
-            await requester.request(SimpleRequest(message="test"), subject="test.subject")
+            await requester.request(request, subject="test.subject")
 
     @pytest.mark.asyncio
     async def test_any_other_failure_is_not_repeated(
         self, requester: NCRequester[SimpleRequest, SimpleResponse], mock_nc: MagicMock
     ) -> None:
         mock_nc.request.side_effect = ConnectionClosedError()
+        request = SimpleRequest(message="test")
 
         with pytest.raises(ConnectionClosedError):
-            await requester.request(SimpleRequest(message="test"), subject="test.subject")
+            await requester.request(request, subject="test.subject")
 
         assert mock_nc.request.await_count == 1
 

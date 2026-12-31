@@ -615,7 +615,7 @@ class ToolLoop(Capability):
                 withheld.add_by_toggle(options.chat_feature)
                 continue
             offered.append(definition)
-        for name in context.unreachable_tools:
+        for name in [name for name in context.unreachable_tools if name in requested]:
             withheld.add_unreachable(tool_set.options(name).label_in(name, context.t.locale))
         return offered, withheld
 

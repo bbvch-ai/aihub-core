@@ -231,6 +231,34 @@ class TestSenderLooksUpSpeakers:
         assert (scoped.sent, sender.event_persister.wait_until_stored.await_count) == ([], 1)
 
     @pytest.mark.asyncio
+    async def test_events_that_wait_for_the_lookup_stay_in_order_with_the_ones_after_it(self) -> None:
+        manager = WebSocketManager()
+        sender = _sender(manager)
+        scoped = await _connected(manager, HR_BOT_SCOPE)
+        waiting: list[asyncio.Future[None]] = []
+
+        async def wait_until_stored() -> None:
+            waiting.append(asyncio.get_running_loop().create_future())
+            await waiting[-1]
+
+        async def send(content: str) -> None:
+            await sender.send_event(ChunkEvent(content=content, model_name="m"), _topic(HR_BOT))
+
+        sender.event_persister.wait_until_stored.side_effect = wait_until_stored
+        with self._speakers(HR_BOT):
+            tasks = [asyncio.create_task(send(content)) for content in "abc"]
+            await asyncio.sleep(0.05)
+            waiting[0].set_result(None)
+            await asyncio.sleep(0.05)
+            tasks.append(asyncio.create_task(send("d")))
+            await asyncio.sleep(0.05)
+            for wait in waiting[1:]:
+                wait.set_result(None)
+            await asyncio.gather(*tasks)
+
+        assert [sent["event"]["content"] for sent in scoped.sent] == ["a", "b", "c", "d"]
+
+    @pytest.mark.asyncio
     async def test_an_agent_that_speaks_during_the_lookup_still_counts(self) -> None:
         manager = WebSocketManager()
         sender = _sender(manager)

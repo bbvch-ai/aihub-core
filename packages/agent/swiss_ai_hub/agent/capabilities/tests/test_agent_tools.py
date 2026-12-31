@@ -381,6 +381,18 @@ class TestOffered:
         assert withheld.by_profile == []
         assert "- Ask an Agent: switched on, but its service did not answer" in withheld.note(T)
 
+    @pytest.mark.asyncio
+    async def test_unreachable_agents_stay_unmentioned_when_the_call_did_not_ask_for_them(self):
+        run_context = _Context()
+        context = _tool_context(_config(), _Access(("RAGAgent", "law")), run_context, LAW)
+        context.callable_agents = _SilentAgents()
+        loop = SimpleNamespace(tool_loop=ToolLoopConfig())
+        request = CallerAgent.tools.run([]).model_copy(update={"tools": []})
+
+        _, withheld = await ToolLoop._offered(CallerAgent(), request, loop, context, run_context)
+
+        assert withheld.note(T) is None
+
 
 class TestFamilyInTheLoop:
     def test_a_member_belongs_to_the_set_offering_its_family(self):
