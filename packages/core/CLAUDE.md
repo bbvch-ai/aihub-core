@@ -894,6 +894,14 @@ read no agent configuration:
   the check models read a discount as VAT. The whole document counts, because the rate of a line often stands only in
   the totals. The prompt forbids calculating a tax rate or amount. "Price excl. VAT" or "incl. VAT" is a note on a price
   and labels no rate. Excel stores 8.1 % as 0.081, so a fraction in a table also counts as its percentage.
+- **Dollars:** `DollarCurrencyCheck` checks a USD or bare `$` in a currency column (by its name) against the whole
+  document, because models answer USD for most of them. Canadian tax charged with a rate or amount (HST, TVQ, or GST at
+  5 % beside a Canadian address) makes it CAD; USD stays where the document prints it (`USD`, `US$`, `US funds`) or
+  shows a US address; otherwise it becomes `$`, never a guessed code. Any other code the model gave is kept. A Canadian
+  address alone, a tax registration number or a printed "CAD" settle nothing: the address may be the customer's, a
+  Canadian vendor may bill in US dollars, and CAD is also a product. One verdict covers the document, so a list mixing a
+  taxed Canadian receipt and a US one without a recognisable address gives CAD for both. Runs beside `VatRateCheck`; the
+  span gets `extraction.dollar_currency.changed`. The table figures keep `$` apart from USD (`TableUnitColumns`).
 - **Failure:** malformed output fails that document as a whole with a `failure_reason`, never with a partial list.
   Infrastructure errors still raise.
 
