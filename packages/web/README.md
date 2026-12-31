@@ -230,7 +230,7 @@ npx nuxi dev
 
 Open `http://localhost:3000`. You get the full admin UI -- agents, processes, threads, knowledge bases, models, roles,
 dashboards, and chat -- running locally and pointing at your platform instance. Log in with your Keycloak credentials
-(default: `admin` / `admin`).
+(in a local stack: `SUPERUSER_USERNAME` / `SUPERUSER_PASSWORD` from `.env`).
 
 ______________________________________________________________________
 
