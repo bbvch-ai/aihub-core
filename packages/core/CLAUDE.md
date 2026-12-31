@@ -854,13 +854,12 @@ read no agent configuration:
   fields only, at most `DEFAULT_MAX_FIELDS`, names normalised to snake_case. `record_kind` says what one record stands
   for ("invoice"); it is kept on the schema and worded into both prompts, which without it are unchanged. It calls a
   copy of `llm` at temperature zero and raises `InvalidRecordSchemaError` (a `ValueError`) rather than degrading, since
-  without a schema there is nothing to extract.
-  Documents are read with the field descriptions alone, so the prompt repeats there what the request says about a value,
-  and sets no default of its own: "after discount" as a default turned unit prices into line totals. A field whose
-  `meaning` is `undefined` (values only a contract tells apart, and the request does not define) is asked for in the
-  document's own word and keeps only values the document prints: `ExtractionWindowCall` empties the others, because the
-  model fills them in even when told not to. `PrintedText` decides what is printed, as whole words and without a word
-  that only names a number ("Order No. 4711").
+  without a schema there is nothing to extract. Documents are read with the field descriptions alone, so the prompt
+  repeats there what the request says about a value, and sets no default of its own: "after discount" as a default
+  turned unit prices into line totals. A field whose `meaning` is `undefined` (values only a contract tells apart, and
+  the request does not define) is asked for in the document's own word and keeps only values the document prints:
+  `ExtractionWindowCall` empties the others, because the model fills them in even when told not to. `PrintedText`
+  decides what is printed, as whole words and without a word that only names a number ("Order No. 4711").
 - **`RecordExtractor.extract(schema, document, llm, llm_config, t, instructions=None, *, limiter=None, max_windows=None, row_terms=None, document_condition=None)`**
   returns a `DocumentExtractionResult` whose records carry `RecordProvenance`. `instructions` is the filter ("only
   hardware"); filters never become fields. The document must be loaded whole. Windows run side by side under the
@@ -886,6 +885,14 @@ read no agent configuration:
   `document_match`. Each verdict is set on the current span (`extraction.document.path`,
   `extraction.document_condition.verdict`, `.reason`) and logged, so false skips can be sampled later. ADR
   `2026_11_18_document_condition_judged_in_the_first_extraction_window`.
+- **VAT rates:** `VatRateCheck` recognises a VAT rate column by its name (`vat_rate`) and empties a rate in it that the
+  document does not label as tax (MWST, USt, VAT, TVA, IVA) in its line, cell, column or the cell beside it. It runs on
+  every model answer before overlapping windows are merged, because a wrong rate in one window would keep the line
+  twice. The number of emptied rates is set on the current span (`extraction.vat_rate.emptied`) and logged. Do not add a
+  flag for it to `RecordField`: one more property there makes gemma-4-31B-it stall in strict structured output. Without
+  the check models read a discount as VAT. The whole document counts, because the rate of a line often stands only in
+  the totals. The prompt forbids calculating a tax rate or amount. "Price excl. VAT" or "incl. VAT" is a note on a price
+  and labels no rate. Excel stores 8.1 % as 0.081, so a fraction in a table also counts as its percentage.
 - **Failure:** malformed output fails that document as a whole with a `failure_reason`, never with a partial list.
   Infrastructure errors still raise.
 
