@@ -44,6 +44,7 @@ constraint-dependencies = [
     "httpcore2>=2.10.0",
     "httpx2>=2.12.0",
     "oauthlib>=4.0.0",
+    "pymilvus>=2.6.19",
     "pymongo>=4.18.2",
     "starlette>=1.11.2",
     "urllib3>=2.8.0",

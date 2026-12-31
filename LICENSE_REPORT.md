@@ -106,7 +106,7 @@ This document contains license information for all dependencies across the monor
 | ✅     | deprecation                                      | 2.1.0           | Apache Software License                                 |                                                                      |
 | ✅     | dirtyjson                                        | 1.0.8           | Academic Free License (AFL); MIT License                |                                                                      |
 | ✅     | distro                                           | 1.9.0           | Apache Software License                                 |                                                                      |
-| ✅     | dlt                                              | 1.30.0          | Apache-2.0                                              |                                                                      |
+| ✅     | dlt                                              | 1.34.0          | Apache-2.0                                              |                                                                      |
 | ✅     | dnspython                                        | 2.9.0           | ISC                                                     |                                                                      |
 | ✅     | docker                                           | 7.2.0           | Apache-2.0                                              |                                                                      |
 | ✅     | docstring_parser                                 | 0.18.0          | MIT License                                             |                                                                      |
@@ -227,6 +227,7 @@ This document contains license information for all dependencies across the monor
 | ✅     | mdit-py-plugins                                  | 0.6.1           | MIT License                                             |                                                                      |
 | ✅     | mdurl                                            | 0.1.2           | MIT License                                             |                                                                      |
 | ✅     | mem0ai                                           | 1.0.11          | Apache-2.0                                              |                                                                      |
+| ✅     | meteorjson                                       | 3.13.0          | MPL-2.0 AND (Apache-2.0 OR MIT)                         |                                                                      |
 | ✅     | microsoft-agents-activity                        | 0.9.1           | MIT                                                     |                                                                      |
 | ✅     | microsoft-agents-authentication-msal             | 0.9.1           | MIT                                                     |                                                                      |
 | ✅     | microsoft-agents-hosting-aiohttp                 | 0.9.1           | MIT                                                     |                                                                      |
@@ -292,7 +293,6 @@ This document contains license information for all dependencies across the monor
 | ✅     | opentelemetry-semantic-conventions               | 0.66b1          | Apache-2.0 (override)                                   |                                                                      |
 | ✅     | opentelemetry-semantic-conventions-ai            | 0.5.1           | Apache-2.0                                              |                                                                      |
 | ✅     | opentelemetry-util-http                          | 0.66b1          | Apache-2.0                                              |                                                                      |
-| ✅     | orjson                                           | 3.11.9          | MPL-2.0 AND (Apache-2.0 OR MIT)                         |                                                                      |
 | ✅     | packaging                                        | 26.2            | Apache-2.0 OR BSD-2-Clause                              |                                                                      |
 | ✅     | pandas                                           | 2.3.3           | BSD License                                             |                                                                      |
 | ✅     | pandas-stubs                                     | 3.0.5.260914    | BSD-3-Clause                                            |                                                                      |
@@ -332,7 +332,7 @@ This document contains license information for all dependencies across the monor
 | ✅     | pyee                                             | 13.0.1          | MIT License                                             |                                                                      |
 | ✅     | Pygments                                         | 2.20.0          | BSD-2-Clause                                            |                                                                      |
 | ✅     | PyJWT                                            | 2.15.1          | MIT                                                     |                                                                      |
-| ✅     | pymilvus                                         | 2.6.17          | Apache Software License                                 |                                                                      |
+| ✅     | pymilvus                                         | 2.6.19          | Apache Software License                                 |                                                                      |
 | ✅     | pymongo                                          | 4.18.3          | Apache-2.0                                              |                                                                      |
 | ✅     | pyparsing                                        | 3.3.2           | MIT                                                     |                                                                      |
 | ✅     | pypdf                                            | 6.21.4          | BSD-3-Clause (override)                                 |                                                                      |

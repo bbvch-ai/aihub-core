@@ -8,6 +8,7 @@ from llama_index.core.vector_stores import MetadataFilter, MetadataFilters
 from llama_index.core.vector_stores.types import FilterCondition, VectorStoreQuery, VectorStoreQueryResult
 from llama_index.core.vector_stores.utils import metadata_dict_to_node, node_to_metadata_dict
 from llama_index.vector_stores.milvus import MilvusVectorStore
+from pymilvus.client.entity_helper import convert_to_json
 
 from swiss_ai_hub.core.persistence.rag.vectors.node_metadata import DOCUMENT_ID, NAMESPACE, TYPE
 from swiss_ai_hub.core.persistence.rag.vectors.stores.milvus_partition_manager import (
@@ -468,12 +469,12 @@ def test_declared_field_names_are_resolved_once_and_cached() -> None:
 
 
 def test_size_matches_how_pymilvus_serializes_the_dynamic_field() -> None:
-    """pymilvus packs the dynamic field with orjson, which emits compact separators and raw UTF-8."""
-    orjson = pytest.importorskip("orjson")
+    """pymilvus packs the dynamic field as JSON with compact separators and raw UTF-8."""
     store = _make_store()
     dynamic_field = node_to_metadata_dict(_make_summary_node(child_count=20), remove_text=True)
+    dynamic_field["title"] = "Prüfung der Größe"
 
-    assert store._json_size_in_bytes(dynamic_field) == len(orjson.dumps(dynamic_field))
+    assert store._json_size_in_bytes(dynamic_field) == len(convert_to_json(dynamic_field))
 
 
 def test_guard_measures_bytes_not_characters() -> None:

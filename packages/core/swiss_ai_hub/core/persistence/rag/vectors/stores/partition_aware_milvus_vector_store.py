@@ -232,9 +232,9 @@ class PartitionAwareMilvusVectorStore(MilvusVectorStore):
     @staticmethod
     def _json_size_in_bytes(value: Any) -> int:
         """
-        Mirror how pymilvus packs the dynamic field: orjson.dumps, which emits compact separators and raw
-        UTF-8. Milvus then measures the result in bytes, which diverges from character count on the very
-        German documents most likely to breach the limit.
+        Mirror how pymilvus packs the dynamic field: JSON with compact separators and raw UTF-8. Milvus then
+        measures the result in bytes, which diverges from character count on the very German documents most
+        likely to breach the limit.
         """
         return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode())
 
