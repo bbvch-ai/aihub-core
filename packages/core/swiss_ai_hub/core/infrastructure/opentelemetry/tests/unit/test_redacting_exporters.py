@@ -51,14 +51,18 @@ def exporting_logger(exported_logs: InMemoryLogRecordExporter) -> Generator[logg
     logger.removeHandler(handler)
 
 
+def _fail_in_a_span_full_of_credentials(tracer_provider: TracerProvider) -> None:
+    with tracer_provider.get_tracer("test").start_as_current_span(f"call {_SECRET}") as span:
+        span.set_attributes({"input.value": f"use {_SECRET}", "headers": [f"Bearer {_SECRET}"], "count": 3})
+        span.add_event("sent", {"payload": _SECRET})
+        raise ValueError(f"rejected {_SECRET}")
+
+
 def test_no_part_of_an_exported_span_holds_a_credential(
     spans: InMemorySpanExporter, tracer_provider: TracerProvider
 ) -> None:
     with pytest.raises(ValueError):
-        with tracer_provider.get_tracer("test").start_as_current_span(f"call {_SECRET}") as span:
-            span.set_attributes({"input.value": f"use {_SECRET}", "headers": [f"Bearer {_SECRET}"], "count": 3})
-            span.add_event("sent", {"payload": _SECRET})
-            raise ValueError(f"rejected {_SECRET}")
+        _fail_in_a_span_full_of_credentials(tracer_provider)
 
     exported = spans.get_finished_spans()[0]
     assert _SECRET not in exported.to_json()
