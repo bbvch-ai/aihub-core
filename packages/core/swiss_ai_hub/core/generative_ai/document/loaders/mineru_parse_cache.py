@@ -67,13 +67,13 @@ class MineruParseCache:
     def settings_fingerprint(self) -> str:
         """Only what changes the output: the service URLs do not, the page batching does, and so does the output
         format, whose version retires entries written before a change to it (2: page breaks, 3: page headers and
-        footers, 4: MinerU 3.4)."""
+        footers, 4: MinerU 3.4, 5: repairs from the PDF's text layer)."""
         relevant = {
             "vlm_name": self._settings.VLM_NAME,
             "formula_enable": self._settings.FORMULA_ENABLE,
             "table_enable": self._settings.TABLE_ENABLE,
             "page_batch_size": self._settings.PAGE_BATCH_SIZE,
-            "output_format": 4,
+            "output_format": 5,
         }
         return hashlib.sha256(json.dumps(relevant, sort_keys=True).encode()).hexdigest()[:16]
 

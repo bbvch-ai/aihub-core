@@ -655,6 +655,61 @@ async def test_line_items_keep_every_detailed_line(model: str, locale: str, colu
     assert {368.00, 276.00, 736.00, 625.85} <= set(amounts)
 
 
+_INVOICE_WITH_HOSTING = """# Rechnung 2026-071
+
+Helvetic IT Supplies AG, Datum: 31.07.2026
+
+| Pos. | Beschreibung | Anz. | Preis CHF | % | Betrag CHF |
+|------|--------------|------|-----------|---|------------|
+| 1 | Webdomain helvetic.example | 1 | 5.60 | 12 | 4.93 |
+| 2 | Datenbank 1 GiB | 1 | 5.40 | 12 | 4.75 |
+| 3 | Monitoring Unit | 1 | 13.30 | 12 | 11.70 |
+| 4 | Managed Kubernetes 1 x 37.40 CHF = 37.40 CHF Loadbalancer 2 x 61.60 CHF = 123.20 CHF | 1 | 160.60 | 12 | 141.33 |
+| 5 | AI on Demand: olmOCR 0.0082 x 0.29 CHF = 0.0024 CHF bge-m3 10.334 x 0.10 CHF = 1.0334 CHF | 1 | 1.04 | 12 | 0.91 |
+
+| Zwischentotal | 163.62 |
+| MWST 8.1 % | 13.25 |
+| Rechnungsbetrag | 176.87 |
+"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["text-generation/gemma-4-31B-it", "text-generation/Kimi-K2.6"])
+@pytest.mark.parametrize(
+    "columns", ["Beschreibung der Position, Betrag", "invoice number, invoice date, description, amount, currency"]
+)
+@pytest.mark.parametrize(("product", "amount"), [("AI on Demand", 0.91), ("Managed Kubernetes", 141.33)])
+async def test_a_condition_on_one_product_keeps_only_its_line_with_its_amount(
+    model: str, columns: str, product: str, amount: float
+) -> None:
+    llm_config, t = LLMConfig(model_name=model), LocaleHandler("de")
+    llm, _ = llm_config.to_llama_index()
+    schema = await RecordSchemaBuilder.build(columns, llm, t, record_kind="Rechnungsposition")
+    result = await RecordExtractor.extract(
+        schema, _document(_INVOICE_WITH_HOSTING), llm, llm_config, t, f"Positionen für {product}"
+    )
+
+    amounts = [value for record in result.records for value in record.values.values() if isinstance(value, float | int)]
+    assert amounts == [amount]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["text-generation/gemma-4-31B-it", "text-generation/Kimi-K2.6"])
+async def test_a_line_item_without_an_amount_does_not_get_the_invoices_total(model: str) -> None:
+    llm_config, t = LLMConfig(model_name=model), LocaleHandler("en")
+    llm, _ = llm_config.to_llama_index()
+    schema = await RecordSchemaBuilder.build(
+        "invoice number, invoice date, description, amount, currency", llm, t, record_kind="line item"
+    )
+    invoice = _INVOICE_WITH_HOSTING.replace("| 1 | 1.04 | 12 | 0.91 |", "| | | | |")
+    result = await RecordExtractor.extract(
+        schema, _document(invoice), llm, llm_config, t, 'description contains "AI on Demand"'
+    )
+
+    assert len(result.records) == 1
+    assert not [value for value in result.records[0].values.values() if isinstance(value, float | int)]
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("locale", "kinds", "meaning"),
