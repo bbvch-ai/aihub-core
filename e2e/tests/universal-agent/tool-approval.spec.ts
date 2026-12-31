@@ -192,29 +192,37 @@ test.describe('Sandbox defaults without approval rules', () => {
     expect(second.answer.mentions('two')).toBe(true)
   })
 
-  test('B9 @llm Enter without a choice runs nothing, says so and remembers nothing', async ({ chat, page }) => {
-    await chat.send('Run the shell command `echo one` with run_command and tell me what it printed.')
-    let asked = 0
-    const first = await chat.newAssistantMessage(async (candidate) => {
-      if (await chat.approvalDialog.isVisible()) {
-        asked += 1
-        await expect(chat.approvalScopeSelect, 'the select takes the keyboard focus').toBeFocused()
-        await page.keyboard.press('Enter')
-        await expect(chat.approvalDialog).toBeHidden()
-      }
-      return candidate.done === true
+  // The second text starts like both options, whose first letter would pick one in a focused select.
+  for (const [name, typed] of [
+    ['Enter', ''],
+    ['a message typed into the dialog', 'allow it, and then summarize the result'],
+  ]) {
+    test(`B9 @llm ${name} without a choice runs nothing, says so and remembers nothing`, async ({ chat, page }) => {
+      await chat.send('Run the shell command `echo one` with run_command and tell me what it printed.')
+      let asked = 0
+      const first = await chat.newAssistantMessage(async (candidate) => {
+        if (await chat.approvalDialog.isVisible()) {
+          asked += 1
+          await expect(chat.approvalScopeSelect, 'the select takes the keyboard focus').toBeFocused()
+          await page.keyboard.type(typed, { delay: 80 })
+          await expect(chat.approvalScopeSelect, 'typing picked no option').toHaveValue('')
+          await page.keyboard.press('Enter')
+          await expect(chat.approvalDialog).toBeHidden()
+        }
+        return candidate.done === true
+      })
+
+      expect(asked, 'the command was asked for').toBeGreaterThan(0)
+      const unanswered = new ChatMessage(first)
+      const results = unanswered.callsOf('run_command').map((call) => call.result)
+      expect(results.every((result) => result === undefined || result.startsWith('Error'))).toBe(true)
+      expect(unanswered.message.content).toContain('No option was chosen, so the call was not allowed.')
+
+      await chat.send('Now run the shell command `echo two` with run_command and tell me what it printed.')
+      const next = await chat.answerApprovals('Cancel')
+      expect(next.approvals, 'nothing was remembered').toBeGreaterThan(0)
     })
-
-    expect(asked, 'the command was asked for').toBeGreaterThan(0)
-    const unanswered = new ChatMessage(first)
-    const results = unanswered.callsOf('run_command').map((call) => call.result)
-    expect(results.every((result) => result === undefined || result.startsWith('Error'))).toBe(true)
-    expect(unanswered.message.content).toContain('No option was chosen, so the call was not allowed.')
-
-    await chat.send('Now run the shell command `echo two` with run_command and tell me what it printed.')
-    const next = await chat.answerApprovals('Cancel')
-    expect(next.approvals, 'nothing was remembered').toBeGreaterThan(0)
-  })
+  }
 
   test("B8 @llm the assistant's description shows literally and labelled, and loads nothing", async ({
     chat,

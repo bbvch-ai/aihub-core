@@ -1,6 +1,6 @@
 # Universal Agent e2e specs
 
-Playwright specs for the Universal Agent in OpenWebUI 0.11.3, plus `../agent-terminal-selector.spec.ts`. They run in the
+Playwright specs for the Universal Agent in OpenWebUI 0.12.5, plus `../agent-terminal-selector.spec.ts`. They run in the
 `openwebui` project of `playwright.config.ts`, which signs into OpenWebUI directly through its OIDC login (one sign-in
 per worker) instead of going through the AI-Hub portal.
 
@@ -91,7 +91,7 @@ time rather than committed.
 | B6    | `tool-approval.spec.ts`          | 1280×600: commands allowed for the conversation, the covered tools named, the same long dialog fits with its select; later commands, writes and edits run without a dialog |
 | B7    | `tool-approval.spec.ts`          | "Allow only this call": the next command asks again; fails when the dialog offers no choice                                                                                |
 | B8    | `tool-approval.spec.ts`          | The model's `purpose` shows literally and labelled, renders no markup and loads no image; skipped when the model leaves it out                                             |
-| B9    | `tool-approval.spec.ts`          | Enter without a choice runs nothing, says that no option was chosen, and the next command asks again                                                                       |
+| B9    | `tool-approval.spec.ts`          | Enter without a choice, alone or after a message typed into the dialog, runs nothing, says that no option was chosen, and the next command asks again                      |
 | C1/C2 | `code-interpreter.spec.ts`       | `run_command` and the exact total; `display_file`, a PNG on the answer that downloads as `image/png`                                                                       |
 | D1    | `knowledge.spec.ts`              | `search_knowledge` call, a knowledge source, the expected fact                                                                                                             |
 | E1/E2 | `attached-files.spec.ts`         | `<name> (partial)` vs plain source names; `broken.pdf: <error>` status, the good file answers                                                                              |

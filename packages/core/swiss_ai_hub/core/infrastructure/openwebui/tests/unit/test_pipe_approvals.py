@@ -218,8 +218,8 @@ async def test_a_request_with_choices_asks_in_an_input_dialog_with_a_select(pipe
     assert dialog["data"]["input"] == {
         "type": "select",
         "options": [
-            {"label": "Allow only this call", "value": "once"},
-            {"label": "Allow for the rest of this conversation", "value": "remember"},
+            {"label": "• Allow only this call", "value": "once"},
+            {"label": "• Allow for the rest of this conversation", "value": "remember"},
         ],
     }
     assert dialog["data"]["value"] == "", "nothing is preselected: Enter confirms the focused select"
@@ -255,6 +255,27 @@ async def test_cancel_in_the_choice_dialog_declines_without_a_notice(pipe: Any) 
 
     assert (payload["response"], payload["remember"]) == (False, False)
     assert pipe.HumanInTheLoopHandler.UNANSWERED_CONFIRMATION_NOTICE not in context.state_manager.serialize_to_html()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "labels",
+    [
+        ["Allow only this call", "Allow for the rest of this conversation"],
+        ["Nur diesen Aufruf erlauben", "Für den Rest dieser Unterhaltung erlauben"],
+        ["Autoriser uniquement cet appel", "Autoriser pour le reste de cette conversation"],
+        ["Consentire solo questa chiamata", "Consentire per il resto della conversazione"],
+    ],
+    ids=["en", "de", "fr", "it"],
+)
+async def test_no_option_can_be_picked_by_typing_a_message_into_the_select(pipe: Any, labels: list[str]) -> None:
+    choices = [{"label": labels[0], "remember": False}, {"label": labels[1], "remember": True}]
+    _, context = await _choose(pipe, "once", {**_choosing(), "choices": choices})
+
+    options = context.caller.await_args.args[0]["data"]["input"]["options"]
+    assert not any(option["label"][0].isalnum() or option["label"][0].isspace() for option in options)
+    assert [option["label"].endswith(label) for option, label in zip(options, labels, strict=True)] == [True, True]
+    assert [option["value"] for option in options] == ["once", "remember"]
 
 
 @pytest.mark.asyncio

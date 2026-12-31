@@ -18,9 +18,10 @@ export interface ApprovalDialogSeen {
   images: number
 }
 
+/** As the pipe shows them: the bullet keeps letters typed into the focused select from picking an option. */
 export const APPROVAL_SCOPE_LABELS: Record<ApprovalScope, string> = {
-  once: 'Allow only this call',
-  conversation: 'Allow for the rest of this conversation',
+  once: '• Allow only this call',
+  conversation: '• Allow for the rest of this conversation',
 }
 
 /**

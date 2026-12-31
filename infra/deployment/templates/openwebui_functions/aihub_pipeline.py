@@ -1446,11 +1446,13 @@ class HumanInTheLoopHandler(EventHandler):
     ) -> Annotated[tuple[bool, bool], "Whether the call is approved, and whether the approval is to be remembered"]:
         """Open WebUI's input dialog with a select: the same capped modal as the yes/no confirmation, Cancel declines.
         Nothing is preselected, because the select has the keyboard focus and Enter confirms: an Enter meant for the
-        chat box must not approve a call unread. Open WebUI then shows its own localized placeholder and answers a
-        confirmation without a choice with the empty value, which declines and says so. Anything else but one of the
-        offered values is a lost dialog, as in a plain confirmation."""
+        chat box must not approve a call unread. For the same reason every label starts with a bullet: a focused select
+        picks the option whose label starts with the typed letters, so a message typed into it would choose one. Open
+        WebUI shows its own localized placeholder and answers a confirmation without a choice with the empty value,
+        which declines and says so. Anything else but one of the offered values is a lost dialog, as in a plain
+        confirmation."""
         options = [
-            {"label": choice.get("label", ""), "value": "remember" if choice.get("remember") else "once"}
+            {"label": f"• {choice.get('label', '')}", "value": "remember" if choice.get("remember") else "once"}
             for choice in event["choices"]
         ]
         try:
