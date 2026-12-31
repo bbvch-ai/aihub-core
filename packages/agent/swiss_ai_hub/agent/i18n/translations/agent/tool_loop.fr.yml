@@ -79,7 +79,7 @@ prompt:
 approval:
   question: "L'assistant souhaite utiliser « %{tool} » : %{summary}\nL'autoriser ?"
   question_plain: L'assistant souhaite utiliser « %{tool} ». L'autoriser ?
-  purpose: "Description fournie par l'assistant (non vérifiée) : %{purpose}"
+  purpose: "Note de l'assistant : %{purpose}"
   choices:
     once: Autoriser uniquement cet appel
     thread: Autoriser pour le reste de la conversation

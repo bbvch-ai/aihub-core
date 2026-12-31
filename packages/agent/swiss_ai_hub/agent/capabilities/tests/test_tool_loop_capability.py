@@ -1534,10 +1534,10 @@ class TestApproval:
         blank = await self._work_with_purpose(" \n ")
         unsaid = await self._work("command", _Context(), _Context())
 
-        assert said.purpose == "The assistant's own description (not checked): Sum the <b>Q3</b> revenue"
+        assert said.purpose == "Assistant's note: Sum the <b>Q3</b> revenue"
         assert "Q3" not in said.question
         assert said.question == unsaid.question
-        description = long.purpose.removeprefix("The assistant's own description (not checked): ")
+        description = long.purpose.removeprefix("Assistant's note: ")
         assert len(description) == 300
         assert description.endswith("…")
         assert blank.purpose is None

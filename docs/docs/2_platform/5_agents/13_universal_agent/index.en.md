@@ -88,8 +88,8 @@ When a tool asks once per answer or once per conversation, the dialog lets the u
 - **Allow only this call**: the next call asks again.
 - **Allow for the rest of this conversation** (or *of this answer*): later calls run without asking.
 
-Neither is preselected. Confirming without a choice, for example by pressing Enter, declines the call like Cancel does,
-and the chat says that no option was chosen.
+*Allow only this call* is preselected, so confirming without changing the choice, for example by pressing Enter, allows
+this one call and nothing after it. **Cancel** declines the call.
 
 Allowing commands also covers typing into them and writing and editing files, and a line above the choice names the
 tools it covers. The other way round never holds: allowing a file change, or typing into a command, does not let a new
@@ -98,9 +98,9 @@ profile asks for more often than the approval lasts is not covered and asks on i
 for every call*, or one set to *Ask once per answer* when commands are allowed for the conversation.
 
 The dialog always shows the command itself, or for writes and edits the file's path. The assistant may add a short
-description of the call in its own words; it is shown beside the call, labelled *The assistant's own description (not
-checked)*; a long one scrolls after three lines. The status line shows it as "— the assistant says: …". It decides
-nothing: whether and how long a call is allowed never depends on it.
+description of the call in its own words; it is shown beside the call, labelled *Assistant's note*; a long one scrolls
+after three lines. Nobody checks this text, so read the command itself. The status line shows it as "— the assistant
+says: …". It decides nothing: whether and how long a call is allowed never depends on it.
 
 ::: warning Allowing commands for a conversation trusts the rest of that conversation
 Once a user allows commands for the conversation, an instruction hidden in a file or page the agent reads later in that

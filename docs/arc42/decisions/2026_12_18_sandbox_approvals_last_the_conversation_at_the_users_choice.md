@@ -32,10 +32,9 @@ covered only that one tool, and the user could not tell from the dialog how long
    answer carries `remember`. The loop remembers only when `remember` is true **and** the stored request offered a
    remembering choice, so a plain yes from a client that shows no choices approves the call only. The OpenWebUI pipe
    shows the choices as a select in OpenWebUI's input dialog, which uses the same capped modal as the yes/no
-   confirmation. Nothing is preselected: the select has the keyboard focus when the dialog opens and Enter confirms it,
-   so with a preselected choice a user typing their next message allowed commands for the whole conversation unread.
-   Confirming without a choice declines, like Cancel, and the chat says so. Requests asked on every call stay a plain
-   yes/no.
+   confirmation. *Allow only this call* is preselected: the select has the keyboard focus when the dialog opens and
+   Enter confirms it, so with the lasting choice preselected a user typing their next message allowed commands for the
+   whole conversation unread. Requests asked on every call stay a plain yes/no.
 3. **One-way coverage.** `ToolOptions.approval_covers` lists the tools a remembered approval also lets through:
    `run_command` covers `send_process_input`, `write_file` and `replace_file_content`; `send_process_input` covers the
    two file tools; each file tool covers the other. Nothing covers `run_command`, since a command can do everything the
@@ -44,12 +43,12 @@ covered only that one tool, and the user could not tell from the dialog how long
    answer, a command allowed for the conversation does not cover them, since the next answer would ask again. The dialog
    names exactly those tools (`ToolApprovalCoverage` is the one source for both) on a line of its own above the select
    (`ToolApprovalRequestEvent.covers`), because a closed select cuts a long choice off. Declines stay per tool.
-4. **The assistant's own description, untrusted.** The four tools take an optional `purpose` argument
+4. **The assistant's note, untrusted.** The four tools take an optional `purpose` argument
    (`ToolOptions.purpose_argument`). The dialog keeps showing the raw command, or for writes and edits the file path,
-   and adds the purpose as one escaped line, at most 300 characters, labelled *The assistant's own description (not
-   checked)*, which scrolls after three lines so that the dialog, which cannot scroll, keeps its buttons on a 600 px
-   high screen; the status line shows it as "— the assistant says: …" (`ToolEvent.purpose`). It never reaches the
-   policy, the approval check or the choices. Without it, the dialog looks as before.
+   and adds the purpose as one escaped line, at most 300 characters, labelled *Assistant's note*, which scrolls after
+   three lines so that the dialog, which cannot scroll, keeps its buttons on a 600 px high screen; the status line shows
+   it as "— the assistant says: …" (`ToolEvent.purpose`). It never reaches the policy, the approval check or the
+   choices. Without it, the dialog looks as before.
 5. **OpenWebUI's question card is not used.** `request:user_input` renders its own card outside the capped modal, has a
    timeout of its own, and offers free text, which an approval must not accept.
 
@@ -70,9 +69,12 @@ covered only that one tool, and the user could not tell from the dialog how long
   change or delete the user's sandbox files, and leave instructions behind that later conversations read; an operator
   can restore only part of that. All users share one sandbox container, each confined to their own home. The ticket
   author accepted this risk; users handling untrusted files should choose *Allow only this call*.
+- The dialog takes the keyboard focus, so an Enter meant for the chat box while it opens allows that one call unread.
+  The next call asks again. Preselecting nothing would avoid this, at the cost of one more step in every approval.
 - Write and edit dialogs show only the file's path, not its content.
-- The purpose is written by the model. It is labelled and escaped, but a misleading description can still make a user
-  approve a call they would otherwise read more closely; the raw command stays beside it for that reason.
+- The purpose is written by the model. It is labelled as the assistant's and escaped, but the label does not say that
+  nobody checked it, and a misleading note can still make a user approve a call they would otherwise read more closely;
+  the raw command stays beside it for that reason.
 - Pipe, API and agents must ship together: an older pipe approves the call only, and an older agent asks a plain yes/no.
 - Further egress and output-channel hardening is tracked separately.
 

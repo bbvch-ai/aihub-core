@@ -761,17 +761,17 @@ conversation (remembered per tool and, in the thread context, per user, so a sha
 call let through by a remembered approval records that user as `approved_by`); `approve_every_call` never lets one carry
 over. A once-per-run or once-per-conversation request offers choices (`ToolApprovalPrompt`: `ToolApprovalChoice`s, this
 call only or the rest of the answer/conversation; `covers` names the covered tools in a sentence of its own, which a
-closed select would cut off; the pipe preselects no choice and declines a confirmation without one); `_settle` remembers
-only when the answer says `remember` and the stored request offered a remembering choice, so a plain yes approves the
-call only. Coverage (`ToolApprovalCoverage`, one source for `covers` and the memory) remembers each covered tool the run
-may use and whose own policy lasts at least as long as the approval, for the approval's scope
-(`ToolApprovals.remember(..., within=)`; a once-per-conversation tool also runs on a run-scoped approval); a tool asked
-more often than that, or never, is neither named nor remembered. Declines stay per tool. The model's `purpose` argument
-(`ToolCallPurpose`: one line, at most 300 characters, labelled) goes on the request, never among the arguments
-`summary_in` lists, and on `ToolEvent.purpose` for the status line; it never reaches the policy, `needs_approval` or the
-choices. ADR `2026_12_18_sandbox_approvals_last_the_conversation_at_the_users_choice`. `gate_step` keeps each request in
-the run context (`PendingToolApprovals`, by request id) and `approval_step` takes it back out, so only the stored
-request runs, once, never the copy the client returns. A run asks one approval at a time (`PendingToolApprovals.queue` /
+closed select would cut off; the pipe preselects this call only); `_settle` remembers only when the answer says
+`remember` and the stored request offered a remembering choice, so a plain yes approves the call only. Coverage
+(`ToolApprovalCoverage`, one source for `covers` and the memory) remembers each covered tool the run may use and whose
+own policy lasts at least as long as the approval, for the approval's scope (`ToolApprovals.remember(..., within=)`; a
+once-per-conversation tool also runs on a run-scoped approval); a tool asked more often than that, or never, is neither
+named nor remembered. Declines stay per tool. The model's `purpose` argument (`ToolCallPurpose`: one line, at most 300
+characters, labelled) goes on the request, never among the arguments `summary_in` lists, and on `ToolEvent.purpose` for
+the status line; it never reaches the policy, `needs_approval` or the choices. ADR
+`2026_12_18_sandbox_approvals_last_the_conversation_at_the_users_choice`. `gate_step` keeps each request in the run
+context (`PendingToolApprovals`, by request id) and `approval_step` takes it back out, so only the stored request runs,
+once, never the copy the client returns. A run asks one approval at a time (`PendingToolApprovals.queue` /
 `next_to_ask`, a `set_if_absent` turn key): chat streams end at the first HITL request and only see later events, so a
 second request published beside it was never shown and the run waited forever. The rest wait in the run context, oldest
 first; `approval_step` asks the next after each answer, re-checking its policy so a just-remembered approval lets it run

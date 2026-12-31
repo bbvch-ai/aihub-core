@@ -159,8 +159,8 @@ export class ChatDriver {
   }
 
   /**
-   * Waits for the answer, giving `choice` to every approval question on the way, and counts the questions. Nothing is
-   * preselected in a question that offers how long the approval lasts, so confirming one takes a `scope`; a question
+   * Waits for the answer, giving `choice` to every approval question on the way, and counts the questions. Confirming a
+   * question that offers how long the approval lasts takes a `scope`, so that a test says which one it means; a question
    * that offers none, because its tool asks for every call, takes no `scope`.
    */
   async answerApprovals(

@@ -211,7 +211,8 @@ The tool loop asks its approvals as a confirmation of its own, `ToolApprovalRequ
 - `covers`: a sentence naming the other tools that a lasting approval also lets through; `null` when there are none.
   Show it in full beside the choices, since the user allows those tools too.
 
-Preselect none of the choices: a user who confirms by habit would otherwise allow later calls without reading.
+Preselect only a choice whose `remember` is `false`, as the OpenWebUI dialog does: a user who confirms by habit would
+otherwise allow later calls without reading.
 
 The answer's `remember` says whether the user allowed later calls too; it defaults to `false`, which approves this call
 only. A client that shows no choices answers yes or no as before, and nothing is remembered. See

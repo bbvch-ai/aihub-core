@@ -129,25 +129,24 @@ calls), a list of disabled tools, and per-tool approvals (never, every call, onc
 Approval is asked as a confirmation in the chat; a declined tool is withdrawn for the rest of the answer. When the
 tool's policy is once per answer or once per conversation, the request offers choices
 (`ToolApprovalRequestEvent.choices`): this call only, or the rest of the answer or conversation. A sentence of its own
-(`ToolApprovalRequestEvent.covers`) names the tools a lasting approval also covers. The OpenWebUI dialog preselects none
-of the choices, and confirming without one declines the call. An approval is remembered only when the answer says so
-(`ToolApprovalResponseEvent.remember`) and the request offered it; a plain yes approves this call only. A covered tool
-is remembered for as long as the approval that covers it, and only when it may run here and its own policy lets an
-approval last that long: a tool asked on every call, or once per answer when the approval is for the conversation, is
-neither remembered nor named. The run keeps each pending request itself and answers it once, as it asked it: the copy a
-chat client sends back only names the request, an answer to a request the run is not waiting on runs nothing, and only
-the user who started the run can answer it. A run asks one approval at a time: when the model calls several tools that
-need one in the same turn, the next is asked once the previous is answered, and one that an earlier answer approved for
-the rest of the run or conversation runs without asking. A call to a tool the user just declined is declined without
-asking again. The approved call records who approved it (`ToolCallApprovedEvent.approved_by`), also when an earlier
-approval carried over. An approval for the whole conversation counts only for the member who gave it. A tool without a
-rule on the profile follows its own default, which the approval picker shows next to its name: the sandbox's
-`run_command`, `send_process_input`, `write_file` and `replace_file_content` ask once per conversation unless an admin
-sets them otherwise. Only tools actually offered can run: a call to a disabled tool, a tool whose toggle is off, or a
-name the model made up goes back to it as an unknown tool, and the same check runs again when an approval arrives. A
-tool the profile disables is not even built. At a limit the model answers without tools and a notice says it stopped
-early. When the conversation and the tool schemas outgrow the input budget, earlier results and turns are condensed in
-place and the chat shows a status.
+(`ToolApprovalRequestEvent.covers`) names the tools a lasting approval also covers. The OpenWebUI dialog preselects this
+call only. An approval is remembered only when the answer says so (`ToolApprovalResponseEvent.remember`) and the request
+offered it; a plain yes approves this call only. A covered tool is remembered for as long as the approval that covers
+it, and only when it may run here and its own policy lets an approval last that long: a tool asked on every call, or
+once per answer when the approval is for the conversation, is neither remembered nor named. The run keeps each pending
+request itself and answers it once, as it asked it: the copy a chat client sends back only names the request, an answer
+to a request the run is not waiting on runs nothing, and only the user who started the run can answer it. A run asks one
+approval at a time: when the model calls several tools that need one in the same turn, the next is asked once the
+previous is answered, and one that an earlier answer approved for the rest of the run or conversation runs without
+asking. A call to a tool the user just declined is declined without asking again. The approved call records who approved
+it (`ToolCallApprovedEvent.approved_by`), also when an earlier approval carried over. An approval for the whole
+conversation counts only for the member who gave it. A tool without a rule on the profile follows its own default, which
+the approval picker shows next to its name: the sandbox's `run_command`, `send_process_input`, `write_file` and
+`replace_file_content` ask once per conversation unless an admin sets them otherwise. Only tools actually offered can
+run: a call to a disabled tool, a tool whose toggle is off, or a name the model made up goes back to it as an unknown
+tool, and the same check runs again when an approval arrives. A tool the profile disables is not even built. At a limit
+the model answers without tools and a notice says it stopped early. When the conversation and the tool schemas outgrow
+the input budget, earlier results and turns are condensed in place and the chat shows a status.
 
 ### Events
 

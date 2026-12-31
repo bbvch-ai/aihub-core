@@ -135,7 +135,7 @@ test.describe('Sandbox defaults without approval rules', () => {
 
     expect(approvals, 'a profile without rules still asks before a command').toBeGreaterThan(0)
     expect(dialogs[0].options).toEqual([APPROVAL_SCOPE_LABELS.once, APPROVAL_SCOPE_LABELS.conversation])
-    expect(dialogs[0].selected, 'nothing is preselected').toBe('')
+    expect(dialogs[0].selected, 'only this call is preselected').toBe(APPROVAL_SCOPE_LABELS.once)
     expectNoCommandRan(answer)
   })
 
@@ -200,12 +200,12 @@ test.describe('Sandbox defaults without approval rules', () => {
     expect(second.answer.mentions('two')).toBe(true)
   })
 
-  // The second text starts like both options, whose first letter would pick one in a focused select.
+  // The second text starts like both options, whose first letters would switch a focused select to the lasting one.
   for (const [name, typed] of [
     ['Enter', ''],
     ['a message typed into the dialog', 'allow it, and then summarize the result'],
   ]) {
-    test(`B9 @llm ${name} without a choice runs nothing, says so and remembers nothing`, async ({ chat, page }) => {
+    test(`B9 @llm ${name} allows only this call, never the rest of the conversation`, async ({ chat, page }) => {
       await chat.send('Run the shell command `echo one` with run_command and tell me what it printed.')
       let asked = 0
       const first = await chat.newAssistantMessage(async (candidate) => {
@@ -213,7 +213,7 @@ test.describe('Sandbox defaults without approval rules', () => {
           asked += 1
           await expect(chat.approvalScopeSelect, 'the select takes the keyboard focus').toBeFocused()
           await page.keyboard.type(typed, { delay: 80 })
-          await expect(chat.approvalScopeSelect, 'typing picked no option').toHaveValue('')
+          await expect(chat.approvalScopeSelect, 'typing did not change the choice').toHaveValue('once')
           await page.keyboard.press('Enter')
           await expect(chat.approvalDialog).toBeHidden()
         }
@@ -221,9 +221,9 @@ test.describe('Sandbox defaults without approval rules', () => {
       })
 
       expect(asked, 'the command was asked for').toBeGreaterThan(0)
-      const unanswered = new ChatMessage(first)
-      expectNoCommandRan(unanswered)
-      expect(unanswered.message.content).toContain('No option was chosen, so the call was not allowed.')
+      const results = new ChatMessage(first).callsOf('run_command').map((call) => call.result ?? '')
+      const outputs = results.filter((result) => result.includes('one') && !NEVER_RAN.test(result))
+      expect(outputs.length, 'the command ran').toBeGreaterThan(0)
 
       await chat.send('Now run the shell command `echo two` with run_command and tell me what it printed.')
       const next = await chat.answerApprovals('Cancel')
@@ -257,7 +257,7 @@ test.describe('Sandbox defaults without approval rules', () => {
       test.info().annotations.push({ type: 'flaky', description: `the model set purpose to ${JSON.stringify(given)}` })
       test.skip(true, 'the model did not pass the purpose as asked')
     }
-    expect(dialogs[0].text).toContain(`The assistant's own description (not checked): ${purpose}`)
+    expect(dialogs[0].text).toContain(`Assistant's note: ${purpose}`)
     expect(dialogs[0].renderedBold, 'the markup is shown, not rendered').toBe(false)
     expect(dialogs[0].images, 'the image is shown as text, not loaded').toBe(0)
     expect(answer.statusDescriptions.some((status) => status.includes(`— the assistant says: ${purpose}`))).toBe(true)

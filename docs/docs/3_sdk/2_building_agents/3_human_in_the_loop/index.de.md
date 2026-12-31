@@ -1,6 +1,6 @@
 ---
 title: Human-in-the-Loop
-source_sha: 9e86e3b4391dda268708ed5dea6f38857fa067f29f3046db3027af610cdb4090
+source_sha: 84377d90f5289d05e44d739a03790dc840e7a26c8ae6d7e1de629ecd574ffc8a
 ---
 
 # Human-in-the-Loop
@@ -218,8 +218,8 @@ Die Werkzeugschleife stellt ihre Freigaben als eigene Bestätigung, `ToolApprova
 - `covers`: ein Satz mit den weiteren Werkzeugen, die eine bleibende Freigabe ebenfalls durchlässt; `null`, wenn es
   keine gibt. Zeigen Sie ihn ungekürzt neben der Wahl, denn der Benutzer erlaubt auch diese Werkzeuge.
 
-Wählen Sie keine der Möglichkeiten vor: Wer aus Gewohnheit bestätigt, würde sonst spätere Aufrufe erlauben, ohne zu
-lesen.
+Wählen Sie nur eine Möglichkeit mit `remember` gleich `false` vor, wie der Dialog in OpenWebUI: Wer aus Gewohnheit
+bestätigt, würde sonst spätere Aufrufe erlauben, ohne zu lesen.
 
 `remember` in der Antwort sagt, ob der Benutzer auch spätere Aufrufe erlaubt hat; der Standardwert `false` erlaubt nur
 diesen Aufruf. Ein Client, der keine Wahl anzeigt, antwortet wie bisher mit Ja oder Nein, und nichts wird gemerkt. Wie

@@ -43,7 +43,7 @@ def test_choices_survive_the_round_trip_through_json() -> None:
         ToolApprovalChoice(label="Allow for the rest of this conversation", remember=True),
     ]
     covers = "Allowing the rest of this conversation also allows: Write File"
-    request = _request(choices=choices, purpose="The assistant's own description (not checked): Sum Q3", covers=covers)
+    request = _request(choices=choices, purpose="Assistant's note: Sum Q3", covers=covers)
 
     restored = ToolApprovalRequestEvent.model_validate(request.model_dump(mode="json"))
 

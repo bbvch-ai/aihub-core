@@ -1342,7 +1342,6 @@ class HumanInTheLoopHandler(EventHandler):
     UNANSWERED_CONFIRMATION_NOTICE = (
         "The confirmation dialog could not be shown, so the request was declined. Send your message again to retry."
     )
-    NO_CHOICE_NOTICE = "No option was chosen, so the call was not allowed. Send your message again to retry."
 
     async def can_handle(
         self, event: Annotated[dict[str, Any], "Event to check"]
@@ -1445,12 +1444,11 @@ class HumanInTheLoopHandler(EventHandler):
         context: Annotated[EventContext, "Processing context"],
     ) -> Annotated[tuple[bool, bool], "Whether the call is approved, and whether the approval is to be remembered"]:
         """Open WebUI's input dialog with a select: the same capped modal as the yes/no confirmation, Cancel declines.
-        Nothing is preselected, because the select has the keyboard focus and Enter confirms: an Enter meant for the
-        chat box must not approve a call unread. For the same reason every label starts with a bullet: a focused select
-        picks the option whose label starts with the typed letters, so a message typed into it would choose one. Open
-        WebUI shows its own localized placeholder and answers a confirmation without a choice with the empty value,
-        which declines and says so. Anything else but one of the offered values is a lost dialog, as in a plain
-        confirmation."""
+        The narrower choice is preselected, because the select has the keyboard focus and Enter confirms: an Enter
+        meant for the chat box approves this one call at most, never the rest of the conversation. For the same reason
+        every label starts with a bullet: a focused select picks the option whose label starts with the typed letters,
+        so a message typed into it could switch to the lasting one. Anything else but one of the offered values is a
+        lost dialog, as in a plain confirmation."""
         options = [
             {"label": f"• {choice.get('label', '')}", "value": "remember" if choice.get("remember") else "once"}
             for choice in event["choices"]
@@ -1462,7 +1460,7 @@ class HumanInTheLoopHandler(EventHandler):
                     "data": {
                         "title": "Agent Question",
                         "message": self._tool_approval_message(question, event.get("purpose"), event.get("covers")),
-                        "value": "",
+                        "value": "once",
                         "input": {"type": "select", "options": options},
                     },
                 }
@@ -1474,9 +1472,6 @@ class HumanInTheLoopHandler(EventHandler):
         value = result.get("value") if isinstance(result, dict) else result
         if value in ("once", "remember"):
             return True, value == "remember"
-        if value == "":
-            await self._warn(self.NO_CHOICE_NOTICE, context)
-            return False, False
         logger.warning(f"Approval dialog not answered ({result!r}), declining it")
         await self._warn(self.UNANSWERED_CONFIRMATION_NOTICE, context)
         return False, False

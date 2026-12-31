@@ -78,7 +78,7 @@ prompt:
 approval:
   question: "L'assistente vuole usare «%{tool}»: %{summary}\nConsentirlo?"
   question_plain: L'assistente vuole usare «%{tool}». Consentirlo?
-  purpose: "Descrizione fornita dall'assistente (non verificata): %{purpose}"
+  purpose: "Nota dell'assistente: %{purpose}"
   choices:
     once: Consentire solo questa chiamata
     thread: Consentire per il resto della conversazione

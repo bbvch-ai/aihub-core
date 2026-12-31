@@ -74,7 +74,7 @@ prompt:
 approval:
   question: "The assistant wants to use \"%{tool}\": %{summary}\nAllow it?"
   question_plain: The assistant wants to use "%{tool}". Allow it?
-  purpose: "The assistant's own description (not checked): %{purpose}"
+  purpose: "Assistant's note: %{purpose}"
   choices:
     once: Allow only this call
     thread: Allow for the rest of this conversation
