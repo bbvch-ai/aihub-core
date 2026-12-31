@@ -81,11 +81,11 @@ approval:
   purpose: "Description fournie par l'assistant (non vérifiée) : %{purpose}"
   choices:
     once: Autoriser uniquement cet appel
-    thread: Autoriser pour le reste de cette conversation
-    run: Autoriser pour le reste de cette réponse
+    thread: Autoriser pour le reste de la conversation
+    run: Autoriser pour le reste de la réponse
   covers:
-    thread: '« Autoriser pour le reste de cette conversation » vaut aussi pour : %{tools}'
-    run: '« Autoriser pour le reste de cette réponse » vaut aussi pour : %{tools}'
+    thread: '« Autoriser pour le reste de la conversation » vaut aussi pour : %{tools}'
+    run: '« Autoriser pour le reste de la réponse » vaut aussi pour : %{tools}'
 config:
   approvals_help: Outils dont l'utilisateur doit approuver les appels avant leur exécution,
     en remplaçant le réglage par défaut de chaque outil. Les outils non listés gardent

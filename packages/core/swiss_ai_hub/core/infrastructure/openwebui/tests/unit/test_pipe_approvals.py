@@ -263,7 +263,7 @@ async def test_cancel_in_the_choice_dialog_declines_without_a_notice(pipe: Any) 
     [
         ["Allow only this call", "Allow for the rest of this conversation"],
         ["Nur diesen Aufruf erlauben", "Für den Rest dieser Unterhaltung erlauben"],
-        ["Autoriser uniquement cet appel", "Autoriser pour le reste de cette conversation"],
+        ["Autoriser uniquement cet appel", "Autoriser pour le reste de la conversation"],
         ["Consentire solo questa chiamata", "Consentire per il resto della conversazione"],
     ],
     ids=["en", "de", "fr", "it"],
