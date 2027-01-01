@@ -36,15 +36,23 @@ _PRICE_NOTE = re.compile(
 )
 # The note of a tax label: "exkl." in "Preise exkl. gesetzl. MWST", also behind it in "MWST exkl.". Not across a number,
 # so "exkl. 8.1 % MWST" still states the rate.
-_NOTE_BEFORE = re.compile(rf"(?:{_PRICE_NOTE.pattern})[^\d,;|]{{0,30}}\Z", re.IGNORECASE)
+_MAX_NOTE_GAP = 30
+_NOTE_BEFORE = re.compile(rf"(?:{_PRICE_NOTE.pattern})[^\d,;|]{{0,{_MAX_NOTE_GAP}}}\Z", re.IGNORECASE)
+# Only words that can end a note. A preposition behind the tax opens something else: "MWST ohne Rabatt 8.1 %".
 _NOTE_BEHIND = re.compile(
     r"\s*(?:non\s+)?(?:exkl|excl|exklusive|excluded|exclue?s?|esclus[aoe]|inkl|incl|inklusive|included|incluse?s?"
     r"|comprise?s?|inclus[aoi]|compres[aoei])(?![^\W_])",
     re.IGNORECASE,
 )
-_MAX_NOTE_DISTANCE = 50
+# The words in between and the longest word of a note.
+_MAX_NOTE_DISTANCE = _MAX_NOTE_GAP + 20
+# "13 % Partnerkondition" says what the percentage is for, "2.6 % CHF 1.30" and "2.6 % auf 50.00" do not.
+_NAMED_AFTER = re.compile(
+    r"\s*+(?:%|prozent|percent|pour cent|per cento)?+[^\d,;|.]{0,30}?(?<![^\W\d_])[^\W\d_]{4}", re.IGNORECASE
+)
 _INCLUDED_TAX = re.compile(rf"\W*(?:inkl|incl|inklusive|including)\W*{_VAT}\W*", re.IGNORECASE)
 _NAMES_RATE = re.compile(r"%|satz|rate|taux|aliquota|percent|prozent|pct", re.IGNORECASE)
+_NUMBER_OF_A_RATE = re.compile(rf"(?:satz|rate|taux|aliquota)[\s:=|]*({_NUMBER.pattern})", re.IGNORECASE)
 _FRACTION = re.compile(r"0[.,]\d+")
 # An amount has two decimals, so "0.081" is a rate even under a heading that could also stand for the amount.
 _FRACTION_OF_A_RATE = re.compile(r"0[.,]\d{3,}")
@@ -117,8 +125,29 @@ class VatRateCheck:
         """A percentage beside a note on prices ("13 % exkl. MWST") can be the tax or a discount, so it counts only when
         the document states no rate clearly."""
         clear = VatRateCheck._labelled_anywhere(text, by_notes=False)
-        percentages = {VatRateCheck._as_float(number.group()) for number in _PERCENTAGE.finditer(text)}
-        return clear if clear & percentages else VatRateCheck._labelled_anywhere(text, by_notes=True)
+        # Not every clear number is a rate: "MWST 8.10" is an amount and must not rule out the rate beside a note.
+        states_a_rate = clear & VatRateCheck._written_as_rates(text)
+        return clear if states_a_rate else VatRateCheck._labelled_anywhere(text, by_notes=True)
+
+    @staticmethod
+    def _written_as_rates(text: str) -> set[float]:
+        """Numbers with a percent sign, behind a word such as "Satz" or below a heading that names a tax rate."""
+        rates = {VatRateCheck._as_float(number.group()) for number in _PERCENTAGE.finditer(text)}
+        rates |= {VatRateCheck._as_float(number.group(1)) for number in _NUMBER_OF_A_RATE.finditer(text)}
+        for heading, rows in VatRateCheck._blocks(text):
+            about_vat = bool(rows) and VatRateCheck._names_vat(" ".join([heading, *rows[0]]))
+            columns: dict[int, str] = {}
+            for index, row in enumerate(rows):
+                if VatRateCheck._is_heading(index, row):
+                    columns |= {
+                        column: cell
+                        for column, cell in enumerate(row)
+                        if _NAMES_RATE.search(cell) and VatRateCheck._heads_a_rate(cell, about_vat)
+                    }
+                for column, label in columns.items():
+                    if column < len(row):
+                        rates |= VatRateCheck._rates(row[column], label)
+        return rates
 
     @staticmethod
     def _labelled_anywhere(
@@ -183,8 +212,7 @@ class VatRateCheck:
         vat_columns: dict[int, str] = {}
         discount_columns: set[int] = set()
         for index, row in enumerate(rows):
-            # "MWST" beside an amount in a later row is a line of the totals, not the heading of the positions below it.
-            is_heading = index == 0 or not any(_DIGIT.search(cell) for cell in row)
+            is_heading = VatRateCheck._is_heading(index, row)
             beside = ""
             for column, cell in enumerate(row):
                 labelled |= VatRateCheck._labelled_in_line(cell, by_notes)
@@ -199,6 +227,11 @@ class VatRateCheck:
                     labelled |= VatRateCheck._rates(cell, beside)
                 beside = cell or beside
         return labelled
+
+    @staticmethod
+    def _is_heading(index: int, row: list[str]) -> bool:
+        """ "MWST" beside an amount in a later row is a line of the totals, not the heading of the positions below."""
+        return index == 0 or not any(_DIGIT.search(cell) for cell in row)
 
     @staticmethod
     def _heads_a_rate(cell: str, about_vat: bool) -> bool:
@@ -231,7 +264,8 @@ class VatRateCheck:
         line: str, number: re.Match[str], label: re.Match[str], labels: list[re.Match[str]], by_notes: bool
     ) -> bool:
         """Whether the label names this number as a tax. A note on prices does so only right beside it: "inkl. MWST
-        8.1 %", but not "Reseller 13 %, Preise exkl. MWST" or "exkl. MWST. 13 % Rabatt"."""
+        8.1 %", but not "Reseller 13 %, Preise exkl. MWST" or "exkl. MWST. 13 % Rabatt". A full stop may end the
+        sentence or belong to "MwSt.", so behind one the number must not go on to name something else."""
         note = _NOTE_BEFORE.search(line, max(0, label.start() - _MAX_NOTE_DISTANCE), label.start())
         if not note and not _NOTE_BEHIND.match(line, label.end()):
             return True
@@ -241,15 +275,17 @@ class VatRateCheck:
         if VatRateCheck._starts_a_discount(line, number, labels):
             return False
         gap = line[label.end() : number.start()]
-        return by_notes or bool(_RATE_WORD.search(gap) or ("." not in gap and _ONLY_PUNCTUATION.fullmatch(gap)))
+        if by_notes or _RATE_WORD.search(gap):
+            return True
+        opens_a_sentence = "." in gap and _NAMED_AFTER.match(line, number.end())
+        return bool(_ONLY_PUNCTUATION.fullmatch(gap)) and not opens_a_sentence
 
     @staticmethod
     def _starts_a_discount(line: str, number: re.Match[str], labels: list[re.Match[str]]) -> bool:
         """ "13 % Rabatt", but not "8.1 % Rabatt 5 %", where the discount has a number of its own."""
-        following = bisect.bisect_left(labels, number.end(), key=lambda label: label.start())
-        if following == len(labels) or not labels[following]["discount"]:
+        discount = VatRateCheck._labels_around(number, labels)[1]
+        if not discount or not discount["discount"]:
             return False
-        discount = labels[following]
         own_number = _NUMBER.search(line, discount.end(), discount.end() + _MAX_LABEL_DISTANCE)
         return not _SEPARATED.search(line, number.end(), discount.start()) and not (
             own_number and _ONLY_PUNCTUATION.fullmatch(line, discount.end(), own_number.start())
@@ -259,9 +295,7 @@ class VatRateCheck:
     def _closest_label(line: str, number: re.Match[str], labels: list[re.Match[str]]) -> re.Match[str] | None:
         """A label right beside the number, else one in the same part of the sentence, else the one before it. None
         when the sentence of the number has no label nearby."""
-        following = bisect.bisect_left(labels, number.end(), key=lambda label: label.start())
-        before = labels[following - 1] if following else None
-        after = labels[following] if following < len(labels) else None
+        before, after = VatRateCheck._labels_around(number, labels)
         sides = [
             (label, line[start:end])
             for label, start, end in (
@@ -275,6 +309,13 @@ class VatRateCheck:
                 if is_close(gap):
                     return label
         return sides[0][0] if sides else None
+
+    @staticmethod
+    def _labels_around(
+        number: re.Match[str], labels: list[re.Match[str]]
+    ) -> tuple[re.Match[str] | None, re.Match[str] | None]:
+        following = bisect.bisect_left(labels, number.end(), key=lambda label: label.start())
+        return labels[following - 1] if following else None, labels[following] if following < len(labels) else None
 
     @staticmethod
     def _rates(cell: str, label: str) -> set[float]:
