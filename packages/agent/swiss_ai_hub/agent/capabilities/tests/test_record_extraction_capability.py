@@ -33,9 +33,11 @@ from swiss_ai_hub.core.events.agent import (
 )
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
+    DocumentAttribute,
     DocumentAttributeCondition,
     DocumentExtractionResult,
     DocumentMatch,
+    DocumentMetadataCounts,
     DocumentMetadataFilter,
     DocumentType,
     ExtractedTableFile,
@@ -112,6 +114,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields 
 from swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools import RecordSelectionTools
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import (
     CHANGED_IN_FORM,
+    MATCHES_MAY_BE_MISSING,
     NO_TABLE_FOR_THE_CHANGE,
     RecordsToolResult,
 )
@@ -973,6 +976,44 @@ class TestTableFilename:
 
 
 class TestDocumentExtraction:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("issuer", "document_type", "set_aside", "named_in_text"),
+        [
+            ("Nordgast Betriebs GmbH", "receipt", False, True),
+            ("Nordgast Betriebs GmbH", "receipt", True, False),
+            ("Burgona Deutschland GmbH", "receipt", False, False),
+            (None, "receipt", False, False),
+            (None, None, False, False),
+        ],
+        ids=["kept for its text", "filter set aside", "recorded issuer", "no issuer recorded", "not classified"],
+    )
+    async def test_the_judge_learns_when_only_the_text_kept_the_document(
+        self, store: _Store, issuer: str | None, document_type: str | None, set_aside: bool, named_in_text: bool
+    ):
+        run = _run(
+            file_count=1,
+            metadata_filter=DocumentMetadataFilter(
+                types=[DocumentType.RECEIPT],
+                conditions=[DocumentAttributeCondition(attribute=DocumentAttribute.ISSUER, contains="Burgona")],
+            ),
+            metadata=DocumentMetadataCounts(unknown=1, set_aside=set_aside),
+        )
+        document = _summary("receipts/a.pdf").model_copy(
+            update={
+                "document_type": document_type,
+                "document_types": [document_type] if document_type else [],
+                "document_attributes": {"document_issuer": issuer},
+            }
+        )
+        extract = AsyncMock(return_value=DocumentExtractionResult.succeeded(_provenance(), [], 1))
+
+        await _extract_document(
+            extract, request=DocumentExtractionRequestedEvent(run=run, document=document, record_schema=SCHEMA)
+        )
+
+        assert extract.await_args.kwargs["named_in_text"] is named_in_text
+
     @pytest.mark.asyncio
     async def test_the_rows_are_stored_whole_and_the_event_carries_their_key_and_counts(self, store: _Store):
         rows = [
@@ -2622,6 +2663,35 @@ class TestAsATool:
         extracted = RecordsExtractedEvent(extraction_id="x", summary="s", table=rows, row_count=500, tool_call_id="c")
 
         assert len(RecordsToolResult.content(extracted)) < 2_500
+
+
+@pytest.mark.parametrize("table", ["| a |", ""], ids=["table", "no table"])
+def test_a_model_is_told_to_pass_on_that_matches_may_be_missing(table: str):
+    extracted = _extracted_with_sums().model_copy(update={"table": table})
+
+    warned = RecordsToolResult.content(extracted.model_copy(update={"matches_may_be_missing": True}))
+
+    assert warned.endswith(MATCHES_MAY_BE_MISSING)
+    assert "may be missing" not in RecordsToolResult.content(extracted)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("by_name", [0, 3])
+async def test_the_table_says_whether_a_name_left_documents_out(store: _Store, by_name: int):
+    run = _run(file_count=1, metadata=DocumentMetadataCounts(matched=1, excluded=4, excluded_by_name=by_name))
+
+    table = await ExtractionTable.assemble(run, [_result(run, "a.pdf")], T)
+
+    assert table.matches_may_be_missing is bool(by_name)
+    assert ("**Matches may be missing:** 3 documents" in table.summary) is bool(by_name)
+
+
+def test_an_answer_without_a_table_says_whether_a_name_left_documents_out():
+    request = ExtractRecordsEvent(collections=[FINANCE], fields="amount")
+    counts = DocumentMetadataCounts(excluded=3, excluded_by_name=3)
+
+    assert ExtractionPlanner.answer(request, "s", counts).matches_may_be_missing
+    assert not ExtractionPlanner.answer(request, "s").matches_may_be_missing
 
 
 @pytest.mark.parametrize("table_tools", [["aggregate_extracted_table"], ["run_command"]])

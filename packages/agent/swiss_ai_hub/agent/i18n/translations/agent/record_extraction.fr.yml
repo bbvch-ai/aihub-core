@@ -128,6 +128,20 @@ summary:
   metadata_set_aside: '**Type et attributs :** les types et valeurs enregistrés auraient
     écarté les %{excluded} documents, chaque document a donc été lu et vérifié selon
     la condition'
+  metadata_named: '**Gardés pour un nom dans le texte :** %{count} documents sont
+    enregistrés sous une autre partie, mais leur texte contient le nom recherché'
+  metadata_excluded_by_name: "**Des documents peuvent manquer :** %{count} documents\
+    \ ont été écartés, car une autre partie est enregistrée et leur texte ne contient\
+    \ pas le nom recherché. Un nom écrit autrement ou mal lu lors de la numérisation\
+    \ n'est pas trouvé"
+  metadata_named_beyond_limit: "**Des documents peuvent manquer :** %{count} documents\
+    \ dont le texte contient le nom recherché ont été écartés, car les lire aussi\
+    \ dépasserait ce qu'une demande peut lire. Limitez la demande, par exemple à une\
+    \ période ou à un dossier, pour les inclure"
+  metadata_names_unsearched: "**Des documents peuvent manquer :** %{count} documents\
+    \ ont été écartés, car une autre partie est enregistrée, et le nom n'a pas pu\
+    \ être recherché à temps dans leur texte. Posez à nouveau la question ou limitez\
+    \ la demande à une période ou à un dossier"
 facets:
   folders: '**Par dossier :** %{entries}'
   years: '**Par année dans le chemin :** %{entries}'

@@ -20,6 +20,29 @@ class DocumentMetadataCounts(BaseModel):
     excluded: Annotated[int, Field(ge=0, description="Documents left out, their type or a value fails it.")] = 0
     unknown: Annotated[int, Field(ge=0, description="Documents kept, unclassified or with an empty value.")] = 0
     excluded_examples: Annotated[list[str], Field(description="Some of the left-out paths, in listing order.")] = []
+    excluded_by_name: Annotated[
+        int,
+        Field(ge=0, description="Documents among the excluded ones left out only because another party is recorded."),
+    ] = 0
+    named_in_text: Annotated[
+        int,
+        Field(
+            ge=0,
+            description="Documents among the unknown ones kept because their text contains the name, although another "
+            "party is recorded.",
+        ),
+    ] = 0
+    named_beyond_limit: Annotated[
+        int,
+        Field(
+            ge=0,
+            description="Documents among the excluded ones whose text contains the name, left out because reading them "
+            "too would exceed what one request reads.",
+        ),
+    ] = 0
+    names_unsearched: Annotated[
+        bool, Field(description="Whether the texts could not be searched for the name within the time allowed.")
+    ] = False
     set_aside: Annotated[
         bool,
         Field(
@@ -31,6 +54,12 @@ class DocumentMetadataCounts(BaseModel):
     @property
     def total(self) -> int:
         return self.matched + self.excluded + self.unknown
+
+    @property
+    def matches_may_be_missing(self) -> bool:
+        """Whether a wanted document may be among those left out: a name alone left some out, and ingestion may have
+        recorded a party the user does not know the document by (private#630)."""
+        return not self.set_aside and self.excluded_by_name > 0
 
     @classmethod
     def collect(cls, outcomes: list[tuple[str, DocumentMetadataVerdict]]) -> Self:

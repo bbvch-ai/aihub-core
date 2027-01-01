@@ -23,3 +23,12 @@ class DocumentExtractionRequestedEvent(ControlEvent):
             description="Whether its path dates the document wholly within the run's period, so it is not judged on it."
         ),
     ] = False
+
+    @property
+    def named_in_text(self) -> bool:
+        """Whether the filter would have left the document out for another party's name, and only the name in its text
+        kept it. A filter set aside keeps every document, also those whose text lacks the name."""
+        run = self.run
+        if run.metadata_filter is None or run.metadata is None or run.metadata.set_aside:
+            return False
+        return bool(run.metadata_filter.unmet_names(self.document, run.period))

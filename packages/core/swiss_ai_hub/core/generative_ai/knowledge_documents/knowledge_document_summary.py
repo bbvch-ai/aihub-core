@@ -39,6 +39,11 @@ class KnowledgeDocumentSummary(BaseModel):
         Field(description="Classified attribute values under their metadata keys; None where unknown"),
     ] = {}
 
+    @property
+    def key(self) -> tuple[str, str, str]:
+        """Bucket, collection and id, as a content search names a document: an id is unique only in its database."""
+        return self.collection.bucket_name, self.collection.namespace_name, self.id
+
     @classmethod
     def from_ref_doc(cls, ref_doc: RefDoc, resolved: ResolvedKnowledgeCollection) -> Self:
         metadata = ref_doc.data.metadata

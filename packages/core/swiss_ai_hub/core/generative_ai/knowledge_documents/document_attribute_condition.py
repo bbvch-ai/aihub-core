@@ -1,5 +1,6 @@
 import calendar
 import re
+import unicodedata
 from datetime import date
 from difflib import SequenceMatcher
 from typing import Annotated, Self
@@ -27,6 +28,8 @@ type _StoredValues = dict[str, str | float | list[str] | None]
 SIMILAR_TEXT_RATIO = 0.8
 _WORD = re.compile(r"\w+")
 _NUMBER = re.compile(r"\d[\d'’.,]*")
+# Below the 500 characters a content search accepts, with room for the word bounds around the names.
+_NAME_PATTERN_CHARACTERS = 400
 
 
 class DocumentAttributeCondition(BaseModel):
@@ -97,6 +100,22 @@ class DocumentAttributeCondition(BaseModel):
         bounds = {float(bound) for bound in (self.at_least, self.at_most) if bound is not None}
         stated = {AmountTextParser.parse(number) for number in _NUMBER.findall(text)}
         return bool(bounds & stated)
+
+    def name_patterns(self) -> list[str]:
+        """Regular expressions, any of which finds one of the wanted names in a document's text; empty for a condition
+        on anything but a party's name. Whole words only, so "dm" is not found in "admin", with any punctuation
+        between them and an optional apostrophe before a final s, so "McDonald's" and "McDonalds" both find
+        "mcdonalds.de". Several patterns where the names together are longer than one search takes."""
+        if not self.definition.names_a_party or self.contains is None:
+            return []
+        names = [DocumentAttributeCondition._name_pattern(part) for part in self.contains.split("|")]
+        groups: list[list[str]] = []
+        for name in dict.fromkeys(name for name in names if 0 < len(name) <= _NAME_PATTERN_CHARACTERS):
+            if groups and len("|".join([*groups[-1], name])) <= _NAME_PATTERN_CHARACTERS:
+                groups[-1].append(name)
+            else:
+                groups.append([name])
+        return [rf"(?<![^\W_])(?:{'|'.join(group)})(?![^\W_])" for group in groups]
 
     def verdict(self, document: KnowledgeDocumentSummary) -> DocumentMetadataVerdict:
         """A type the attribute does not apply to stored no value for it, so the document is unknown, like an empty
@@ -213,6 +232,11 @@ class DocumentAttributeCondition(BaseModel):
     @staticmethod
     def _words(text: str) -> str:
         return " ".join(_WORD.findall(text.casefold()))
+
+    @staticmethod
+    def _name_pattern(name: str) -> str:
+        words = _WORD.findall(unicodedata.normalize("NFC", name))
+        return r"[\W_]{0,3}".join(re.sub(r"(?<=\w\w)(s)$", r"['’]?\1", word, flags=re.IGNORECASE) for word in words)
 
     @staticmethod
     def _resembles(wanted: str, text: str) -> bool:

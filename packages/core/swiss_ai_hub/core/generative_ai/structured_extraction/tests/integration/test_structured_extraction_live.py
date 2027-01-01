@@ -393,12 +393,66 @@ def _invoice(header: str) -> str:
     return header + _INVOICE[_INVOICE.index("| Pos |") :]
 
 
-async def _judged(text: str, condition: str, locale: str = "en", title: str = "Invoice") -> DocumentMatch | None:
+async def _judged(
+    text: str, condition: str, locale: str = "en", title: str = "Invoice", named_in_text: bool = False
+) -> DocumentMatch | None:
     llm_config, llm, _ = _llm()
     result = await RecordExtractor.extract(
-        _LINE_SCHEMA, _document(text, title=title), llm, llm_config, LocaleHandler(locale), document_condition=condition
+        _LINE_SCHEMA,
+        _document(text, title=title),
+        llm,
+        llm_config,
+        LocaleHandler(locale),
+        document_condition=condition,
+        named_in_text=named_in_text,
     )
     return result.document_match
+
+
+_FRANCHISE_RECEIPT = """Nordgast Betriebs GmbH
+Bahnhofplatz 2, 04109 Leipzig
+
+Rechnung 1184  12.05.2023 18:41
+1 Menü gross 9,89
+1 {item} 2,99
+Summe EUR 12,88
+EC-Karte 12,88
+
+{footer}
+"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "footer",
+    [
+        "Wie war Ihr Besuch? Feedback unter www.burgona.de",
+        "Danke, dass Sie bei Burgona bestellt haben! Ihre Burgona Lieferung Nr. 77",
+        "Punkte sammeln mit der Burgona App - Ihr Burgona Team",
+    ],
+)
+async def test_a_receipt_of_a_franchisee_is_one_of_its_brand(footer: str) -> None:
+    text = _FRANCHISE_RECEIPT.format(item="Cola 0,5", footer=footer)
+
+    match = await _judged(text, "only receipts from Burgona", title="scan_0417.pdf", named_in_text=True)
+
+    assert match.verdict in ("yes", "unsure"), match
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("item", "footer"),
+    [
+        ("Geschenkkarte Burgona", "Vielen Dank für Ihren Einkauf"),
+        ("Cola 0,5", "Tipp: Bei Burgona nebenan heute 10 % Rabatt"),
+    ],
+)
+async def test_a_brand_a_shop_only_sells_or_advertises_is_not_its_own(item: str, footer: str) -> None:
+    text = _FRANCHISE_RECEIPT.format(item=item, footer=footer)
+
+    match = await _judged(text, "only receipts from Burgona", title="scan_0417.pdf", named_in_text=True)
+
+    assert match.verdict == "no", match
 
 
 @pytest.mark.asyncio

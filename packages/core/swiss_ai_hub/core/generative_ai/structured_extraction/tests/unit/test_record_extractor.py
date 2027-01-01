@@ -512,7 +512,9 @@ async def test_a_record_marked_as_not_matching_is_dropped(no: str) -> None:
     assert [record.values["position"] for record in result.records] == [2]
 
 
-def _rendered_prompt(locale: str, instructions: str, document_condition: str, record_kind: str = "") -> str:
+def _rendered_prompt(
+    locale: str, instructions: str, document_condition: str, record_kind: str = "", named_in_text: bool = False
+) -> str:
     """Every message of the extraction prompt, as the fixtures captured from main hold it."""
     t = LocaleHandler(locale)
     schema = _SCHEMA.with_match() if instructions else _SCHEMA
@@ -521,6 +523,7 @@ def _rendered_prompt(locale: str, instructions: str, document_condition: str, re
         field_names=", ".join(schema.field_names),
         instructions=instructions,
         document_condition=document_condition,
+        named_in_text=named_in_text,
         record_kind=record_kind,
         title="Acme invoice",
         text="Position 7: hardware item costs 700 CHF.",
@@ -561,6 +564,42 @@ def test_the_prompt_with_a_condition_adds_the_block_and_the_rule(instructions: s
 
     assert "<document_condition>\nonly contracts with Hooli\n</document_condition>" in rendered
     assert f"\n{number}. The document condition decides whether the whole document counts." in rendered
+
+
+@pytest.mark.parametrize(
+    ("locale", "rule"),
+    [
+        ("en", "may trade under a brand"),
+        ("de", "kann unter einer Marke auftreten"),
+        ("fr", "peut exercer sous une marque"),
+        ("it", "può operare sotto un marchio"),
+    ],
+)
+def test_only_a_document_kept_for_its_text_is_judged_by_the_brand_rule(locale: str, rule: str) -> None:
+    """For every document the rule made a model take a longer name for the brand it contains (private#630)."""
+    condition = "only receipts from Hooli"
+
+    assert rule in _rendered_prompt(locale, "", condition, named_in_text=True)
+    assert rule not in _rendered_prompt(locale, "", condition)
+    assert rule not in _rendered_prompt(locale, "", "", named_in_text=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("named_in_text", [True, False])
+async def test_the_judging_call_is_told_why_the_document_was_kept(named_in_text: bool) -> None:
+    llm = _judging_llm("yes")
+
+    await RecordExtractor.extract(
+        _SCHEMA,
+        _document(_invoice(1)),
+        llm,
+        _llm_config(),
+        LocaleHandler("en"),
+        document_condition="only invoices from Hooli",
+        named_in_text=named_in_text,
+    )
+
+    assert llm.astructured_predict.await_args.kwargs["named_in_text"] is named_in_text
 
 
 @pytest.mark.asyncio

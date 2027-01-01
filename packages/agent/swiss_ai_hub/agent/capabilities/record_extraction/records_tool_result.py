@@ -31,6 +31,12 @@ NO_TABLE_FOR_THE_CHANGE = (
     "ask how to go on. Nothing outside that place and condition was looked at, so never say that there are no such "
     "documents."
 )
+# Stands last in the result: right after the summary, gemma-4 never passed it on and answered with the sum alone.
+MATCHES_MAY_BE_MISSING = (
+    "**Matching documents may be missing, as the summary says.** Your answer must end with a sentence telling the user "
+    "so, with the number of documents left out and the reason the summary gives, even when you answer with a single "
+    "figure. Never call the table, a count or a total complete."
+)
 
 
 class RecordsToolResult:
@@ -55,7 +61,7 @@ class RecordsToolResult:
         summary += RecordsToolResult._discounted(extracted)
         if not extracted.table:
             answer = RecordsToolResult.without_table_after_a_change(summary) if changed_in_form else summary
-            return f"{answer}{RecordsToolResult._left(extracted)}"
+            return f"{answer}{RecordsToolResult._left(extracted)}{RecordsToolResult._missing(extracted)}"
         head = RecordsToolResult._head(extracted.table)
         changed = f"\n\n{CHANGED_IN_FORM}" if changed_in_form else ""
         return (
@@ -66,7 +72,7 @@ class RecordsToolResult:
             "holds and point out anything notable. Never add up or count the first rows below, which are only part "
             f"of the table. {RecordsToolResult._figures(extracted, tools)}"
             f"{RecordsToolResult._sandbox(extracted, tools)} Its first rows:\n"
-            f"{head}{changed}{RecordsToolResult._left(extracted)}"
+            f"{head}{changed}{RecordsToolResult._left(extracted)}{RecordsToolResult._missing(extracted)}"
         )
 
     @staticmethod
@@ -185,6 +191,10 @@ class RecordsToolResult:
             "\n\nThis is only a sample of the selection. Ask the user whether to extract every document or to narrow "
             "the request; only when they agree, call extract_records with confirm_sample set to true."
         )
+
+    @staticmethod
+    def _missing(extracted: RecordsExtractedEvent) -> str:
+        return f"\n\n{MATCHES_MAY_BE_MISSING}" if extracted.matches_may_be_missing else ""
 
     @staticmethod
     def _head(table: str) -> str:

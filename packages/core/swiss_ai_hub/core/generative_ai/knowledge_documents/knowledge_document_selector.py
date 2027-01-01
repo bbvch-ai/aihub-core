@@ -1,8 +1,14 @@
 import asyncio
+import logging
 from typing import Annotated
 
 from swiss_ai_hub.core.generative_ai.document.classification.document_type import DocumentType
+from swiss_ai_hub.core.generative_ai.knowledge_documents.document_metadata_counts import DocumentMetadataCounts
+from swiss_ai_hub.core.generative_ai.knowledge_documents.document_metadata_filter import DocumentMetadataFilter
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_content_search import KnowledgeContentSearch
+from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_content_search_timeout_error import (
+    KnowledgeContentSearchTimeoutError,
+)
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_criteria import KnowledgeDocumentCriteria
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_listing import KnowledgeDocumentListing
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_reader import KnowledgeDocumentReader
@@ -14,8 +20,11 @@ from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_sele
 )
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_summary import KnowledgeDocumentSummary
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_search_budget import KnowledgeSearchBudget
+from swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_range import PathDateRange
 from swiss_ai_hub.core.generative_ai.retrievers.bucket_namespace_pair import BucketNamespacePair
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
+
+logger = logging.getLogger(__name__)
 
 type _DocumentKey = tuple[str, str, str]
 
@@ -45,6 +54,9 @@ class KnowledgeDocumentSelector:
             list[DocumentType] | None, "Types every selected document must have, or be next to, or be unknown"
         ] = None,
         strict_types: Annotated[bool, "Only documents classified as one of `restricting_types`"] = False,
+        named_limit: Annotated[
+            int | None, "The most documents the selection may grow to by names found in texts; None for no limit"
+        ] = None,
     ) -> KnowledgeDocumentSelectionResult:
         budget = KnowledgeSearchBudget(timeout_seconds)
         listing = await KnowledgeDocumentReader.list_documents(collections, budget)
@@ -60,15 +72,15 @@ class KnowledgeDocumentSelector:
                 restricting_glob,
                 budget,
             )
-            selected.update((KnowledgeDocumentSelector._key(document), document) for document in documents)
+            selected.update((document.key, document) for document in documents)
         listing = KnowledgeDocumentListing.from_summaries(list(selected.values()))
         path_dates = None
         if selection.path_date_range is not None:
             listing, path_dates = await asyncio.to_thread(listing.dated_within, selection.path_date_range)
         metadata = None
         if selection.metadata_filter is not None:
-            listing, metadata = await asyncio.to_thread(
-                listing.with_metadata, selection.metadata_filter, selection.path_date_range
+            listing, metadata = await KnowledgeDocumentSelector._with_metadata(
+                listing, selection.metadata_filter, selection.path_date_range, named_limit, budget
             )
         ordered = listing.documents
         return KnowledgeDocumentSelectionResult(
@@ -96,8 +108,63 @@ class KnowledgeDocumentSelector:
         matching = await KnowledgeContentSearch.matching_ids(
             collections, criteria.content_query, budget, is_regex=criteria.content_is_regex, path_globs=globs
         )
-        return [document for document in listing.documents if KnowledgeDocumentSelector._key(document) in matching]
+        return [document for document in listing.documents if document.key in matching]
 
     @staticmethod
-    def _key(document: KnowledgeDocumentSummary) -> _DocumentKey:
-        return document.collection.bucket_name, document.collection.namespace_name, document.id
+    async def _with_metadata(
+        listing: KnowledgeDocumentListing,
+        metadata_filter: DocumentMetadataFilter,
+        period: PathDateRange | None,
+        named_limit: int | None,
+        budget: KnowledgeSearchBudget,
+    ) -> tuple[KnowledgeDocumentListing, DocumentMetadataCounts]:
+        """The filter, with the texts of the documents it excludes by a party's name alone searched for that name: a
+        franchise receipt is recorded under its operator, an invoice under the agency it is billed to (private#630).
+
+        What the search cannot add leaves the filter as it is, and the counts say so: a slow search, or a name so
+        common that the documents it adds would push the request over the limit and nothing would be read."""
+        narrowed, counts = await asyncio.to_thread(listing.with_metadata, metadata_filter, period)
+        if not counts.excluded_by_name:
+            return narrowed, counts
+        try:
+            named = await KnowledgeDocumentSelector._named_in_text(listing, metadata_filter, period, budget)
+        except KnowledgeContentSearchTimeoutError:
+            logger.warning("Names of %d documents not searched in their text in time", counts.excluded_by_name)
+            return narrowed, counts.model_copy(update={"names_unsearched": True})
+        if not named:
+            return narrowed, counts
+        if named_limit is not None and counts.matched + counts.unknown + len(named) > named_limit:
+            return narrowed, counts.model_copy(update={"named_beyond_limit": len(named)})
+        return await asyncio.to_thread(listing.with_metadata, metadata_filter, period, named)
+
+    @staticmethod
+    async def _named_in_text(
+        listing: KnowledgeDocumentListing,
+        metadata_filter: DocumentMetadataFilter,
+        period: PathDateRange | None,
+        budget: KnowledgeSearchBudget,
+    ) -> frozenset[_DocumentKey]:
+        """The documents excluded by names alone whose text contains one of the names of every such condition."""
+        unmet = {
+            document: names
+            for document, names in (
+                (document.key, metadata_filter.unmet_names(document, period)) for document in listing.documents
+            )
+            if names
+        }
+        collections = {document.key[:2]: document.collection for document in listing.documents if document.key in unmet}
+        patterns = list(
+            dict.fromkeys(pattern for names in unmet.values() for name in names for pattern in name.name_patterns())
+        )
+        found = await asyncio.gather(
+            *(
+                KnowledgeContentSearch.matching_ids(list(collections.values()), pattern, budget, is_regex=True)
+                for pattern in patterns
+            )
+        )
+        named = dict(zip(patterns, found, strict=True))
+        return frozenset(
+            document
+            for document, names in unmet.items()
+            if all(any(document in named[pattern] for pattern in name.name_patterns()) for name in names)
+        )

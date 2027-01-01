@@ -6,6 +6,12 @@ import pytest
 from mongoengine import connect, disconnect
 from mongoengine.connection import get_db
 
+from swiss_ai_hub.core.generative_ai.document.classification.document_attribute import DocumentAttribute
+from swiss_ai_hub.core.generative_ai.document.classification.document_type import DocumentType
+from swiss_ai_hub.core.generative_ai.knowledge_documents.document_attribute_condition import (
+    DocumentAttributeCondition,
+)
+from swiss_ai_hub.core.generative_ai.knowledge_documents.document_metadata_filter import DocumentMetadataFilter
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_criteria import KnowledgeDocumentCriteria
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_selection import (
     KnowledgeDocumentSelection,
@@ -179,3 +185,39 @@ async def test_the_period_leaves_out_documents_its_paths_date_outside_it(documen
     assert result.path_dates is not None
     assert (result.path_dates.in_range, result.path_dates.excluded, result.path_dates.undated) == (3, 1, 1)
     assert result.path_dates.excluded_examples == ["invoices/2024/acme-0.md"]
+
+
+@pytest.mark.asyncio
+async def test_the_database_finds_a_brand_in_a_receipt_recorded_under_its_operator() -> None:
+    texts = {
+        "branch.md": ("McDonald's Deutschland LLC", "McDonald's Deutschland LLC\nBig Mac 5.49"),
+        "franchise.md": ("Stefan Timme e.K.", "Stefan Timme e.K.\nBig Mac 5.49\nwww.mcdonalds.de"),
+        "typographic.md": ("Autogrill GmbH", "Autogrill GmbH\nMCDONALD’S Flughafen"),
+        "grocer.md": ("REWE Markt GmbH", "REWE Markt GmbH\nMilch 1.19"),
+    }
+    for name, (issuer, text) in texts.items():
+        document_id = _seed(_FINANCE, f"receipts/{name}", text)
+        get_db(_DB)["documents-data"].update_one(
+            {"_id": document_id},
+            {
+                "$set": {
+                    "__data__.metadata.document_type": "receipt",
+                    "__data__.metadata.document_types": ["receipt"],
+                    "__data__.metadata.document_issuer": issuer,
+                }
+            },
+        )
+    selection = _selection(KnowledgeDocumentCriteria(path_glob="receipts/**")).model_copy(
+        update={
+            "metadata_filter": DocumentMetadataFilter(
+                types=[DocumentType.RECEIPT],
+                conditions=[DocumentAttributeCondition(attribute=DocumentAttribute.ISSUER, contains="McDonald's")],
+            )
+        }
+    )
+
+    result = await KnowledgeDocumentSelector.resolve(_BOTH, selection, limit=10)
+
+    assert [document.filename for document in result.documents] == ["branch.md", "franchise.md", "typographic.md"]
+    assert result.metadata is not None
+    assert (result.metadata.named_in_text, result.metadata.excluded_by_name) == (2, 1)

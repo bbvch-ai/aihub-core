@@ -133,6 +133,7 @@ class DocumentRecordExtraction:
                     request.run.metadata_filter,
                     t,
                 ),
+                named_in_text=request.named_in_text,
             )
         if result.failed:
             return DocumentRecordExtraction._failed(request, result.failure_reason or ""), []

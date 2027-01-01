@@ -280,9 +280,11 @@ ignored: a profile that had the search switched on reads every document until **
 Reading every document is the safe default: nothing is missed. When a request names one supplier or party among many in
 the same folders (*"Acme's 2025 hardware"* over every supplier's invoices), the **Document Condition** skips each other
 supplier's document after its first part, so its rows never reach the table; but every document still costs at least one
-model call, and a document whose start does not name its supplier is read whole and marked for checking. For profiles
-used for such exact, narrow requests over large mixed collections, switch on **Discovery mode**: only the documents the
-search selects are read, which is faster and cheaper, at the risk that a document the search does not find is missing.
+model call, and a document whose start does not name its supplier is read whole and marked for checking. Where the
+database records each document's supplier, many of those documents are left out before they are read; see
+[Suppliers, brands and other names](#suppliers-brands-and-other-names). For profiles used for such exact, narrow
+requests over large mixed collections, switch on **Discovery mode**: only the documents the search selects are read,
+which is faster and cheaper, at the risk that a document the search does not find is missing.
 :::
 
 ### Periods and dates in paths
@@ -353,6 +355,41 @@ paths left out under the table shows both.
 
 The Universal Agent's `list_knowledge_documents` tool takes the same period as `period_start` and `period_end`. See the
 ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`.
+
+### Suppliers, brands and other names
+
+In databases that record [document types and attributes](../../8_knowledges/3_document_types/), a request that names a
+supplier, a customer or another party, such as *"receipts from Larry's"*, is first compared with the names recorded for
+each document. That saves reading every other supplier's documents. The recorded name is not always the one you know a
+document by, though: a franchise receipt is recorded under the company that runs the restaurant, and an invoice billed
+to an agency under the agency.
+
+A document recorded under another name is therefore left out only after its text has been searched for the name you
+asked for:
+
+- **The text contains the name:** the document is kept, and its start is checked against the document condition. For
+  these documents the check also knows that a shop may trade under a brand while another company runs it. A name that is
+  only mentioned, such as a gift card the shop sells or an advertisement, should not count. A model decides this, so it
+  can be wrong in either direction; a document it rejects is listed under "Skipped" with the reason.
+- **The text does not contain the name:** the document is left out. Whole words are compared, so *dm* does not match
+  *admin*, and *Larry's* also finds `larrys.ch`. A name that is spelled differently or misread in a scan is not found.
+
+A document that fails the request for another reason, such as its type, date, amount or number, is left out without this
+search. If the recorded values would leave out every document, none is left out: each is read and checked against the
+document condition instead.
+
+Under **Type and attributes**, the summary says how many documents matched, were left out or had no recorded value, and
+how many were kept for a name in their text. When a recorded name alone left documents out, a line **Matches may be
+missing** gives their number and the reason:
+
+| Reason                                           | What helps                                                        |
+| ------------------------------------------------ | ----------------------------------------------------------------- |
+| The name was not found in their text             | Ask again with another spelling, or with the name of the company. |
+| Reading them too would exceed the document limit | Narrow the request to a period or folder.                         |
+| Their text could not be searched in time         | Ask again, or narrow the request to a period or folder.           |
+
+The line appears with most requests that name one party among many, also when nothing is missing. It says that those
+documents were not read, not that a wanted one is among them.
 
 ### Long documents
 

@@ -180,7 +180,9 @@ Datum des Dokuments. Dokumente ohne erfassten Typ oder Wert oder mit einem nahe 
 nach Offerten fragen) bleiben in der Liste, stehen nach den passenden und sind als unbekannt markiert; der Assistent
 liest sie, um es zu klären, oder nennt sie gesondert als unbestätigt. Passt kein Dokument, erfährt der Assistent das und
 wie viele weggelassen wurden. In Datenbanken, in denen kein Dokument einen erfassten Typ hat, erfährt er auch das und
-sucht stattdessen nach Text oder Bedeutung.
+sucht stattdessen nach Text oder Bedeutung. Die Liste vergleicht nur erfasste Namen: Ein Beleg, der unter der
+Franchise-Firma erfasst ist, erscheint nicht in einer Liste der Belege der Marke, während die
+[Tabellenextraktion](#tabellenextraktion) auch den Text nach dem Namen durchsucht.
 
 ### Tabellenextraktion
 
@@ -201,6 +203,9 @@ Jedes Dokument im Bereich an den genannten Orten wird gelesen; keine Suche entsc
 muss das Modell sie nicht zuerst finden oder auswählen. Eine Antwort extrahiert jedes ausgewählte Dokument, der Chat
 zeigt die ersten 100 Zeilen, und die ganze Tabelle ist eine CSV-Datei, die an die Antwort angehängt ist (über die API
 ein Download-Link). Die Zusammenfassung beginnt mit der Anfrage wie verstanden, sodass sich eine falsche Lesung zeigt.
+Wurden Dokumente nur ausgelassen, weil für sie ein anderer Name erfasst ist, wird der Assistent angewiesen, am Ende
+seiner Antwort zu sagen, wie viele es waren und warum, da passende darunter sein können; siehe
+[Lieferanten, Marken und andere Namen](../14_knowledge_extraction_agent/#lieferanten-marken-und-andere-namen).
 Standardmässig läuft die Extraktion ohne Rückfrage; eine Auswahl über **Höchstens Dokumente pro Tabelle** wird nicht
 gelesen, und das Modell erfährt, wie es sie eingrenzen kann. Dasselbe gilt, wenn ein anderer Agent diesen fragt,
 unabhängig davon, was das Profil sagt.

@@ -12608,6 +12608,13 @@ export const HandedBackTableSchema = {
       description: "Whether the table holds only a sample of the selection.",
       default: false,
     },
+    matches_may_be_missing: {
+      type: "boolean",
+      title: "Matches May Be Missing",
+      description:
+        "Whether wanted documents may be among those left out by a recorded name.",
+      default: false,
+    },
   },
   type: "object",
   required: ["extraction_id", "table", "file", "summary"],
@@ -26838,6 +26845,13 @@ export const RecordsExtractedEventSchema = {
       title: "Sample",
       description:
         "Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.",
+      default: false,
+    },
+    matches_may_be_missing: {
+      type: "boolean",
+      title: "Matches May Be Missing",
+      description:
+        "Whether documents were left out only because another party is recorded, so wanted ones may be among them; the summary says how many and why.",
       default: false,
     },
     tool_call_id: {
@@ -52007,6 +52021,13 @@ export const RecordsExtractedEventWritableSchema = {
       title: "Sample",
       description:
         "Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.",
+      default: false,
+    },
+    matches_may_be_missing: {
+      type: "boolean",
+      title: "Matches May Be Missing",
+      description:
+        "Whether documents were left out only because another party is recorded, so wanted ones may be among them; the summary says how many and why.",
       default: false,
     },
     tool_call_id: {
