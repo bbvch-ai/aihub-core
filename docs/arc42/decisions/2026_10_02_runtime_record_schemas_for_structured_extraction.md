@@ -85,6 +85,9 @@ cell is visible, a made-up rate is not. The column is recognised by its name (`v
 model made gemma-4-31B-it stall on every call. Each answer is checked before windows are merged, since a wrong rate in
 one window would contradict the right one in the next and keep the line twice.
 
+One place that names a percentage as tax makes it valid for every line, so that place has to be clear. "Excl. VAT" only
+says how prices are meant: a percentage right beside it counts only when the document states no other rate clearly.
+
 ### Considered and rejected
 
 - **Letting the model return free-form JSON and parsing it leniently.** It abandons the strict path every other caller

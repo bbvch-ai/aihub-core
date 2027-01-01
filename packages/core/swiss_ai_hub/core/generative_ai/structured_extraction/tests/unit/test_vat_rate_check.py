@@ -129,6 +129,102 @@ def test_a_percentage_the_document_does_not_label_as_tax_is_emptied(text: str) -
     assert _rate(text, 13.0) is None
 
 
+_POSITIONS = (
+    "| Pos. | Beschreibung | Anz. | Preis | % | Betrag |\n|---|---|---|---|---|---|\n"
+    "| 1 | Webdomain | 1.00 | 5.60 | 13 | 4.87 |\n{between}| 2 | Datenbank | 1.00 | 5.40 | 13 | 4.70 |\n"
+)
+_FOOTER = "\nMWST 8.10 % auf 1'219.24 = 98.76"
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Reseller Rabatt 13 %",
+        "Alle Preise exkl. MWST 13 % Reseller Rabatt",
+        "Alle Preise exkl. MWST. 13 % Reseller Rabatt",
+        "Alle Preise exkl. MWST. 13 % Partnerkondition",
+        "Preise in CHF exkl. MWST - 13 % Reseller Rabatt",
+        "Reseller Rabatt auf alle Abos: 13 % MWST exkl.",
+        "Reseller Rabatt, 13 % exkl. MWST",
+        "Reseller Rabatt CHF 182.18 (13 %) exkl. MWST",
+        "Reseller 13 %, Preise exkl. MWST",
+        "Partnerkonditionen 13 %. Preise exkl. gesetzl. MWST",
+        "Reseller 13 %, TVA non comprise",
+    ],
+)
+def test_a_discount_beside_a_note_on_prices_is_no_tax_rate(note: str) -> None:
+    text = f"{note}\n\n{_POSITIONS.format(between='')}{_FOOTER}"
+
+    assert _rate(text, 13.0) is None
+    assert _rate(text, 8.1) == 8.1
+
+
+@pytest.mark.parametrize("note", ["13 % exkl. MWST", "Alle Preise exkl. MWST. 13 % auf alle Abos"])
+@pytest.mark.parametrize(
+    "stated",
+    [
+        "| Pos | Preis | MWST % |\n|---|---|---|\n| 1 | 100.00 | 8.1 |",
+        "| Pos | Preis | MWST-Satz |\n|---|---|---|\n| 1 | 100.00 | 0.081 |",
+        "| Satz | exkl. MWST | inkl. MWST |\n|---|---|---|\n| 8.1 | 100.00 | 108.10 |",
+        "| Rechnung 1 | | |\n| Pos | Preis | MWST % |\n| 1 | 100.00 | 8.1 |",
+        "| Netto | 100.00 |\n| MWST-Satz | 8.1 |",
+        "MWST-Satz: 8.1",
+    ],
+)
+def test_a_rate_stated_without_a_percent_sign_rules_out_a_discount_beside_a_note(note: str, stated: str) -> None:
+    text = f"{note}\n\n{stated}"
+
+    assert _rate(text, 13.0) is None
+    assert _rate(text, 8.1) == 8.1
+
+
+@pytest.mark.parametrize("note", ["Reseller 13 %, Preise exkl. MWST", "Alle Preise exkl. MWST. 13 % Reseller Rabatt"])
+def test_a_discount_beside_a_note_on_prices_is_no_tax_rate_without_a_stated_rate_either(note: str) -> None:
+    assert _rate(note, 13.0) is None
+
+
+@pytest.mark.parametrize("row", ["| | | | | MWST | 98.76 |\n", "| MWST | MWST | MWST | MWST | MWST | 98.76 |\n"])
+def test_a_line_of_the_totals_between_positions_does_not_head_their_columns(row: str) -> None:
+    text = _POSITIONS.format(between=row) + _FOOTER
+
+    assert _rate(text, 13.0) is None
+    assert _rate(text, 8.1) == 8.1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "MWST 8.1 % 8.10\nMWST 2.6 % 1.30",
+        "Hosting exkl. 2.6 % MWST\nMWST 8.1 % 8.10",
+        "Total inkl. MWST 2.6 %\nMWST 8.1 % 8.10",
+        "Total inkl. MWST (2.6 %)\nMWST 8.1 % 8.10",
+        "Total inkl. MwSt. 2.6 %\nMWST 8.1 % 8.10",
+        "Total inkl. MWST. 2.6 % CHF 1.30\nMWST 8.1 % 8.10",
+        "Total inkl. MwSt. 2.6 Prozent auf 50.00\nMWST 8.1 % 8.10",
+        "Preise exkl. MWST zum Satz von 2.6 %\nMWST 8.1 % 8.10",
+        "| Satz | Basis | MWST |\n|---|---|---|\n| 8.1 % | 100.00 | 8.10 |\n| 2.6 % | 50.00 | 1.30 |",
+    ],
+)
+def test_every_rate_of_a_document_with_two_is_kept(text: str) -> None:
+    assert _rate(text, 8.1) == 8.1
+    assert _rate(text, 2.6) == 2.6
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Preise 8.1 % exkl. MWST",
+        "Alle Preise exkl. MWST, derzeit 8.1 %",
+        "Total MWST 8.10\nAlle Preise exkl. MWST, derzeit 8.1 %",
+        "inkl. MwSt. 8.1 %",
+        "inkl. MWST 8.1 %, Rabatt 5 %",
+        "inkl. MWST 8.1 % Rabatt 5 %",
+    ],
+)
+def test_a_rate_beside_a_note_on_prices_is_kept_when_no_other_is_stated(text: str) -> None:
+    assert _rate(text, 8.1) == 8.1
+
+
 def test_a_rate_the_document_never_states_is_emptied() -> None:
     assert _rate("MWST 8.1 %", 7.7) is None
 
@@ -203,6 +299,8 @@ def test_the_vat_rate_column_is_recognised_by_its_name(name: str, is_rate: bool)
         "MWST 8.1 % " * 20_000,
         "MWST" + " 8.1 %" * 30_000,
         "MWST 8,1 %, " * 20_000,
+        "exkl. MWST 13 % " * 20_000,
+        "exkl. " * 40_000 + "MWST 13 %",
     ],
     ids=[
         "underscores",
@@ -213,6 +311,8 @@ def test_the_vat_rate_column_is_recognised_by_its_name(name: str, is_rate: bool)
         "many rates in a line",
         "one label",
         "commas",
+        "notes on prices",
+        "many notes before one label",
     ],
 )
 def test_the_time_stays_in_proportion_to_the_document(text: str) -> None:
