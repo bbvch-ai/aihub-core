@@ -73,7 +73,8 @@ async def test_a_document_of_another_kind_is_skipped_unread_and_named_by_its_own
 
     assert result.skipped
     assert result.records == []
-    assert result.document_match is not None and result.document_match.reason == "Franchise Agreement"
+    assert result.document_match is not None
+    assert result.document_match.reason == "Franchise Agreement"
     assert model.extraction_calls == []
 
 
@@ -88,7 +89,8 @@ async def test_a_document_that_may_be_of_the_kind_is_read_whole_and_says_when_it
 
     assert result.window_count > 1
     assert [record.values["position"] for record in result.records] == list(range(1, 301))
-    assert result.document_match is not None and result.document_match.unsure is unsure
+    assert result.document_match is not None
+    assert result.document_match.unsure is unsure
 
 
 @pytest.mark.asyncio
@@ -105,7 +107,8 @@ async def test_a_document_must_be_of_every_kind(relations: dict[str, str], skipp
     result = await _Model(dict(relations)).extract(["a", "b"])
 
     assert result.skipped is skipped
-    assert result.document_match is not None and result.document_match.unsure is unsure
+    assert result.document_match is not None
+    assert result.document_match.unsure is unsure
 
 
 @pytest.mark.asyncio
@@ -113,13 +116,16 @@ async def test_a_malformed_answer_leaves_the_kind_open_instead_of_losing_the_doc
     result = await _Model({"rental agreements": ValueError("cut off")}).extract(["rental agreements"])
 
     assert len(result.records) == 3
-    assert result.document_match is not None and result.document_match.unsure
+    assert result.document_match is not None
+    assert result.document_match.unsure
 
 
 @pytest.mark.asyncio
 async def test_a_failing_gateway_raises() -> None:
+    model = _Model({"rental agreements": RuntimeError("gateway down")})
+
     with pytest.raises(RuntimeError, match="gateway down"):
-        await _Model({"rental agreements": RuntimeError("gateway down")}).extract(["rental agreements"])
+        await model.extract(["rental agreements"])
 
 
 @pytest.mark.asyncio
@@ -141,7 +147,8 @@ async def test_the_kind_and_the_document_condition_both_have_to_hold(
     result = await model.extract(["rental agreements"], document_condition="with Hooli")
 
     assert result.skipped is skipped
-    assert result.document_match is not None and result.document_match.unsure is unsure
+    assert result.document_match is not None
+    assert result.document_match.unsure is unsure
     assert all(arguments["document_condition"] == "with Hooli" for arguments in model.extraction_calls)
 
 
@@ -207,7 +214,8 @@ def test_the_prompt_shows_the_kind_the_title_and_the_text_and_explains_every_rel
     assert "Mietverträge" in (system.content or "")
     assert all(f'"{relation}"' in (system.content or "") for relation in ("same", "similar", "other", "unknown"))
     assert "document_kind" in (system.content or "")
-    assert "scan_17.pdf" in (user.content or "") and "ein {{ Text }} aus % 1" in (user.content or "")
+    assert "scan_17.pdf" in (user.content or "")
+    assert "ein {{ Text }} aus % 1" in (user.content or "")
 
 
 def test_the_model_names_the_kind_before_it_relates_it() -> None:
