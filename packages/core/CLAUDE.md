@@ -675,9 +675,9 @@ must be loaded explicitly when constructing settings instances.
 
 OpenTelemetry: `SmartTracer` for span creation, `@trace_fn` decorator for automatic function tracing.
 
-`TelemetryRedactor` masks credentials in every log record and exported span: values of secret settings,
-known shapes (`sk-…`, `Bearer …`, JWT, `enc:v1:…`) and values under a secret name (`client_secret=…`, `"password": "…"`).
-It is a safety net. Keep secrets in `SecretStr`, because an unknown shape under a harmless name is not recognised.
+`TelemetryRedactor` masks credentials in every log record and exported span: values of secret settings, known shapes
+(`sk-…`, `Bearer …`, JWT, `enc:v1:…`) and values under a secret name (`client_secret=…`, `"password": "…"`). It is a
+safety net. Keep secrets in `SecretStr`, because an unknown shape under a harmless name is not recognised.
 
 ## Displayers
 
@@ -893,7 +893,10 @@ read no agent configuration:
   flag for it to `RecordField`: one more property there makes gemma-4-31B-it stall in strict structured output. Without
   the check models read a discount as VAT. The whole document counts, because the rate of a line often stands only in
   the totals. The prompt forbids calculating a tax rate or amount. "Price excl. VAT" or "incl. VAT" is a note on a price
-  and labels no rate. Excel stores 8.1 % as 0.081, so a fraction in a table also counts as its percentage.
+  and labels no rate below it. A percentage right beside such a note ("13 % excl. VAT") can be the tax or a discount, so
+  it counts only when the document states no other rate clearly. "MWST" beside an amount in a later table row is a line
+  of the totals and does not head the cells below it. Excel stores 8.1 % as 0.081, so a fraction in a table also counts
+  as its percentage.
 - **Failure:** malformed output fails that document as a whole with a `failure_reason`, never with a partial list.
   Infrastructure errors still raise.
 
