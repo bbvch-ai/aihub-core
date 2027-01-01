@@ -77,6 +77,7 @@ class ExtractionPlanner:
                 SELECTION_TIMEOUT_SECONDS,
                 restricting_types=KnowledgeDocumentScope.types_of(config.knowledge_documents.document_types),
                 strict_types=config.knowledge_documents.strict_types,
+                named_limit=ceiling,
             )
             if not selected.documents:
                 return ExtractionPlanner.answer(request, ExtractionPlanner._nothing_selected(selected, t))

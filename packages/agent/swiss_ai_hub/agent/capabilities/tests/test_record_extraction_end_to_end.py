@@ -182,6 +182,7 @@ def _stub(
         timeout_seconds=20.0,
         restricting_types=None,
         strict_types=False,
+        named_limit=None,
     ):
         documents = selections[selection.any_of[0].content_query]
         return KnowledgeDocumentSelectionResult(documents=documents[:limit], truncated=len(documents) > limit)

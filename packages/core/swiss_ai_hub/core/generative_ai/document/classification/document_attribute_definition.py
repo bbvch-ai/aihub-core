@@ -33,6 +33,13 @@ class DocumentAttributeDefinition(BaseModel):
             "request may name in other words; a text condition on it can confirm a match but never exclude"
         ),
     ] = False
+    names_a_party: Annotated[
+        bool,
+        Field(
+            description="The value is the name of an organisation or person, of which ingestion records one where a "
+            "document may state several, such as the operator of a shop but not its brand"
+        ),
+    ] = False
 
     @property
     def is_derived(self) -> bool:

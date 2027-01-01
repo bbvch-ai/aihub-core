@@ -51,6 +51,15 @@ by what ingestion stored.
     `DocumentAttributeDefinition.freely_worded`) is matched by its text but never excluded by it; a mismatch is unknown.
     A request names "Swiss" where the document wrote "Switzerland", "Zürich" or "Schweiz", and a contract governed by
     Swiss law was left out before reading. Names and identifiers still exclude on a mismatch.
+  - *Amended 2027-01-01 (private#630):* a party's name (issuer, recipient, parties, participants,
+    `DocumentAttributeDefinition.names_a_party`) excludes a document only when the document's text does not contain it
+    either. Ingestion records one issuer, by its legal name, so a franchise receipt is stored under its operator and an
+    invoice under the agency it is billed to, and a request for the brand or the customer left them out unread. The
+    selector searches the texts of the documents excluded by names alone, as whole words with any punctuation, and a hit
+    is unknown, so the judge decides. This needs no new classification of stored documents. Types, numbers, dates and
+    amounts exclude as before. When the search runs out of time, or its hits would push the request over the profile's
+    document ceiling, the filter stays as it was and the counts say so. `list_knowledge_documents` does not search the
+    texts, since no judge follows a listing.
   - A stored date covers the whole span its precision states ("März 2025" is all of March). Stored dates and periods
     match when they overlap the range, as path dates do.
 - **The request's period also applies to the document's own date, but only with a filter.** When the reading names a

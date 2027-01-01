@@ -46,7 +46,10 @@ class DocumentTypeCatalog:
             attribute=_A.REFERENCE_NUMBER, value_type=_V.TEXT, meaning="The document's own number"
         ),
         DocumentAttributeDefinition(
-            attribute=_A.ISSUER, value_type=_V.TEXT, meaning="The organisation that issued or sent the document"
+            attribute=_A.ISSUER,
+            value_type=_V.TEXT,
+            meaning="The organisation that issued or sent the document",
+            names_a_party=True,
         ),
         DocumentAttributeDefinition(
             attribute=_A.ISSUER_TAX_ID,
@@ -57,12 +60,14 @@ class DocumentTypeCatalog:
             attribute=_A.RECIPIENT,
             value_type=_V.TEXT,
             meaning="The organisation or person the document is addressed to, not a contact person within it",
+            names_a_party=True,
         ),
         DocumentAttributeDefinition(
             attribute=_A.PARTIES,
             value_type=_V.TEXT_LIST,
             meaning="Every party the document names as issuer, recipient or participant",
             derived_from=[_A.ISSUER, _A.RECIPIENT, _A.PARTICIPANTS],
+            names_a_party=True,
         ),
         DocumentAttributeDefinition(
             attribute=_A.TOTAL_AMOUNT, value_type=_V.AMOUNT, meaning="The final total amount the document states"
@@ -134,6 +139,7 @@ class DocumentTypeCatalog:
                 "address or a domain, and never a party a message only mentions"
             ),
             max_items=10,
+            names_a_party=True,
         ),
     )
 

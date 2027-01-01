@@ -89,14 +89,38 @@ class KnowledgeDocumentListing(BaseModel):
         period: Annotated[
             PathDateRange | None, "The request's period, matched against each document's own date"
         ] = None,
+        named_in_text: Annotated[
+            frozenset[tuple[str, str, str]], "Keys of documents whose text contains the names their values lack"
+        ] = frozenset(),
     ) -> tuple[Self, DocumentMetadataCounts]:
         """The documents a metadata filter keeps (every one it does not exclude), in order, with the counts. A filter
         that leaves out every document is set aside rather than answering "nothing matches": the stored values or the
         model's reading of the request are wrong far more often than a request asks for nothing, and the judge still
-        reads the filter in words."""
-        outcomes = [(document, metadata_filter.verdict(document, period)) for document in self.documents]
+        reads the filter in words. A document in `named_in_text` is unknown rather than excluded: ingestion records
+        one party where a document may state several, so the judge decides what the name in its text means."""
+        outcomes = [
+            (
+                document,
+                DocumentMetadataVerdict.UNKNOWN
+                if document.key in named_in_text
+                else metadata_filter.verdict(document, period),
+            )
+            for document in self.documents
+        ]
         kept = [document for document, verdict in outcomes if verdict is not DocumentMetadataVerdict.EXCLUDED]
-        counts = DocumentMetadataCounts.collect([(document.path, verdict) for document, verdict in outcomes])
+        by_name = [
+            document
+            for document, verdict in outcomes
+            if verdict is DocumentMetadataVerdict.EXCLUDED and metadata_filter.unmet_names(document, period)
+        ]
+        counts = DocumentMetadataCounts.collect(
+            [(document.path, verdict) for document, verdict in outcomes]
+        ).model_copy(
+            update={
+                "excluded_by_name": len(by_name),
+                "named_in_text": sum(document.key in named_in_text for document in self.documents),
+            }
+        )
         if self.documents and not kept:
             return self, counts.model_copy(update={"set_aside": True})
         return self.model_copy(update={"documents": kept}), counts

@@ -80,6 +80,25 @@ class DocumentMetadataFilter(BaseModel):
             verdicts.append(dated.verdict(document))
         return DocumentMetadataVerdict.combined(verdicts)
 
+    def unmet_names(
+        self,
+        document: KnowledgeDocumentSummary,
+        period: Annotated[PathDateRange | None, "The request's period, as `verdict` takes it"] = None,
+    ) -> list[DocumentAttributeCondition]:
+        """The conditions on a party's name that alone exclude the document; empty when it is kept, or when its type,
+        its date or another value excludes it as well, since finding the name in its text would then change nothing."""
+        unmet = [
+            condition
+            for condition in self.conditions
+            if condition.definition.names_a_party and condition.verdict(document) is DocumentMetadataVerdict.EXCLUDED
+        ]
+        others = self.model_copy(
+            update={"conditions": [condition for condition in self.conditions if condition not in unmet]}
+        )
+        if not unmet or others.verdict(document, period) is DocumentMetadataVerdict.EXCLUDED:
+            return []
+        return unmet
+
     def allows_type(self, document_type: DocumentType) -> bool:
         """Whether a document of this type is kept: of a wanted type, of one next to it, or with no type filter."""
         if not self.types or document_type in self.types:
