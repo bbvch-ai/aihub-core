@@ -159,6 +159,25 @@ def test_a_discount_beside_a_note_on_prices_is_no_tax_rate(note: str) -> None:
     assert _rate(text, 8.1) == 8.1
 
 
+@pytest.mark.parametrize("note", ["13 % exkl. MWST", "Alle Preise exkl. MWST. 13 % auf alle Abos"])
+@pytest.mark.parametrize(
+    "stated",
+    [
+        "| Pos | Preis | MWST % |\n|---|---|---|\n| 1 | 100.00 | 8.1 |",
+        "| Pos | Preis | MWST-Satz |\n|---|---|---|\n| 1 | 100.00 | 0.081 |",
+        "| Satz | exkl. MWST | inkl. MWST |\n|---|---|---|\n| 8.1 | 100.00 | 108.10 |",
+        "| Rechnung 1 | | |\n| Pos | Preis | MWST % |\n| 1 | 100.00 | 8.1 |",
+        "| Netto | 100.00 |\n| MWST-Satz | 8.1 |",
+        "MWST-Satz: 8.1",
+    ],
+)
+def test_a_rate_stated_without_a_percent_sign_rules_out_a_discount_beside_a_note(note: str, stated: str) -> None:
+    text = f"{note}\n\n{stated}"
+
+    assert _rate(text, 13.0) is None
+    assert _rate(text, 8.1) == 8.1
+
+
 @pytest.mark.parametrize("note", ["Reseller 13 %, Preise exkl. MWST", "Alle Preise exkl. MWST. 13 % Reseller Rabatt"])
 def test_a_discount_beside_a_note_on_prices_is_no_tax_rate_without_a_stated_rate_either(note: str) -> None:
     assert _rate(note, 13.0) is None
@@ -179,6 +198,9 @@ def test_a_line_of_the_totals_between_positions_does_not_head_their_columns(row:
         "Hosting exkl. 2.6 % MWST\nMWST 8.1 % 8.10",
         "Total inkl. MWST 2.6 %\nMWST 8.1 % 8.10",
         "Total inkl. MWST (2.6 %)\nMWST 8.1 % 8.10",
+        "Total inkl. MwSt. 2.6 %\nMWST 8.1 % 8.10",
+        "Total inkl. MWST. 2.6 % CHF 1.30\nMWST 8.1 % 8.10",
+        "Total inkl. MwSt. 2.6 Prozent auf 50.00\nMWST 8.1 % 8.10",
         "Preise exkl. MWST zum Satz von 2.6 %\nMWST 8.1 % 8.10",
         "| Satz | Basis | MWST |\n|---|---|---|\n| 8.1 % | 100.00 | 8.10 |\n| 2.6 % | 50.00 | 1.30 |",
     ],
