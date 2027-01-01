@@ -516,14 +516,14 @@ the model:
     can name them, and `TypeBoundary.refusal` answers a reading that names only such types before anything is read (KEA
     discover step, `ExtractionStart`, `ExtractionCallReading`). `UnderstoodRequest` names the profile's types.
   - **The profile's condition is read apart** (aihub-core-private#609). `ProfileInstructionReading` reads the
-    instruction prompt into a `ProfileCondition` (document condition, types, values, rows) in a call of its own, next to
-    `ExtractionRequestReading` in `WholeScopeRequest.read`: read together, Kimi drops the profile's supplier when the
-    message names another. It is kept on `ExtractionRequestAnswer.profile_condition`, outside the schema the model
-    fills, and joined by code through `bounded_filter`, `bounded_document_condition` and `bounded_rows`: use these, not
-    the request's own fields, wherever documents are selected or judged. `ProfileBoundary.refusal` answers a request
-    that contradicts it (`profile_conflict`, kept only when the name stands in the user's words) before anything is
-    read; `ProfileBoundary.lines` names it in the answer, the form and the discovery loop. Instructions that cannot be
-    read stop the request (`UnreadableProfileInstructionsError`, answered with a message of its own). ADR
+    instruction prompt into a `ProfileCondition` (kind, document condition, types, values, rows) in a call of its own,
+    next to `ExtractionRequestReading` in `WholeScopeRequest.read`: read together, Kimi drops the profile's supplier
+    when the message names another. It is kept on `ExtractionRequestAnswer.profile_condition`, outside the schema the
+    model fills, and joined by code through `bounded_filter`, `bounded_document_condition` and `bounded_rows`: use
+    these, not the request's own fields, wherever documents are selected or judged. `ProfileBoundary.refusal` answers a
+    request that contradicts it (`profile_conflict`, kept only when the name stands in the user's words) before anything
+    is read; `ProfileBoundary.lines` names it in the answer, the form and the discovery loop. Instructions that cannot
+    be read stop the request (`UnreadableProfileInstructionsError`, answered with a message of its own). ADR
     `2026_12_28_profile_condition_read_apart_from_the_request`.
   - **A collection outside the profile is refused.** The reading reports the collections the request names that the
     scope does not list (`outside_collections`); without that field a model left the location empty, which reads every
@@ -600,6 +600,15 @@ the model:
     `SUMMARY_BYTES`. Failure and skip reasons pass through `DocumentRecordExtraction._one_line`, so model output cannot
     break the summary's list. The Universal Agent's `extract_records` gets its document condition from the request's
     words, through the same reading step.
+  - **Kind of document** (ADR `2027_01_01_kind_of_document_judged_in_a_call_of_its_own`). A kind narrower than a type
+    ("rental agreements") is read into `kind_condition`, by the request's reading and by the profile's, never into
+    `document_condition`. `ExtractionRequestAnswer.bounded_kinds` joins the two and rides as `document_kinds` on
+    `ExtractRecordsEvent`, the waiting sample and `ExtractionRun` to core's `DocumentKindCheck`.
+    `ReadConditions.narrower_kind` drops the name of a type itself ("agreements"), `beyond_kind` a condition that only
+    repeats the kind, and `with_a_conflict_the_profile_sets` a conflict with something the profile does not limit.
+    Whether the request's kind is another than the profile's is for `RequestedKind` (the check a document gets), never
+    for the reading model: Kimi refused "leases" for "only rental agreements". A Document Condition written into the
+    form drops the kind understood before (`ExtractionRequestAnswers.replaced_kind`).
   - **Period by path** (#2349, ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`). The selection's
     `path_date_range` is applied by core's `KnowledgeDocumentSelector` and never written into `document_condition`.
     `ExtractionRun` carries it as `period` with the selector's `PathDateCounts` as `path_dates`. `ExtractionPlanner`

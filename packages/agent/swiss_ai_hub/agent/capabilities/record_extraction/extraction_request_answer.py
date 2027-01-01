@@ -56,6 +56,22 @@ class ExtractionRequestAnswer(ExtractionRequestPlainAnswer):
         widened = super().without_period_folders(message)
         return self if self.refused_collections and not widened.locations else widened
 
+    def with_a_conflict_the_profile_sets(
+        self,
+        is_another_kind: Annotated[
+            bool | None, "Whether the kind the request names is another than the profile's; None when a side names none"
+        ],
+    ) -> Self:
+        """No conflict on something the profile's instructions leave open; without them there is none to show. Two
+        kinds no document can both be are one even when the model that read the request saw none."""
+        profile = self.profile_condition
+        if profile is None:
+            return self
+        for conflict in (self.profile_conflict, self.kind_condition if is_another_kind else None):
+            if conflict and profile.can_be_contradicted_by(conflict, self.kind_condition, is_another_kind):
+                return self.model_copy(update={"profile_conflict": conflict})
+        return self.model_copy(update={"profile_conflict": None})
+
     @property
     def bounded_filter(self) -> DocumentMetadataFilter | None:
         """The request's types and values and the profile's, all of which must hold."""
@@ -66,6 +82,13 @@ class ExtractionRequestAnswer(ExtractionRequestPlainAnswer):
             profile.allowed_types(self.document_types) or profile.document_types,
             [*profile.attribute_conditions, *self.attribute_conditions],
         )
+
+    @property
+    def bounded_kinds(self) -> list[str]:
+        """The kind of document the request names and the one the profile does; a document must be of both."""
+        profile_kind = self.profile_condition.kind_condition if self.profile_condition else None
+        kinds = {kind.casefold(): kind for kind in (profile_kind, self.kind_condition) if kind}
+        return list(reversed(kinds.values()))
 
     def bounded_document_condition(self, t: LocaleHandler) -> str | None:
         """Both document conditions in words, as the judge reads them. A side stated only as recorded values is put

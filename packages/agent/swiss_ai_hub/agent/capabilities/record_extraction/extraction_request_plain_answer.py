@@ -2,7 +2,7 @@ import logging
 import re
 from typing import Annotated, Self
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from swiss_ai_hub.core.generative_ai import (
     DocumentAttributeCondition,
     DocumentMetadataFilter,
@@ -69,6 +69,14 @@ class ExtractionRequestPlainAnswer(BaseModel):
             "themselves."
         ),
     ] = None
+    kind_condition: Annotated[
+        str | None,
+        Field(
+            description="The kind of document the request asks for when it is narrower than a general type, in the "
+            "user's words, e.g. 'rental agreements', 'NDAs', 'hotel bills'. Null when the request names only a type, "
+            "such as invoices, contracts, agreements or credit notes, or no kind at all."
+        ),
+    ] = None
     period_start: Annotated[
         str | None,
         Field(
@@ -125,9 +133,9 @@ class ExtractionRequestPlainAnswer(BaseModel):
     profile_conflict: Annotated[
         str | None,
         Field(
-            description="The other supplier, party, number or status the message names than the profile's instructions "
-            "allow, that name alone as the message writes it, e.g. 'Initech' when they allow only Hooli; else null, "
-            "also for a request for all documents."
+            description="The other supplier, party, number, status or kind of document the message names than the "
+            "profile's instructions allow, that name alone as the message writes it, e.g. 'Initech' when they allow "
+            "only Hooli; else null, also for a request for all documents."
         ),
     ] = None
     outside_collections: Annotated[
@@ -147,6 +155,16 @@ class ExtractionRequestPlainAnswer(BaseModel):
     @classmethod
     def known_attributes_only(cls, conditions: object) -> object:
         return ReadConditions.known_attributes(conditions)
+
+    @field_validator("kind_condition", mode="before")
+    @classmethod
+    def narrower_kind_only(cls, kind: object) -> object:
+        return ReadConditions.narrower_kind(kind)
+
+    @model_validator(mode="after")
+    def kind_stated_once(self) -> Self:
+        self.document_condition = ReadConditions.beyond_kind(self.document_condition, self.kind_condition)
+        return self
 
     @property
     def path_date_range(self) -> PathDateRange | None:

@@ -400,7 +400,8 @@ class ExtractionTable:
         """The user's condition, cut before the period is appended so the period is never what the cut drops."""
         key = SUMMARY_KEY
         cut = ExtractionTable._cut(run.document_condition) if run.document_condition else None
-        condition = DocumentConditionText.of(cut, run.period, t)
+        kinds = [ExtractionTable._cut(kind) for kind in run.document_kinds]
+        condition = DocumentConditionText.of(cut, run.period, t, kinds=kinds)
         lines = [t(f"{key}.document_condition", condition=condition)] if condition else []
         if run.path_dates is not None:
             lines.extend(ExtractionTable.path_date_lines(run.path_dates, t))

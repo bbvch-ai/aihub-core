@@ -43,12 +43,13 @@ flowchart LR
    by the confirmed location. A file the user names, by its path or only by its name, with or without the extension,
    means that file alone, not the folder it is in. No search decides which documents count, so a document is never
    missed because it words things differently from the request. A supplier, a party or a status is not a place but a
-   *document condition* (*"from Acme"*, *"signed versions only"*), checked at the start of each document. A value the
-   rows carry themselves, such as the supplier on each line of a statement, stays a condition on the rows, and so does a
-   period on lines that carry their own date, such as *statement lines from February 2025*: it filters the rows and is
-   not matched against the paths, since a statement's path names the day it was issued, not the days of its bookings. A
-   year, a quarter or any other period is never a place either: it is read as dates and matched against the dates in the
-   paths, so a document whose path dates it outside the period is not read (see
+   *document condition* (*"from Acme"*, *"signed versions only"*), checked at the start of each document. So is a kind
+   of document narrower than its type, such as *transportation agreements* among all contracts. A value the rows carry
+   themselves, such as the supplier on each line of a statement, stays a condition on the rows, and so does a period on
+   lines that carry their own date, such as *statement lines from February 2025*: it filters the rows and is not matched
+   against the paths, since a statement's path names the day it was issued, not the days of its bookings. A year, a
+   quarter or any other period is never a place either: it is read as dates and matched against the dates in the paths,
+   so a document whose path dates it outside the period is not read (see
    [Periods and dates in paths](#periods-and-dates-in-paths)). With [Discovery mode](#discovery-mode) on, the model
    searches for the documents instead.
 4. **Design the columns.** The columns are designed from the user's words, such as *date, item, amount, currency*. A
@@ -62,13 +63,14 @@ flowchart LR
    is not counted twice. A row that may not meet the condition is kept and marked *unsure* in a **Match** column, so a
    person can check it instead of it being dropped. A document whose start contradicts the document condition, for
    example by naming another supplier, is not read further: it gives no rows and is listed with its reason under
-   "Skipped". A document whose start does not settle it is read whole, and its rows are marked *unsure, please check*.
-   The period is part of that check only where the path leaves it open: a document whose path dates it wholly inside the
-   period is not checked against it. An amount the document does not print is left empty rather than worked out. Where a
-   table holds an amount before and after a discount and the two do not fit the discount in percent, the amount before
-   it is left out, and the summary names the document with the figures read: they were misread, there is a further
-   deduction, or the document is wrong. Documents with a row that has no amount after the discount are named too, since
-   a total over them may be too low.
+   "Skipped". A document whose start does not settle it is read whole, and its rows are marked *unsure, please check*. A
+   kind of document is checked first, in a step of its own: a document of another kind is skipped with its own kind as
+   the reason, and one of a similar kind is read and marked *unsure*. The period is part of that check only where the
+   path leaves it open: a document whose path dates it wholly inside the period is not checked against it. An amount the
+   document does not print is left empty rather than worked out. Where a table holds an amount before and after a
+   discount and the two do not fit the discount in percent, the amount before it is left out, and the summary names the
+   document with the figures read: they were misread, there is a further deduction, or the document is wrong. Documents
+   with a row that has no amount after the discount are named too, since a total over them may be too low.
 6. **Answer.** The answer shows the first rows of the table (up to 100), followed by the summary, and the whole table as
    a CSV file: attached to the answer in the chat, a download link through the API. A document that could not be read is
    listed under the table with the reason; the other documents' rows are unaffected. Documents that were read but gave
@@ -113,7 +115,8 @@ fields:
   which folders hold what, or how to read a value. A condition written here, such as *only the contracts with Hooli*,
   applies to every request of the profile, together with any condition the request adds, and the answer names it as
   *Condition from the profile*. It is read apart from the request, so a request can narrow it but never replace it: when
-  a request asks for something else (*"contracts with Initech"*), nothing is read, and the answer names both. It is
+  a request asks for something else (*"contracts with Initech"*), nothing is read, and the answer names both. The same
+  holds for a kind of document: a profile for *only hosting agreements* refuses *"all transportation agreements"*. It is
   still a model that reads the sentence, so use the collections, the path filter and the document type, which code
   enforces, for what a profile must never read.
 - **Document Type**: the one type the profile reads. The list shows only the types ingestion classified in the profile's
@@ -364,7 +367,9 @@ of such a document, a notice apart from its answer names it. See the ADR
 `2026_10_21_partial_reads_of_long_documents_in_record_extraction`.
 
 A long document that fails the document condition is read only in its first part: its start decides, and its other parts
-are not read at all. See the ADR `2026_11_18_document_condition_judged_in_the_first_extraction_window`.
+are not read at all. See the ADR `2026_11_18_document_condition_judged_in_the_first_extraction_window`. A document of
+another kind than the requested one is not read even that far: its title and opening decide. See the ADR
+`2027_01_01_kind_of_document_judged_in_a_call_of_its_own`.
 
 ## What it does *not* do
 
