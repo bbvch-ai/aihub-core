@@ -886,9 +886,11 @@ read no agent configuration:
   `tests/unit/fixtures/`). Only a stated contradicting fact gives "no": the document is then
   `DocumentExtractionResult.skipped_by` (no records, `skipped`, never `failed`) and its other windows are not read.
   "yes" and "unsure" read the other windows side by side as before, without the condition, and the result carries the
-  `document_match`. Each verdict is set on the current span (`extraction.document.path`,
-  `extraction.document_condition.verdict`, `.reason`) and logged, so false skips can be sampled later. ADR
-  `2026_11_18_document_condition_judged_in_the_first_extraction_window`.
+  `document_match`. `named_in_text=True` (a document only the name in its text kept in the selection, private#630) adds
+  that a shop may trade under a brand its operator's receipt names further down; never add it for every document, since
+  a model then takes a longer name for the brand it contains. Each verdict is set on the current span
+  (`extraction.document.path`, `extraction.document_condition.verdict`, `.reason`) and logged, so false skips can be
+  sampled later. ADR `2026_11_18_document_condition_judged_in_the_first_extraction_window`.
 - **VAT rates:** `VatRateCheck` recognises a VAT rate column by its name (`vat_rate`) and empties a rate in it that the
   document does not label as tax (MWST, USt, VAT, TVA, IVA) in its line, cell, column or the cell beside it. It runs on
   every model answer before overlapping windows are merged, because a wrong rate in one window would keep the line

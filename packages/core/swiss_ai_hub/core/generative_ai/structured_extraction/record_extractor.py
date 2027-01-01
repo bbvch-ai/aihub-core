@@ -69,6 +69,11 @@ class RecordExtractor:
             "Which documents count, e.g. 'only contracts with Hooli'; judged on the first window, and a document that "
             "clearly fails it is not read further",
         ] = None,
+        named_in_text: Annotated[
+            bool,
+            "Whether the document was kept only because its text holds a name the condition asks for, while another "
+            "party is recorded; the judge is then told how a brand and the company running the shop relate",
+        ] = False,
     ) -> DocumentExtractionResult:
         """Malformed model output becomes a failed result for this document instead of a raise.
 
@@ -83,7 +88,7 @@ class RecordExtractor:
         provenance = RecordProvenance.from_summary(document.summary)
         prompt = RichPromptTemplate(t("lib.prompt.structured_extraction.extraction_prompt"))
         schema = schema.with_match() if instructions else schema
-        prompt_args = RecordExtractor._prompt_args(schema, document, instructions, document_condition)
+        prompt_args = RecordExtractor._prompt_args(schema, document, instructions, document_condition, named_in_text)
         window_tokens = RecordExtractor._window_tokens(prompt, prompt_args, llm_config)
         windows = TextWindows.split(
             document.text, window_tokens, int(window_tokens * WINDOW_OVERLAP_RATIO), llm_config.token_counter
@@ -184,7 +189,11 @@ class RecordExtractor:
 
     @staticmethod
     def _prompt_args(
-        schema: RecordSchema, document: KnowledgeDocument, instructions: str | None, document_condition: str | None
+        schema: RecordSchema,
+        document: KnowledgeDocument,
+        instructions: str | None,
+        document_condition: str | None,
+        named_in_text: bool,
     ) -> dict[str, Any]:
         return {
             "fields": schema.fields,
@@ -192,6 +201,7 @@ class RecordExtractor:
             "record_kind": schema.record_kind or "",
             "instructions": instructions or "",
             "document_condition": document_condition or "",
+            "named_in_text": named_in_text,
             "title": document.summary.title,
         }
 

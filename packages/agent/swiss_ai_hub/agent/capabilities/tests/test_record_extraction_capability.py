@@ -33,9 +33,11 @@ from swiss_ai_hub.core.events.agent import (
 )
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
+    DocumentAttribute,
     DocumentAttributeCondition,
     DocumentExtractionResult,
     DocumentMatch,
+    DocumentMetadataCounts,
     DocumentMetadataFilter,
     DocumentType,
     ExtractedTableFile,
@@ -973,6 +975,44 @@ class TestTableFilename:
 
 
 class TestDocumentExtraction:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("issuer", "document_type", "set_aside", "named_in_text"),
+        [
+            ("Nordgast Betriebs GmbH", "receipt", False, True),
+            ("Nordgast Betriebs GmbH", "receipt", True, False),
+            ("Burgona Deutschland GmbH", "receipt", False, False),
+            (None, "receipt", False, False),
+            (None, None, False, False),
+        ],
+        ids=["kept for its text", "filter set aside", "recorded issuer", "no issuer recorded", "not classified"],
+    )
+    async def test_the_judge_learns_when_only_the_text_kept_the_document(
+        self, store: _Store, issuer: str | None, document_type: str | None, set_aside: bool, named_in_text: bool
+    ):
+        run = _run(
+            file_count=1,
+            metadata_filter=DocumentMetadataFilter(
+                types=[DocumentType.RECEIPT],
+                conditions=[DocumentAttributeCondition(attribute=DocumentAttribute.ISSUER, contains="Burgona")],
+            ),
+            metadata=DocumentMetadataCounts(unknown=1, set_aside=set_aside),
+        )
+        document = _summary("receipts/a.pdf").model_copy(
+            update={
+                "document_type": document_type,
+                "document_types": [document_type] if document_type else [],
+                "document_attributes": {"document_issuer": issuer},
+            }
+        )
+        extract = AsyncMock(return_value=DocumentExtractionResult.succeeded(_provenance(), [], 1))
+
+        await _extract_document(
+            extract, request=DocumentExtractionRequestedEvent(run=run, document=document, record_schema=SCHEMA)
+        )
+
+        assert extract.await_args.kwargs["named_in_text"] is named_in_text
+
     @pytest.mark.asyncio
     async def test_the_rows_are_stored_whole_and_the_event_carries_their_key_and_counts(self, store: _Store):
         rows = [

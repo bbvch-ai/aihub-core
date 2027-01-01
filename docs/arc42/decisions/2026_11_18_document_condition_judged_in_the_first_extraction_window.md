@@ -47,6 +47,14 @@ judgement of the whole document has to fit that.
 - **A skip is not a failure.** `DocumentExtractedEvent.skipped_reason` and `RecordsExtractedEvent.skipped_count` sit
   next to `failure_reason` and `failed_count`; the progress names each skipped document with its reason, and the summary
   lists them in a block of their own, capped with "and N more".
+- **A brand counts for a document kept for its text** (amended 2027-01-01, private#630). A franchise receipt names the
+  company that runs the shop as issuer and the brand only further down, and the rule above answers "no" for another
+  issuer. For a document that another party's recorded name would have left out, and that only the name in its text kept
+  (ADR `2026_11_26_documents_selected_by_ingested_type_and_attributes`), the rule adds that a shop may trade under a
+  brand (`RecordExtractor.extract(named_in_text=True)`). Every other document is judged by the rule as it was: added for
+  all of them, the sentence made Kimi-K2.6 take a longer name for the brand it contains ("Kornwerkstatt AG" for
+  "Kornwerk") in 13 of 16 calls instead of 5. Limited, it lowered that model's wrong rejections of brand receipts on a
+  synthetic sample from 47 to 16 of 128 calls, with wrongly kept documents unchanged (28 and 27 of 88).
 - **Traced.** Each verdict and its reason are set on the span of `RecordExtractor.extract`
   (`extraction.document_condition.verdict`, `.reason`, `extraction.document.path`) and logged.
 
