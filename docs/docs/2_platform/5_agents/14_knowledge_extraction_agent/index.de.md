@@ -309,10 +309,12 @@ Jedes Dokument zu lesen ist der sichere Standard: Nichts wird übersehen. Nennt 
 Vertragspartei unter vielen in denselben Ordnern (*"die Hardware von Acme 2025"* über die Rechnungen aller Lieferanten),
 überspringt die **Dokumentbedingung** das Dokument jedes anderen Lieferanten nach seinem ersten Teil, sodass seine
 Zeilen nie in die Tabelle gelangen; doch jedes Dokument kostet weiterhin mindestens einen Modellaufruf, und ein
-Dokument, dessen Anfang seinen Lieferanten nicht nennt, wird ganz gelesen und zur Prüfung markiert. Für Profile, die für
-solche genauen, engen Anfragen über grosse gemischte Sammlungen genutzt werden, schalten Sie den **Discovery-Modus**
-ein: Nur die Dokumente, die die Suche auswählt, werden gelesen, was schneller und günstiger ist, mit dem Risiko, dass
-ein Dokument fehlt, das die Suche nicht findet.
+Dokument, dessen Anfang seinen Lieferanten nicht nennt, wird ganz gelesen und zur Prüfung markiert. Wo die Datenbank den
+Lieferanten jedes Dokuments erfasst, werden viele dieser Dokumente schon vor dem Lesen ausgelassen; siehe
+[Lieferanten, Marken und andere Namen](#lieferanten-marken-und-andere-namen). Für Profile, die für solche genauen, engen
+Anfragen über grosse gemischte Sammlungen genutzt werden, schalten Sie den **Discovery-Modus** ein: Nur die Dokumente,
+die die Suche auswählt, werden gelesen, was schneller und günstiger ist, mit dem Risiko, dass ein Dokument fehlt, das
+die Suche nicht findet.
 :::
 
 ### Zeiträume und Daten in Pfaden
@@ -388,6 +390,43 @@ wird als Jahr 2000 gelesen. Die Liste der ausgelassenen Pfade unter der Tabelle 
 
 Das Werkzeug `list_knowledge_documents` des Universal Agent nimmt denselben Zeitraum als `period_start` und `period_end`
 entgegen. Siehe die ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`.
+
+### Lieferanten, Marken und andere Namen
+
+In Datenbanken, die [Dokumenttypen und Attribute](../../8_knowledges/3_document_types/) erfassen, wird eine Anfrage, die
+einen Lieferanten, einen Kunden oder eine andere Partei nennt, etwa *«Belege von Larry's»*, zuerst mit den Namen
+verglichen, die für jedes Dokument erfasst sind. So müssen die Dokumente aller anderen Lieferanten nicht gelesen werden.
+Der erfasste Name ist aber nicht immer der, unter dem Sie ein Dokument kennen: Ein Franchise-Beleg ist unter der Firma
+erfasst, die das Restaurant betreibt, und eine an eine Agentur gestellte Rechnung unter der Agentur.
+
+Ein Dokument, das unter einem anderen Namen erfasst ist, wird deshalb erst ausgelassen, nachdem sein Text nach dem
+gesuchten Namen durchsucht wurde:
+
+- **Der Text enthält den Namen:** Das Dokument bleibt erhalten, und sein Anfang wird an der Dokumentbedingung geprüft.
+  Bei diesen Dokumenten berücksichtigt die Prüfung auch, dass ein Geschäft unter einer Marke auftreten kann, während
+  eine andere Firma es betreibt. Ein Name, der nur erwähnt wird, etwa auf einer verkauften Geschenkkarte oder in einer
+  Werbung, soll nicht zählen. Das entscheidet ein Modell, es kann sich also in beide Richtungen irren; ein Dokument, das
+  es ablehnt, steht mit dem Grund unter «Übersprungen».
+- **Der Text enthält den Namen nicht:** Das Dokument wird ausgelassen. Verglichen werden ganze Wörter, sodass *dm* nicht
+  auf *admin* passt, und *Larry's* findet auch `larrys.ch`. Ein anders geschriebener oder beim Scannen falsch gelesener
+  Name wird nicht gefunden.
+
+Ein Dokument, das die Anfrage aus einem anderen Grund nicht erfüllt, etwa wegen Typ, Datum, Betrag oder Nummer, wird
+ohne diese Suche ausgelassen. Würden die erfassten Werte jedes Dokument ausschliessen, wird keines ausgelassen: Jedes
+wird gelesen und stattdessen an der Dokumentbedingung geprüft.
+
+Unter **Typ und Attribute** sagt die Zusammenfassung, wie viele Dokumente passten, ausgelassen wurden oder keinen
+erfassten Wert hatten, und wie viele wegen eines Namens im Text behalten wurden. Hat allein ein erfasster Name Dokumente
+ausgeschlossen, nennt eine Zeile **Möglicherweise fehlen Treffer** ihre Anzahl und den Grund:
+
+| Grund                                                         | Was hilft                                                                  |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Der Name wurde in ihrem Text nicht gefunden                   | Fragen Sie erneut mit einer anderen Schreibweise oder dem Namen der Firma. |
+| Sie auch zu lesen würde die Höchstzahl an Dokumenten sprengen | Grenzen Sie die Anfrage auf einen Zeitraum oder Ordner ein.                |
+| Ihr Text konnte nicht rechtzeitig durchsucht werden           | Fragen Sie erneut, oder grenzen Sie auf einen Zeitraum oder Ordner ein.    |
+
+Die Zeile erscheint bei den meisten Anfragen, die eine Partei unter vielen nennen, auch wenn nichts fehlt. Sie sagt,
+dass diese Dokumente nicht gelesen wurden, nicht, dass ein gesuchtes darunter ist.
 
 ### Lange Dokumente
 

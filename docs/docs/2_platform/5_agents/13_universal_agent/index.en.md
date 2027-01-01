@@ -168,7 +168,9 @@ Hooli as a party, whatever their files are called. A period then counts against 
 Documents without a recorded type or value, or of a closely related type (an invoice when you ask for offers), are kept
 and marked as unknown, after the ones that match; the assistant reads them to tell, or names them apart as unconfirmed.
 When no document matches, the assistant is told so and how many were left out. In databases where no document has a
-recorded type, the assistant is told that too and searches by text or by meaning instead.
+recorded type, the assistant is told that too and searches by text or by meaning instead. The list compares recorded
+names only: a receipt recorded under the franchise company does not appear in a list of the brand's receipts, while
+[Table Extraction](#table-extraction) also searches the text for the name.
 
 ### Table Extraction
 
@@ -188,8 +190,11 @@ rows and the columns, so a request gets the same criteria through either agent. 
 names is read; no search decides which documents count, so the model does not need to find or select them first. One
 answer extracts every selected document, the chat shows the first 100 rows and the whole table is a CSV file attached to
 the answer (a download link through the API). The summary starts with the request as understood, so a misreading shows.
-By default the extraction runs without a question; a selection above **Most Documents per Table** is not read, and the
-model is told how to narrow it. The same holds when another agent asks this one, whatever the profile says.
+When documents were left out only because another name is recorded for them, the assistant is told to end its answer
+with how many there were and why, since matching ones may be among them; see
+[Suppliers, brands and other names](../14_knowledge_extraction_agent/#suppliers-brands-and-other-names). By default the
+extraction runs without a question; a selection above **Most Documents per Table** is not read, and the model is told
+how to narrow it. The same holds when another agent asks this one, whatever the profile says.
 
 To ask a Knowledge Extraction Agent profile instead, such as one per purpose for invoices and one for contracts, the
 model sees that profile's name and description only. Describe there what the profile reads, naming its collections; see
