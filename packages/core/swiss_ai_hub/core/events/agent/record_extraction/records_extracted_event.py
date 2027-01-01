@@ -78,6 +78,13 @@ class RecordsExtractedEvent(ControlAndDisplayEvent):
             "profile's ceiling, so no figure over it is the selection's."
         ),
     ] = False
+    matches_may_be_missing: Annotated[
+        bool,
+        Field(
+            description="Whether documents were left out only because another party is recorded, so wanted ones may be "
+            "among them; the summary says how many and why."
+        ),
+    ] = False
     tool_call_id: Annotated[
         str | None,
         Field(

@@ -171,6 +171,42 @@ def test_the_summary_names_the_filter_and_what_it_left_out() -> None:
     )
 
 
+@pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+@pytest.mark.parametrize(
+    ("counts", "key", "count"),
+    [
+        ({}, "metadata_excluded_by_name", 7),
+        ({"named_beyond_limit": 5}, "metadata_named_beyond_limit", 5),
+        ({"names_unsearched": True}, "metadata_names_unsearched", 7),
+    ],
+)
+def test_the_summary_says_once_why_matches_may_be_missing(
+    locale: str, counts: dict[str, int | bool], key: str, count: int
+) -> None:
+    t = AgentLocaleHandler(locale)
+
+    lines = ExtractionTable.metadata_lines(DocumentMetadataCounts(excluded=9, excluded_by_name=7, **counts), t)
+
+    assert len(lines) == 2
+    assert lines[1] == t(f"agent.record_extraction.summary.{key}", count=count)
+    assert f" {count} " in lines[1]
+
+
+def test_a_document_kept_for_its_text_is_not_reported_as_one_without_a_value() -> None:
+    lines = ExtractionTable.metadata_lines(DocumentMetadataCounts(matched=1, unknown=5, named_in_text=3), T)
+
+    assert "2 kept, their type or value was not recorded" in lines[0]
+    assert lines[1].startswith("**Kept for a name in the text:** 3 documents")
+    assert len(lines) == 2
+
+
+def test_a_filter_set_aside_left_no_match_out() -> None:
+    counts = DocumentMetadataCounts(excluded=4, excluded_by_name=4, set_aside=True)
+
+    assert not counts.matches_may_be_missing
+    assert len(ExtractionTable.metadata_lines(counts, T)) == 1
+
+
 @pytest.mark.parametrize(
     ("condition", "described"),
     [

@@ -128,6 +128,20 @@ summary:
   metadata_set_aside: '**Typ und Attribute:** Die erfassten Typen und Werte hätten
     alle %{excluded} Dokumente ausgeschlossen, daher wurde jedes Dokument gelesen
     und stattdessen an der Bedingung geprüft'
+  metadata_named: '**Wegen eines Namens im Text behalten:** %{count} Dokumente sind
+    unter einer anderen Partei erfasst, ihr Text enthält aber den gesuchten Namen'
+  metadata_excluded_by_name: '**Möglicherweise fehlen Treffer:** %{count} Dokumente
+    wurden ausgelassen, weil eine andere Partei erfasst ist und ihr Text den gesuchten
+    Namen nicht enthält. Ein anders geschriebener oder beim Scannen falsch gelesener
+    Name wird nicht gefunden'
+  metadata_named_beyond_limit: '**Möglicherweise fehlen Treffer:** %{count} Dokumente,
+    deren Text den gesuchten Namen enthält, wurden ausgelassen, weil sonst mehr Dokumente
+    zu lesen wären, als eine Anfrage liest. Grenzen Sie die Anfrage ein, zum Beispiel
+    auf einen Zeitraum oder Ordner, um sie einzubeziehen'
+  metadata_names_unsearched: '**Möglicherweise fehlen Treffer:** %{count} Dokumente
+    wurden ausgelassen, weil eine andere Partei erfasst ist, und ihr Text konnte nicht
+    rechtzeitig nach dem Namen durchsucht werden. Fragen Sie erneut oder grenzen Sie
+    die Anfrage auf einen Zeitraum oder Ordner ein'
 facets:
   folders: '**Nach Ordner:** %{entries}'
   years: '**Nach Jahr im Pfad:** %{entries}'

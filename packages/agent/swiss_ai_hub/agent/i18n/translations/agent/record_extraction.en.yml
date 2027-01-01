@@ -121,6 +121,19 @@ summary:
   metadata_set_aside: '**Type and attributes:** the recorded types and values ruled
     out all %{excluded} documents, so every document was read and checked against
     the condition instead'
+  metadata_named: '**Kept for a name in the text:** %{count} documents are recorded
+    under another party, but their text contains the name asked for'
+  metadata_excluded_by_name: '**Matches may be missing:** %{count} documents were
+    left out because another party is recorded and their text does not contain the
+    name asked for. A name that is spelled differently or misread in a scan is not
+    found'
+  metadata_named_beyond_limit: '**Matches may be missing:** %{count} documents whose
+    text contains the name asked for were left out, because reading them too would
+    exceed what one request reads. Narrow the request, for example to a period or
+    folder, to include them'
+  metadata_names_unsearched: '**Matches may be missing:** %{count} documents were
+    left out because another party is recorded, and their text could not be searched
+    for the name in time. Ask again, or narrow the request to a period or folder'
 facets:
   folders: '**By folder:** %{entries}'
   years: '**By year in the path:** %{entries}'

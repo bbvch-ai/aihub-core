@@ -55,6 +55,12 @@ class DocumentMetadataCounts(BaseModel):
     def total(self) -> int:
         return self.matched + self.excluded + self.unknown
 
+    @property
+    def matches_may_be_missing(self) -> bool:
+        """Whether a wanted document may be among those left out: a name alone left some out, and ingestion may have
+        recorded a party the user does not know the document by (private#630)."""
+        return not self.set_aside and self.excluded_by_name > 0
+
     @classmethod
     def collect(cls, outcomes: list[tuple[str, DocumentMetadataVerdict]]) -> Self:
         counts = dict.fromkeys(DocumentMetadataVerdict, 0)

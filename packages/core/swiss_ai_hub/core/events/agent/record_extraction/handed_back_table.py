@@ -35,6 +35,9 @@ class HandedBackTable(BaseModel):
     row_count: Annotated[int, Field(description="Rows in the preview.", ge=0)] = 0
     total_row_count: Annotated[int, Field(description="Rows in the file.", ge=0)] = 0
     sample: Annotated[bool, Field(description="Whether the table holds only a sample of the selection.")] = False
+    matches_may_be_missing: Annotated[
+        bool, Field(description="Whether wanted documents may be among those left out by a recorded name.")
+    ] = False
 
     @classmethod
     def of(cls, extracted: RecordsExtractedEvent) -> Self | None:
@@ -54,6 +57,7 @@ class HandedBackTable(BaseModel):
             row_count=rows,
             total_row_count=extracted.total_row_count,
             sample=extracted.sample,
+            matches_may_be_missing=extracted.matches_may_be_missing,
         )
 
     @staticmethod
@@ -93,5 +97,6 @@ class HandedBackTable(BaseModel):
             row_count=self.row_count,
             total_row_count=self.total_row_count,
             sample=self.sample,
+            matches_may_be_missing=self.matches_may_be_missing,
             tool_call_id=tool_call_id,
         )

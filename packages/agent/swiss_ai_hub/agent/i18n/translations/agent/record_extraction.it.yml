@@ -126,6 +126,20 @@ summary:
   metadata_set_aside: '**Tipo e attributi:** i tipi e i valori registrati avrebbero
     escluso tutti i %{excluded} documenti, quindi ogni documento è stato letto e verificato
     secondo la condizione'
+  metadata_named: "**Tenuti per un nome nel testo:** %{count} documenti sono registrati\
+    \ sotto un'altra parte, ma il loro testo contiene il nome cercato"
+  metadata_excluded_by_name: "**Potrebbero mancare documenti:** %{count} documenti\
+    \ sono stati esclusi perché è registrata un'altra parte e il loro testo non contiene\
+    \ il nome cercato. Un nome scritto diversamente o letto male nella scansione non\
+    \ viene trovato"
+  metadata_named_beyond_limit: '**Potrebbero mancare documenti:** %{count} documenti
+    il cui testo contiene il nome cercato sono stati esclusi, perché leggere anche
+    questi supererebbe quanto legge una richiesta. Restringa la richiesta, ad esempio
+    a un periodo o a una cartella, per includerli'
+  metadata_names_unsearched: "**Potrebbero mancare documenti:** %{count} documenti\
+    \ sono stati esclusi perché è registrata un'altra parte, e non è stato possibile\
+    \ cercare in tempo il nome nel loro testo. Ripeta la domanda o restringa la richiesta\
+    \ a un periodo o a una cartella"
 facets:
   folders: '**Per cartella:** %{entries}'
   years: '**Per anno nel percorso:** %{entries}'

@@ -8694,6 +8694,12 @@ export type HandedBackTable = {
    * Whether the table holds only a sample of the selection.
    */
   sample?: boolean;
+  /**
+   * Matches May Be Missing
+   *
+   * Whether wanted documents may be among those left out by a recorded name.
+   */
+  matches_may_be_missing?: boolean;
 };
 
 /**
@@ -17917,6 +17923,12 @@ export type RecordsExtractedEvent = {
    * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
    */
   sample?: boolean;
+  /**
+   * Matches May Be Missing
+   *
+   * Whether documents were left out only because another party is recorded, so wanted ones may be among them; the summary says how many and why.
+   */
+  matches_may_be_missing?: boolean;
   /**
    * Tool Call Id
    *
@@ -34170,6 +34182,12 @@ export type RecordsExtractedEventWritable = {
    * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
    */
   sample?: boolean;
+  /**
+   * Matches May Be Missing
+   *
+   * Whether documents were left out only because another party is recorded, so wanted ones may be among them; the summary says how many and why.
+   */
+  matches_may_be_missing?: boolean;
   /**
    * Tool Call Id
    *

@@ -126,6 +126,7 @@ class ExtractionTable:
             truncated=run.cut_short,
             awaiting_confirmation=run.sample and not run.above_ceiling,
             sample=run.sample,
+            matches_may_be_missing=run.metadata is not None and run.metadata.matches_may_be_missing,
             tool_call_id=run.tool_call_id,
         )
 
@@ -410,20 +411,35 @@ class ExtractionTable:
 
     @staticmethod
     def metadata_lines(counts: DocumentMetadataCounts, t: LocaleHandler) -> list[str]:
-        """How the type and attribute filter sorted the documents, and the first paths it left out; when it left out
-        every one and was set aside, only that, since nothing was left out after all."""
+        """How the type and attribute filter sorted the documents, whether wanted ones may be among those a recorded
+        name left out, and the first paths it left out; when it left out every one and was set aside, only that, since
+        nothing was left out after all."""
         key = SUMMARY_KEY
         if counts.set_aside:
             return [t(f"{key}.metadata_set_aside", excluded=counts.excluded)]
         lines: list[str] = []
         if counts.total > 0:
-            lines.append(t(f"{key}.metadata", matched=counts.matched, excluded=counts.excluded, unknown=counts.unknown))
+            unrecorded = counts.unknown - counts.named_in_text
+            lines.append(t(f"{key}.metadata", matched=counts.matched, excluded=counts.excluded, unknown=unrecorded))
+        if counts.named_in_text:
+            lines.append(t(f"{key}.metadata_named", count=counts.named_in_text))
+        if counts.matches_may_be_missing:
+            lines.append(ExtractionTable._missing_line(counts, t))
         if counts.excluded_examples:
             files = ExtractionTable._listed(
                 counts.excluded_examples, t, limit_bytes=PATH_DATE_LIST_BYTES, total=counts.excluded
             )
             lines.append(t(f"{key}.metadata_excluded", files=files))
         return lines
+
+    @staticmethod
+    def _missing_line(counts: DocumentMetadataCounts, t: LocaleHandler) -> str:
+        """Why wanted documents may be among those left out by a recorded name, and what the user can do about it."""
+        if counts.names_unsearched:
+            return t(f"{SUMMARY_KEY}.metadata_names_unsearched", count=counts.excluded_by_name)
+        if counts.named_beyond_limit:
+            return t(f"{SUMMARY_KEY}.metadata_named_beyond_limit", count=counts.named_beyond_limit)
+        return t(f"{SUMMARY_KEY}.metadata_excluded_by_name", count=counts.excluded_by_name)
 
     @staticmethod
     def path_date_lines(counts: PathDateCounts, t: LocaleHandler) -> list[str]:

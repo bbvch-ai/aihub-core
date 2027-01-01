@@ -80,10 +80,12 @@ class ExtractionPlanner:
                 named_limit=ceiling,
             )
             if not selected.documents:
-                return ExtractionPlanner.answer(request, ExtractionPlanner._nothing_selected(selected, t))
+                return ExtractionPlanner.answer(
+                    request, ExtractionPlanner._nothing_selected(selected, t), selected.metadata
+                )
             if not asks and len(selected.documents) > ceiling:
                 return ExtractionPlanner.answer(
-                    request, ExtractionPlanner._above_ceiling(request, selected, ceiling, t)
+                    request, ExtractionPlanner._above_ceiling(request, selected, ceiling, t), selected.metadata
                 )
             schema = schema or await ExtractionPlanner._schema(request, config, displayer, user, t)
         except (ValueError, LookupError, KnowledgeContentSearchTimeoutError) as problem:
@@ -391,10 +393,13 @@ class ExtractionPlanner:
         return f"`` {value} ``" if "`" in value else f"`{value}`"
 
     @staticmethod
-    def answer(request: ExtractRecordsEvent, summary: str) -> RecordsExtractedEvent:
+    def answer(
+        request: ExtractRecordsEvent, summary: str, metadata: DocumentMetadataCounts | None = None
+    ) -> RecordsExtractedEvent:
         return RecordsExtractedEvent(
             extraction_id=request.event_id,
             summary="\n\n".join([summary, *request.notices]),
             truncated=request.cut_short,
+            matches_may_be_missing=metadata is not None and metadata.matches_may_be_missing,
             tool_call_id=request.tool_call_id,
         )

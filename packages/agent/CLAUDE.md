@@ -621,7 +621,9 @@ the model:
     dropping that part drops it, and `SelectedExtraction.of` sets the confirmed filter on a discovered selection. The
     selector's `DocumentMetadataCounts` ride on `ExtractionRun.metadata` into the summary (`summary.metadata`,
     `summary.metadata_excluded`), the sample's notices and the "nothing selected" answer; `_criteria` names the filter.
-    Without a named type or value the run is unchanged.
+    Where a recorded name alone left documents out, the summary says that matches may be missing and why
+    (`ExtractionTable._missing_line`, private#630), and `RecordsExtractedEvent.matches_may_be_missing` makes
+    `RecordsToolResult` tell a model to pass that on. Without a named type or value the run is unchanged.
   - **Rows and tables by reference** (#2220). A document's rows go to core's `ExtractionFileStore` (`agent-files`
     bucket) and its `DocumentExtractedEvent` carries `rows_key`, `row_count` and `unsure_count`; `ExtractionTable` loads
     them, writes the CSV (`ExtractedTableCsv`) and puts a preview of at most 100 rows (cells cut there only) and the
