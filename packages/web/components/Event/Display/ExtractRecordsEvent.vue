@@ -37,8 +37,11 @@ const pathDates = computed<string | null>(() => {
   return range ? `${day(range.start)} – ${day(range.end)}` : null
 })
 
-const documentCondition = computed<string | null>(() =>
-  [...(props.event.event.document_kinds ?? []), props.event.event.document_condition].filter(Boolean).join('; ') || null)
+const documentCondition = computed<string | null>(() => {
+  const condition = props.event.event.document_condition ?? ''
+  const unnamed = (props.event.event.document_kinds ?? []).filter(kind => !condition.toLowerCase().includes(kind.toLowerCase()))
+  return [...unnamed, condition].filter(Boolean).join('; ') || null
+})
 
 const facts = computed<EventFact[]>(() => [
   {
