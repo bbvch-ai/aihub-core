@@ -37,6 +37,12 @@ const pathDates = computed<string | null>(() => {
   return range ? `${day(range.start)} – ${day(range.end)}` : null
 })
 
+const documentCondition = computed<string | null>(() => {
+  const condition = props.event.event.document_condition ?? ''
+  const unnamed = (props.event.event.document_kinds ?? []).filter(kind => !condition.toLowerCase().includes(kind.toLowerCase()))
+  return [...unnamed, condition].filter(Boolean).join('; ') || null
+})
+
 const facts = computed<EventFact[]>(() => [
   {
     label: t('event.extraction.confirmed'),
@@ -44,7 +50,7 @@ const facts = computed<EventFact[]>(() => [
   },
   { label: t('event.extraction.fields'), value: props.event.event.fields || null },
   { label: t('event.extraction.instructions'), value: props.event.event.instructions },
-  { label: t('event.extraction.documentCondition'), value: props.event.event.document_condition },
+  { label: t('event.extraction.documentCondition'), value: documentCondition.value },
   { label: t('event.extraction.pathDates'), value: pathDates.value },
   { label: t('event.extraction.criteria'), value: criteria.value },
   {

@@ -7574,6 +7574,12 @@ export type ExtractRecordsEvent = {
    */
   document_condition?: string | null;
   /**
+   * Document Kinds
+   *
+   * Kinds the documents must be, each narrower than its type, e.g. 'rental agreements'; judged on the title and start of each document before anything is extracted, and a document of another kind yields no rows.
+   */
+  document_kinds?: Array<string>;
+  /**
    * Row Terms
    *
    * Words or a regular expression the lines holding wanted records usually contain; used only to find the right parts of a long document, never to choose documents.
@@ -27854,6 +27860,12 @@ export type ExtractRecordsEventWritable = {
    * Which documents count, e.g. 'only contracts with Hooli'; judged on the start of each document, and a document that clearly fails it yields no rows and is not read further. Never a condition on single rows, and never the period, which is the selection's `path_date_range`.
    */
   document_condition?: string | null;
+  /**
+   * Document Kinds
+   *
+   * Kinds the documents must be, each narrower than its type, e.g. 'rental agreements'; judged on the title and start of each document before anything is extracted, and a document of another kind yields no rows.
+   */
+  document_kinds?: Array<string>;
   /**
    * Row Terms
    *

@@ -11040,6 +11040,16 @@ export const ExtractRecordsEventSchema = {
       description:
         "Which documents count, e.g. 'only contracts with Hooli'; judged on the start of each document, and a document that clearly fails it yields no rows and is not read further. Never a condition on single rows, and never the period, which is the selection's `path_date_range`.",
     },
+    document_kinds: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Document Kinds",
+      description:
+        "Kinds the documents must be, each narrower than its type, e.g. 'rental agreements'; judged on the title and start of each document before anything is extracted, and a document of another kind yields no rows.",
+      default: [],
+    },
     row_terms: {
       anyOf: [
         {
@@ -41667,6 +41677,16 @@ export const ExtractRecordsEventWritableSchema = {
       title: "Document Condition",
       description:
         "Which documents count, e.g. 'only contracts with Hooli'; judged on the start of each document, and a document that clearly fails it yields no rows and is not read further. Never a condition on single rows, and never the period, which is the selection's `path_date_range`.",
+    },
+    document_kinds: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Document Kinds",
+      description:
+        "Kinds the documents must be, each narrower than its type, e.g. 'rental agreements'; judged on the title and start of each document before anything is extracted, and a document of another kind yields no rows.",
+      default: [],
     },
     row_terms: {
       anyOf: [

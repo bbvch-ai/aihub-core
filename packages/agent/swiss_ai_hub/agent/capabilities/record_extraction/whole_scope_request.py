@@ -26,6 +26,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
 from swiss_ai_hub.agent.capabilities.record_extraction.profile_condition import ProfileCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.profile_instruction_reading import ProfileInstructionReading
+from swiss_ai_hub.agent.capabilities.record_extraction.requested_kind import RequestedKind
 from swiss_ai_hub.agent.capabilities.record_extraction.selection_facets import SelectionFacets
 from swiss_ai_hub.agent.capabilities.record_extraction.type_boundary import TypeBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.unreadable_profile_instructions_error import (
@@ -128,6 +129,10 @@ class WholeScopeRequest:
             listing=listing,
         )
         reading = reading.with_metadata_the_user_named(message).with_a_conflict_the_user_wrote(message)
+        is_another_kind = await RequestedKind.is_another(
+            reading.kind_condition, profile_condition.kind_condition, llm, displayer, user, t
+        )
+        reading = reading.with_a_conflict_the_profile_sets(is_another_kind)
         if not widens_period_folders:
             return reading
         return reading.without_period_folders(message if user_text is None else user_text)
@@ -186,6 +191,7 @@ class WholeScopeRequest:
             row_terms=reading.row_terms,
             document_terms=reading.document_terms,
             document_condition=reading.bounded_document_condition(t),
+            document_kinds=reading.bounded_kinds,
             collections=scope.pairs(),
             notices=list(notices or []),
         )

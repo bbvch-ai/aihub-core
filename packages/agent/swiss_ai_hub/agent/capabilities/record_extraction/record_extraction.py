@@ -109,7 +109,8 @@ class RecordExtraction(Capability):
       the selection is resolved within the profile's glob and ceiling, the columns are designed from `fields`, and
       every document is extracted in parallel before one table is assembled and stored as a file. A document that
       fails is listed, never fatal. With a `document_condition`, a document whose start clearly fails it is skipped
-      and listed with its reason, and one the model is unsure about is read whole with its rows marked for checking.
+      and listed with its reason, and one the model is unsure about is read whole with its rows marked for checking;
+      `document_kinds` are judged the same way, on the title and opening, before anything is extracted.
       Where the profile asks (`ExtractionConfirmation`), a selection too large to extract unasked is sampled first,
       and `confirm_sample` extracts it whole once the user agrees; elsewhere a selection above the ceiling is not read.
     - In a tool set the model chooses when to extract (`extract_records`); where the profile asks, a new extraction is
@@ -164,6 +165,7 @@ class RecordExtraction(Capability):
         document_terms: str | None = None,
         document_condition: str | None = None,
         record_kind: str | None = None,
+        document_kinds: list[str] | None = None,
     ) -> ExtractRecordsEvent:
         return ExtractRecordsEvent(
             selection=selection,
@@ -173,6 +175,7 @@ class RecordExtraction(Capability):
             row_terms=row_terms,
             document_terms=document_terms,
             document_condition=document_condition,
+            document_kinds=list(document_kinds or []),
             collections=collections,
             notices=list(notices or []),
             cut_short=cut_short,
