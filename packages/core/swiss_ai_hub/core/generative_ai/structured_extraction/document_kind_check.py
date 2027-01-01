@@ -12,8 +12,8 @@ from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 
 logger = logging.getLogger(__name__)
 
-# The answer is a title and one word; the cap bounds what a strict-mode stall can cost and leaves a model that reasons
-# first the room to.
+# The answer is a title and one word; the cap bounds what a strict-mode stall can cost and still leaves room for a model
+# that reasons first.
 KIND_MAX_TOKENS = 1024
 
 

@@ -12,7 +12,10 @@ _GENERAL_KIND_WORDS = frozenset(
     "accord accords contratto contratti accordo accordi".split()
 )
 _FILLER_WORDS = frozenset(
-    "all every the and or alle aller und oder tous toutes les et ou tutti tutte gli i e o".split()
+    "a all an and any each every of or the "
+    "alle aller allen das dem den der des die ein eine einem einen einer eines jede jeden jeder oder über und von vom "
+    "au aux chaque d de des du et l la le les ou par sur tous tout toute toutes un une "
+    "dei del della delle dello degli di e gli i il lo o ogni tutta tutte tutti tutto uno una".split()
 )
 
 
@@ -59,7 +62,7 @@ class ReadConditions:
 
     @staticmethod
     def narrowing_words(text: Annotated[str, "A kind of document, or a condition that may name one"]) -> set[str]:
-        """Its words beside "all" and the names of the type "contract"."""
+        """Its words beside articles, prepositions, "all" and the names of the type "contract"."""
         return set(re.findall(r"\w+", text.casefold())) - _GENERAL_KIND_WORDS - _FILLER_WORDS
 
     @staticmethod

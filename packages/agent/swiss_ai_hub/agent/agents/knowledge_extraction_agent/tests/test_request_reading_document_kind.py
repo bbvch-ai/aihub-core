@@ -86,7 +86,8 @@ async def test_a_request_for_another_kind_than_the_instructions_allow_is_refused
 async def test_another_word_for_the_kind_the_instructions_allow_goes_ahead(model: str, instructions: str, message: str):
     """Kimi called each of them a conflict, so what the profile allows was refused."""
     for reading in await _read(model, message, instructions):
-        assert reading.profile_condition is not None and reading.profile_condition.kind_condition
+        assert reading.profile_condition is not None
+        assert reading.profile_condition.kind_condition
         assert ProfileBoundary.refusal(reading, AgentLocaleHandler("en")) is None
 
 

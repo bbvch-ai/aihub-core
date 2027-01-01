@@ -30,6 +30,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts 
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_table import ExtractionTable
 from swiss_ai_hub.agent.capabilities.record_extraction.profile_boundary import ProfileBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.profile_condition import ProfileCondition
+from swiss_ai_hub.agent.capabilities.record_extraction.read_conditions import ReadConditions
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction import RecordExtraction
 from swiss_ai_hub.agent.capabilities.record_extraction.requested_kind import RequestedKind
 from swiss_ai_hub.agent.capabilities.record_extraction.sample_awaiting_confirmation import SampleAwaitingConfirmation
@@ -171,6 +172,14 @@ class TestShown:
         assert ExtractionRequestAnswer.model_validate(stored).kind_condition == kept
         assert ProfileCondition(kind_condition=written).kind_condition == kept
 
+    @pytest.mark.parametrize(
+        "written",
+        ["die Verträge", "der Vertrag", "des contrats", "le contrat", "l'accord", "dei contratti", "gli accordi"],
+    )
+    def test_an_article_before_the_type_makes_no_kind(self, written: str):
+        """Held against "only contratti di locazione", "dei contratti" was refused as another kind."""
+        assert ReadConditions.narrower_kind(written) is None
+
     def test_a_profile_that_names_only_a_kind_is_shown(self):
         assert not ProfileCondition(kind_condition="NDAs").is_empty
         assert ProfileCondition(kind_condition="NDAs").text(T) == "NDAs"
@@ -212,6 +221,20 @@ class TestForm:
 
         assert (applied.kind_condition is not None) is kept
 
+    @pytest.mark.parametrize(
+        ("kind", "written"),
+        [
+            ("contrats de location", "contrats de la société Hooli"),
+            ("contratti di locazione", "contratti di Hooli"),
+            ("Verträge über die Miete", "die Verträge mit Hooli"),
+            ("terms of service", "contracts of Hooli"),
+        ],
+    )
+    def test_an_article_or_preposition_in_both_does_not_keep_the_old_kind(self, kind: str, written: str):
+        answers = ExtractionRequestAnswers.of(f"Document Condition: {written}", _rental(kind_condition=kind), T)
+
+        assert answers.applied(_rental(kind_condition=kind)).kind_condition is None
+
     def test_the_kind_written_over_the_old_one_stays(self):
         answers = ExtractionRequestAnswers.of("Document Condition: franchise agreements", _rental(), T)
 
@@ -247,7 +270,9 @@ class TestRefusal:
 
         assert reading is not None
         refusal = ProfileBoundary.refusal(reading, T) or ""
-        assert "hosting agreements" in refusal and "rental agreements" in refusal and "Nothing was read" in refusal
+        assert "hosting agreements" in refusal
+        assert "rental agreements" in refusal
+        assert "Nothing was read" in refusal
 
     @pytest.mark.asyncio
     async def test_a_conflict_the_profile_does_not_set_does_not_refuse_the_request(self):

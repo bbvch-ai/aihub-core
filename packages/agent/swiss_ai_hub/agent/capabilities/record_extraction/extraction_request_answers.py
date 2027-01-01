@@ -125,7 +125,7 @@ class ExtractionRequestAnswers(BaseModel):
         if not self.replaced_kind or not reading.kind_condition:
             return reading
         replaced = ReadConditions.narrowing_words(self.replaced_kind)
-        if not ReadConditions.narrowing_words(reading.kind_condition) <= replaced:
+        if not ReadConditions.narrowing_words(reading.kind_condition).issubset(replaced):
             return reading
         conflict = reading.profile_conflict
         repeats_the_kind = conflict is not None and ReadConditions.narrowing_words(conflict) <= replaced
