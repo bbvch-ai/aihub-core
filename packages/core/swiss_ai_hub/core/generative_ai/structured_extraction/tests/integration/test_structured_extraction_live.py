@@ -598,7 +598,7 @@ async def test_a_long_contract_naming_its_supplier_only_after_the_first_window_i
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model_name", _CONSISTENCY_MODELS)
 async def test_schema_consistency_report(model_name: str) -> None:
-    llm, _ = LLMConfig(model_name=model_name).to_llama_index()
+    llm, _ = LLMConfig.deterministic(model_name).to_llama_index()
     outcomes: Counter[str] = Counter()
     for _ in range(_CONSISTENCY_RUNS):
         try:
@@ -779,7 +779,7 @@ async def test_a_discount_is_never_a_vat_rate_and_no_vat_amount_is_computed(
 async def test_where_a_kind_can_be_recognised_explains_no_kind(locale: str, kinds: str, meaning: str) -> None:
     """Told the kinds were recognisable from the item text, the model took them for self-evident and sorted the lines
     of one subscription into orders."""
-    llm, _ = LLMConfig(model_name="text-generation/Kimi-K2.6").to_llama_index()
+    llm, _ = LLMConfig.deterministic("text-generation/Kimi-K2.6").to_llama_index()
 
     schema = await RecordSchemaBuilder.build(f"number, {kinds}, amount", llm, LocaleHandler(locale))
 
