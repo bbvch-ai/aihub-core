@@ -50,8 +50,10 @@ class ExtractionRequestReading:
         document_types: Annotated[str, "The types in scope with their attributes, one per line; empty for none"] = "",
         profile_columns: Annotated[str | None, "The columns the profile's table always holds; None for none"] = None,
     ) -> ExtractionRequestAnswer | None:
-        """The request as the model reads it; None when the model gave no usable answer. A model that loops in a term
-        list until its output is cut is asked once more for the request without the terms."""
+        """The request as the model reads it; None when the model gave no usable answer. A model whose output is cut,
+        because it loops in a term list or wants to leave out a key of a location, is asked once more without the terms
+        and with the shape of a location. The first prompt leaves the shape out: with it, a model took "everything in
+        the contracts with Initech" for a folder."""
         prompt = RichPromptTemplate(t("agent.record_extraction.prompt.read_request"))
         arguments = {
             "scope": scope.describe(),
@@ -73,7 +75,9 @@ class ExtractionRequestReading:
             else:
                 return answer.with_readable_period(t)
             try:
-                plain = await deterministic.astructured_predict(ExtractionRequestPlainAnswer, prompt, **arguments)
+                plain = await deterministic.astructured_predict(
+                    ExtractionRequestPlainAnswer, prompt, answer_was_cut=True, **arguments
+                )
             except ValueError:
                 logger.warning("[knowledge-extraction] the model read no usable request")
                 return None

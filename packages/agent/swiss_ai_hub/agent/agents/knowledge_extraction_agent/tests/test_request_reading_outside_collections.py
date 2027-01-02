@@ -13,16 +13,19 @@ Needs LiteLLM with both models and the provider behind them. Run with:
 
 import asyncio
 from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
+from pydantic import BaseModel
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
     KnowledgeDocumentListing,
     KnowledgeDocumentSummary,
     LLMConfig,
+    ResilientOpenAILike,
 )
 
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_collection import (
@@ -148,11 +151,39 @@ async def test_a_request_within_the_profile_goes_ahead_without_a_word_about_coll
         ("Alle Verträge mit Initech mit Kündigungsfrist", "de"),
         ("Tous les contrats avec Initech et leur date", "fr"),
         ("Tutti i contratti con Initech e la loro data", "it"),
+        ("Everything in the contracts: party and term", "en"),
+        ("Party and term of everything in the contracts with Initech", "en"),
     ],
 )
-async def test_a_party_is_not_read_as_the_folder_of_its_name(model: str, message: str, locale: str):
+async def test_a_party_or_a_type_is_not_read_as_a_folder(model: str, message: str, locale: str):
     """A contract with Initech can lie outside the folder `initech`, which a location would leave out."""
     assert [reading.locations for reading in await _read(model, message, locale=locale)] == [[]] * REPEATS
+
+
+@pytest.mark.parametrize(
+    ("message", "locale"),
+    [
+        ("Number and total of everything in the folder hooli", "en"),
+        ("Nummer und Betrag von allem im Ordner hooli", "de"),
+        ("Le numéro et le total de tout dans le dossier hooli", "fr"),
+        ("Numero e totale di tutto nella cartella hooli", "it"),
+    ],
+)
+async def test_a_folder_is_read_after_the_first_answer_was_cut(
+    monkeypatch: pytest.MonkeyPatch, model: str, message: str, locale: str
+):
+    """gemma closes a location after its `path_glob`, which strict output forbids, and writes blanks until it is cut."""
+    predict = ResilientOpenAILike.astructured_predict
+
+    async def cut_first(self: ResilientOpenAILike, output: type[BaseModel], *args: Any, **kwargs: Any) -> BaseModel:
+        if output is ExtractionRequestAnswer:
+            raise ValueError("EOF while parsing an object")
+        return await predict(self, output, *args, **kwargs)
+
+    monkeypatch.setattr(ResilientOpenAILike, "astructured_predict", cut_first)
+
+    for reading in await _read(model, message, locale=locale):
+        assert [location.path_glob for location in reading.locations] == ["hooli/**"]
 
 
 async def test_a_later_message_replaces_the_refused_collection(model: str):

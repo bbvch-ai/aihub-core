@@ -1835,6 +1835,7 @@ class TestRequestReading:
             ExtractionRequestAnswer,
             ExtractionRequestPlainAnswer,
         ]
+        assert [call.kwargs.get("answer_was_cut", False) for call in predict.await_args_list] == [False, True]
         assert reading == ExtractionRequestAnswer(
             is_table_request=True,
             confirms_sample=False,
