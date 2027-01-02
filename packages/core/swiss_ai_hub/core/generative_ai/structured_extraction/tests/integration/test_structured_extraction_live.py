@@ -1,5 +1,8 @@
 """Structured extraction against real models through the dev stack's LiteLLM gateway.
 
+Extraction runs at temperature zero, as the agents run it: at a model's chat default the same invoice now and then comes
+back with a calculated VAT amount or without its amounts.
+
 `STRUCTURED_EXTRACTION_TEST_MODEL` picks the model for the acceptance tests (default gemma-4-31B-it).
 `STRUCTURED_EXTRACTION_CONSISTENCY_MODELS`, a comma-separated list, opts into the schema consistency report; run it with
 `-s` to see the table. It measures rather than asserts, because which model is consistent enough is a team decision.
@@ -124,7 +127,7 @@ def _contract_header(supplier: str) -> str:
 
 
 def _llm() -> tuple[LLMConfig, OpenAILike, LLMCostTracker]:
-    llm_config = LLMConfig(model_name=_MODEL)
+    llm_config = LLMConfig.deterministic(_MODEL)
     llm, cost_tracker = llm_config.to_llama_index()
     return llm_config, llm, cost_tracker
 
@@ -625,7 +628,7 @@ async def test_general_columns_give_one_row_per_invoice_with_its_total(
     model: str, locale: str, columns: str, kind: str
 ) -> None:
     """General column names fit line items as well, so only the kind of record keeps the invoice in one row."""
-    llm_config, t = LLMConfig(model_name=model), LocaleHandler(locale)
+    llm_config, t = LLMConfig.deterministic(model), LocaleHandler(locale)
     llm, _ = llm_config.to_llama_index()
     schema = await RecordSchemaBuilder.build(columns, llm, t, record_kind=kind)
     result = await RecordExtractor.extract(schema, _document(_INVOICE_WITH_TAX), llm, llm_config, t)
@@ -647,7 +650,7 @@ async def test_general_columns_give_one_row_per_invoice_with_its_total(
     ],
 )
 async def test_line_items_keep_every_detailed_line(model: str, locale: str, columns: str, kind: str) -> None:
-    llm_config, t = LLMConfig(model_name=model), LocaleHandler(locale)
+    llm_config, t = LLMConfig.deterministic(model), LocaleHandler(locale)
     llm, _ = llm_config.to_llama_index()
     schema = await RecordSchemaBuilder.build(columns, llm, t, record_kind=kind)
     result = await RecordExtractor.extract(schema, _document(_INVOICE_WITH_TAX), llm, llm_config, t)
@@ -683,7 +686,7 @@ Helvetic IT Supplies AG, Datum: 31.07.2026
 async def test_a_condition_on_one_product_keeps_only_its_line_with_its_amount(
     model: str, columns: str, product: str, amount: float
 ) -> None:
-    llm_config, t = LLMConfig(model_name=model), LocaleHandler("de")
+    llm_config, t = LLMConfig.deterministic(model), LocaleHandler("de")
     llm, _ = llm_config.to_llama_index()
     schema = await RecordSchemaBuilder.build(columns, llm, t, record_kind="Rechnungsposition")
     result = await RecordExtractor.extract(
@@ -697,7 +700,7 @@ async def test_a_condition_on_one_product_keeps_only_its_line_with_its_amount(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model", ["text-generation/gemma-4-31B-it", "text-generation/Kimi-K2.6"])
 async def test_a_line_item_without_an_amount_does_not_get_the_invoices_total(model: str) -> None:
-    llm_config, t = LLMConfig(model_name=model), LocaleHandler("en")
+    llm_config, t = LLMConfig.deterministic(model), LocaleHandler("en")
     llm, _ = llm_config.to_llama_index()
     schema = await RecordSchemaBuilder.build(
         "invoice number, invoice date, description, amount, currency", llm, t, record_kind="line item"
@@ -743,7 +746,7 @@ Rechnungsdatum: 31.08.2026
 async def test_a_discount_is_never_a_vat_rate_and_no_vat_amount_is_computed(
     model: str, discount: str, locale: str, columns: str, kind: str
 ) -> None:
-    llm_config, t = LLMConfig(model_name=model), LocaleHandler(locale)
+    llm_config, t = LLMConfig.deterministic(model), LocaleHandler(locale)
     llm, _ = llm_config.to_llama_index()
     schema = await RecordSchemaBuilder.build(columns, llm, t, record_kind=kind)
     document = _document(_POSITIONS_WITH_DISCOUNT.format(discount=discount))

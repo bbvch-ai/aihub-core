@@ -1099,6 +1099,11 @@ unterminated JSON. `ResilientOpenAILike` then retries the identical request, whi
 - **Name every field in the prompt.** This is the binding instruction. Rewording `description=` strings changes nothing
   — models do not act on them. A generic "include every field" is not enough either: name them individually, because the
   field a model drops is the one the prompt never mentions.
+- **Show a nested object once with all its keys, as the answer to a request in words**
+  (`"everything in the folder contracts" is {"collection": null, "path_glob": "contracts/**", "path_regex": null}`).
+  Without it gemma closed a location after its `path_glob` and padded to the token limit in about half of its calls for
+  one folder request. The object without the request in front of it stopped that, but made Kimi read a supplier as its
+  folder.
 - **Say so when a field is one text but reads like a list** ("the table's columns as one text, never a list"). A model
   that wants to open a `[` the schema forbids can only emit blanks: gemma padded to the token limit in 5 of 24 readings.
 - **Never write "only set if …" in a field description.** It tells the model to do exactly what strict mode forbids.

@@ -141,6 +141,20 @@ async def test_a_request_within_the_profile_goes_ahead_without_a_word_about_coll
         assert reading.outside_collections == []
 
 
+@pytest.mark.parametrize(
+    ("message", "locale"),
+    [
+        ("All contracts with Initech with their notice period", "en"),
+        ("Alle Verträge mit Initech mit Kündigungsfrist", "de"),
+        ("Tous les contrats avec Initech et leur date", "fr"),
+        ("Tutti i contratti con Initech e la loro data", "it"),
+    ],
+)
+async def test_a_party_is_not_read_as_the_folder_of_its_name(model: str, message: str, locale: str):
+    """A contract with Initech can lie outside the folder `initech`, which a location would leave out."""
+    assert [reading.locations for reading in await _read(model, message, locale=locale)] == [[]] * REPEATS
+
+
 async def test_a_later_message_replaces_the_refused_collection(model: str):
     messages = ("Party and date of every contract in the collection archive-2020", "Then from all documents you read")
 
